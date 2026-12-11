@@ -138,13 +138,6 @@ const parseOrNull = <D extends Dimension>(
 /** Room temperature: where a material's thermal values hold when its source does not say. */
 export const DEFAULT_THERMAL_REFERENCE: Celsius = inUnits("temperature", 20)
 
-/** A row's specific heat, or why it has none. */
-const specificHeatOf = (row: MaterialRow): Cited | Missing =>
-  row.specificHeat ?? {
-    value: null,
-    why: "No specific heat sourced for this material yet; left out rather than guessed.",
-  }
-
 /** The temperature a material's thermal values hold at (MaterialProperties.thermalReference). */
 export const thermalReferenceOf = (m: MaterialProperties): Celsius =>
   m.thermalReference ?? DEFAULT_THERMAL_REFERENCE
@@ -173,7 +166,7 @@ const summary = (row: MaterialRow): string => {
     row.ultimate,
     row.thermalExpansion,
     row.thermalConductivity,
-    specificHeatOf(row),
+    row.specificHeat,
   ].flatMap((c) => ("why" in c ? [] : [c.ref.source]))
   const shorts = [...new Set(refs)].map((s) => MATERIAL_SOURCES[s].short)
   const basis = "basis" in row.yield ? row.yield.basis : row.ultimate.basis
@@ -202,7 +195,7 @@ const build = (id: MaterialId, row: MaterialRow): LibraryMaterial => {
       row.thermalConductivity,
       "thermalConductivity",
     ),
-    specificHeat: parseOrNull(id, "specificHeat", specificHeatOf(row), "specificHeat"),
+    specificHeat: parseOrNull(id, "specificHeat", row.specificHeat, "specificHeat"),
     thermalReference:
       row.thermalReference === undefined
         ? DEFAULT_THERMAL_REFERENCE
@@ -220,7 +213,7 @@ const build = (id: MaterialId, row: MaterialRow): LibraryMaterial => {
       ultimate: cite(row.ultimate),
       thermalExpansion: cite(row.thermalExpansion),
       thermalConductivity: cite(row.thermalConductivity),
-      specificHeat: cite(specificHeatOf(row)),
+      specificHeat: cite(row.specificHeat),
       thermalReference:
         row.thermalReference === undefined
           ? { source: null, at: "Room temperature: the source quotes its values near it." }

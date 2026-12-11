@@ -12,6 +12,7 @@ import {
   isMaterialId,
   materialLibrary,
   parseQuantity,
+  SPECIFIC_HEAT_BOUNDS,
   searchMaterials,
   within,
 } from "../src/index"
@@ -44,6 +45,22 @@ const THERMAL_GAPS: readonly string[] = [
   "abs",
   "nylon-pa12",
 ]
+
+/** Materials with no public primary source for specific heat; each says why in its citation. */
+const SPECIFIC_HEAT_GAPS: readonly string[] = [
+  "al-6063-t6",
+  "mg-zk60a-t5",
+  "stainless-15-5-h1025",
+  "cast-iron-gray-30",
+  "cast-iron-gray-40",
+  "pla",
+  "petg",
+  "abs",
+  "nylon-pa12",
+]
+
+const specificHeatBound = (family: string) =>
+  SPECIFIC_HEAT_BOUNDS[family === "Printed plastic" ? "plastic" : "metal"]
 
 const ids = (q: string) => searchMaterials(q).map((m) => m.id)
 
@@ -157,6 +174,23 @@ describe("material library", () => {
       (m) => m.thermalExpansion === null || m.thermalConductivity === null,
     ).map((m) => m.id)
     expect(missing.toSorted()).toEqual([...THERMAL_GAPS].toSorted())
+  })
+
+  it("keeps every specific heat plausible for its family, so a unit slip fails", () => {
+    for (const m of LIBRARY) {
+      if (m.specificHeat === null) continue
+      const jPerKgK = m.specificHeat / 1e6
+      expect(within(jPerKgK, specificHeatBound(m.family)), `${m.id} ${jPerKgK} J/(kg·K)`).toBe(true)
+      expect(
+        within(jPerKgK, FAMILY_RANGES[m.family].specificHeat),
+        `${m.id} ${jPerKgK} J/(kg·K)`,
+      ).toBe(true)
+    }
+  })
+
+  it("has a specific heat for every material outside the listed gaps", () => {
+    const missing = LIBRARY.filter((m) => m.specificHeat === null).map((m) => m.id)
+    expect(missing.toSorted()).toEqual([...SPECIFIC_HEAT_GAPS].toSorted())
   })
 
   it("says what temperature every material's thermal values hold at", () => {

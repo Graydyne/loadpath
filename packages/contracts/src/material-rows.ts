@@ -5,8 +5,10 @@ import {
   READ_OFF,
   cda,
   dis,
+  from70F,
   h5j,
   legacy,
+  readAt,
   shigley,
   unsourced,
 } from "./material-row-kit"
@@ -30,6 +32,8 @@ const al2024 = {
     value: "70 Btu/hr/ft/F",
     ref: h5j(`Figure 3.2.3.0, p. 3-69, K (T3XX, T4X) ${READ_OFF}`),
   },
+  specificHeat: { value: "0.212 Btu/(lb*F)", ref: h5j(`Figure 3.2.3.0, p. 3-69, C ${READ_OFF}`) },
+  thermalReference: from70F("Figure 3.2.3.0, p. 3-69"),
 } as const
 
 export const al6061 = {
@@ -41,6 +45,8 @@ export const al6061 = {
     value: "90 Btu/hr/ft/F",
     ref: h5j(`Figure 3.6.2.0, p. 3-273, K (T6) ${READ_OFF}`),
   },
+  specificHeat: { value: "0.211 Btu/(lb*F)", ref: h5j(`Figure 3.6.2.0, p. 3-273, C ${READ_OFF}`) },
+  thermalReference: from70F("Figure 3.6.2.0, p. 3-273"),
 } as const
 
 const al5052 = {
@@ -52,6 +58,11 @@ const al5052 = {
     value: "79 Btu/hr/ft/F",
     ref: h5j(`Figure 3.5.1.0, p. 3-222, K (O temper) ${READ_OFF}`),
   },
+  specificHeat: {
+    value: "0.23 Btu/(lb*F)",
+    ref: h5j("Table 3.5.1.0(b1), p. 3-220, at 212 °F, the only temperature given"),
+  },
+  thermalReference: from70F("Figure 3.5.1.0, p. 3-222"),
 } as const
 
 export const al7075 = {
@@ -63,6 +74,8 @@ export const al7075 = {
     value: "76 Btu/hr/ft/F",
     ref: h5j(`Figure 3.7.6.0, p. 3-388, K (T6XXX) ${READ_OFF}`),
   },
+  specificHeat: { value: "0.202 Btu/(lb*F)", ref: h5j(`Figure 3.7.6.0, p. 3-388, C ${READ_OFF}`) },
+  thermalReference: from70F("Figure 3.7.6.0, p. 3-388"),
   fatigue: {
     kind: "equivalent-stress",
     a: 18.22,
@@ -85,6 +98,8 @@ export const ti64 = {
     value: "4.1 Btu/hr/ft/F",
     ref: h5j(`Figure 5.4.1.0, p. 5-60, ${READ_OFF}`),
   },
+  specificHeat: { value: "0.133 Btu/(lb*F)", ref: h5j(`Figure 5.4.1.0, p. 5-60, C ${READ_OFF}`) },
+  thermalReference: from70F("Figure 5.4.1.0, p. 5-60"),
 } as const
 
 export const lowAlloySteel = {
@@ -95,6 +110,11 @@ export const lowAlloySteel = {
     value: "6.5e-6 /F",
     ref: h5j(`Figure 2.3.1.0 (4130 and 4340), p. 2-26, ${READ_OFF}`),
   },
+  specificHeat: {
+    value: "0.109 Btu/(lb*F)",
+    ref: h5j(`Figure 2.3.1.0 (4130 and 4340), p. 2-26, C ${readAt("200 °F")}`),
+  },
+  thermalReference: from70F("Figure 2.3.1.0, p. 2-26"),
 } as const
 
 const austenitic = {
@@ -122,6 +142,8 @@ const ph174 = {
     value: "10.0 Btu/hr/ft/F",
     ref: h5j("Figure 2.6.9.0, p. 2-201, K at 200 °F, the lowest temperature plotted"),
   },
+  specificHeat: { value: "0.106 Btu/(lb*F)", ref: h5j(`Figure 2.6.9.0, p. 2-201, C ${READ_OFF}`) },
+  thermalReference: from70F("Figure 2.6.9.0, p. 2-201"),
 } as const
 
 export const carbonSteel = {
@@ -138,6 +160,11 @@ export const carbonSteel = {
     value: "30.0 Btu/hr/ft/F",
     ref: h5j("Table 2.2.1.0(b), p. 2-8 (AISI 1025), at 32 °F"),
   },
+  specificHeat: {
+    value: "0.116 Btu/(lb*F)",
+    ref: h5j("Table 2.2.1.0(b), p. 2-8 (AISI 1025), mean over 122-212 °F, the only range given"),
+  },
+  thermalReference: from70F("Figure 2.2.1.0 (AISI 1025), p. 2-9"),
 } as const
 
 export const CARBON_STEEL_NOTE =
@@ -152,6 +179,7 @@ const grayIron = {
   },
   thermalExpansion: unsourced("gray iron thermal expansion"),
   thermalConductivity: unsourced("gray iron thermal conductivity"),
+  specificHeat: unsourced("gray iron specific heat"),
 } as const
 
 const GRAY_IRON_NOTES = [
@@ -170,6 +198,16 @@ const ductileIron = {
   thermalExpansion: {
     value: "11.5e-6 /K",
     ref: dis("Table 3.5, p. 3-59, 20-100 °C, ferritic and pearlitic grades"),
+  },
+  specificHeat: {
+    value: "461 J/(kg*K)",
+    ref: dis(
+      "p. 3-61, Specific Heat: unalloyed ductile iron, mean over 20-200 °C, the lowest range given",
+    ),
+  },
+  thermalReference: {
+    value: "20 °C",
+    ref: dis("Table 3.5, p. 3-59: expansion is the mean over 20-100 °C"),
   },
 } as const
 
@@ -338,6 +376,14 @@ export const FIRST_ROWS = {
         at: "Aluminum 6063-T5, thermal conductivity fit evaluated at 293 K (fit range 4-295 K, 2% error)",
       },
     },
+    specificHeat: {
+      value: null,
+      why: "Neither Alcoa's 6063 datasheet nor NIST's 6063-T5 page gives a specific heat, and MIL-HDBK-5J has no 6063 section; left out rather than borrowed from 6061.",
+    },
+    thermalReference: {
+      value: "68 °F",
+      ref: { source: "alcoa-6063", at: "average coefficient of thermal expansion, from 68 °F" },
+    },
     yield: {
       value: "25 ksi",
       basis: "minimum",
@@ -450,6 +496,8 @@ export const FIRST_ROWS = {
       value: "30.0 Btu/hr/ft/F",
       ref: h5j("Table 2.2.1.0(b), p. 2-8, at 32 °F"),
     },
+    specificHeat: carbonSteel.specificHeat,
+    thermalReference: carbonSteel.thermalReference,
     notes: [A_BASIS],
   },
   "steel-4130-n": {
@@ -570,6 +618,11 @@ export const FIRST_ROWS = {
       value: "9.4 Btu/hr/ft/F",
       ref: h5j(`Figure 2.7.1.0 (AISI 301), p. 2-224, ${READ_OFF}`),
     },
+    specificHeat: {
+      value: "0.109 Btu/(lb*F)",
+      ref: h5j(`Figure 2.7.1.0 (AISI 301), p. 2-224, C ${READ_OFF}`),
+    },
+    thermalReference: from70F("Figure 2.7.1.0 (AISI 301), p. 2-224"),
     notes: [
       A_BASIS,
       "Sources disagree on yield: ASTM A240 specifies 30 ksi (205 MPa) minimum for 304 plate; MIL-HDBK-5J gives 26 ksi (179 MPa) in the L direction. The library uses the lower value.",
@@ -589,6 +642,11 @@ export const FIRST_ROWS = {
       value: "9.4 Btu/hr/ft/F",
       ref: h5j(`Figure 2.7.1.0 (AISI 301), p. 2-224, ${READ_OFF}`),
     },
+    specificHeat: {
+      value: "0.109 Btu/(lb*F)",
+      ref: h5j(`Figure 2.7.1.0 (AISI 301), p. 2-224, C ${READ_OFF}`),
+    },
+    thermalReference: from70F("Figure 2.7.1.0 (AISI 301), p. 2-224"),
     notes: [
       A_BASIS,
       "Sources disagree on yield: ASTM A240 specifies 30 ksi (205 MPa) minimum for 316 plate; MIL-HDBK-5J gives 26 ksi (179 MPa) in the L direction. The library uses the lower value.",
@@ -793,6 +851,14 @@ export const FIRST_ROWS = {
       value: "226 Btu/hr/ft/F",
       ref: cda("C11000", "Physical Properties, at 68 °F"),
     },
+    specificHeat: {
+      value: "0.092 Btu/(lb*F)",
+      ref: cda("C11000", "Physical Properties, specific heat capacity at 68 °F"),
+    },
+    thermalReference: {
+      value: "68 °F",
+      ref: cda("C11000", "Physical Properties: expansion is the mean from 68 °F"),
+    },
     notes: [
       "Strengths are typical values; annealed copper yields at about 10 ksi (69 MPa).",
       "Yield is defined at 0.5% extension under load, as copper standards do.",
@@ -824,6 +890,14 @@ export const FIRST_ROWS = {
       value: "70 Btu/hr/ft/F",
       ref: cda("C26000", "Physical Properties, at 68 °F"),
     },
+    specificHeat: {
+      value: "0.09 Btu/(lb*F)",
+      ref: cda("C26000", "Physical Properties, specific heat capacity at 68 °F"),
+    },
+    thermalReference: {
+      value: "68 °F",
+      ref: cda("C26000", "Physical Properties: expansion is the mean from 68 °F"),
+    },
     notes: ["Strengths are typical values; annealed brass yields at about 15 ksi."],
   },
   "brass-c36000-h02": {
@@ -854,6 +928,14 @@ export const FIRST_ROWS = {
     thermalConductivity: {
       value: "67 Btu/hr/ft/F",
       ref: cda("C36000", "Physical Properties, at 68 °F"),
+    },
+    specificHeat: {
+      value: "0.09 Btu/(lb*F)",
+      ref: cda("C36000", "Physical Properties, specific heat capacity at 68 °F"),
+    },
+    thermalReference: {
+      value: "68 °F",
+      ref: cda("C36000", "Physical Properties: expansion is the mean from 68 °F"),
     },
     notes: [
       "Strengths are typical values for small rod; the yield of larger rod varies widely with size and cold work.",
@@ -891,6 +973,14 @@ export const FIRST_ROWS = {
       value: "62 Btu/hr/ft/F",
       ref: cda("C17200", "Physical Properties, at 68 °F, precipitation hardened"),
     },
+    specificHeat: {
+      value: "0.1 Btu/(lb*F)",
+      ref: cda("C17200", "Physical Properties, specific heat capacity at 68 °F"),
+    },
+    thermalReference: {
+      value: "68 °F",
+      ref: cda("C17200", "Physical Properties: expansion is the mean from 68 °F"),
+    },
     notes: [
       "The source's density in lb/in³ (0.29, about 8.0 g/cm³) disagrees with its specific gravity (8.26); the library uses the specific gravity, the heavier value, which is conservative under gravity loads.",
       "Strengths are typical values.",
@@ -922,6 +1012,7 @@ export const FIRST_ROWS = {
     },
     thermalExpansion: unsourced("PLA thermal expansion"),
     thermalConductivity: unsourced("PLA thermal conductivity"),
+    specificHeat: unsourced("PLA specific heat"),
     notes: [
       printedNote,
       "The source's blocks were printed fully dense with every filament in one direction; ordinary parts with infill and perimeters are weaker.",
@@ -947,6 +1038,7 @@ export const FIRST_ROWS = {
     },
     thermalExpansion: unsourced("PETG thermal expansion"),
     thermalConductivity: unsourced("PETG thermal conductivity"),
+    specificHeat: unsourced("PETG specific heat"),
     notes: [
       printedNote,
       "Values are a manufacturer's typical figures, not yet checked against a public primary source.",
@@ -974,6 +1066,7 @@ export const FIRST_ROWS = {
     },
     thermalExpansion: unsourced("ABS thermal expansion"),
     thermalConductivity: unsourced("ABS thermal conductivity"),
+    specificHeat: unsourced("ABS specific heat"),
     notes: [
       printedNote,
       "Values are manufacturers' typical figures, not yet checked against a public primary source.",
@@ -999,6 +1092,7 @@ export const FIRST_ROWS = {
     },
     thermalExpansion: unsourced("PA12 thermal expansion"),
     thermalConductivity: unsourced("PA12 thermal conductivity"),
+    specificHeat: unsourced("PA12 specific heat"),
     notes: [
       "Powder-bed parts are weaker in the build (Z) direction. Treat the result as optimistic.",
       "Values are manufacturers' typical figures, not yet checked against a public primary source.",
