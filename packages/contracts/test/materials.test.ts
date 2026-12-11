@@ -26,6 +26,7 @@ const CITED: readonly CitedProperty[] = [
   "ultimate",
   "thermalExpansion",
   "thermalConductivity",
+  "specificHeat",
 ]
 
 /**
@@ -156,6 +157,15 @@ describe("material library", () => {
       (m) => m.thermalExpansion === null || m.thermalConductivity === null,
     ).map((m) => m.id)
     expect(missing.toSorted()).toEqual([...THERMAL_GAPS].toSorted())
+  })
+
+  it("says what temperature every material's thermal values hold at", () => {
+    for (const m of LIBRARY) {
+      // Between −50 °C and 100 °C: a room-temperature value, never a hot or cryogenic one.
+      expect(m.thermalReference, m.id).toBeGreaterThan(-50)
+      expect(m.thermalReference, m.id).toBeLessThan(100)
+      expect(m.citations.thermalReference.at.trim().length, m.id).toBeGreaterThan(3)
+    }
   })
 
   it("never has a yield above the ultimate strength", () => {

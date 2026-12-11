@@ -310,6 +310,9 @@ const DIMENSIONS: Readonly<Record<Dimension, DimensionInfo>> = {
       "J/(kgK)": 1e6,
       "J/kg/K": 1e6,
       "kJ/(kg*K)": 1e9,
+      // International Table Btu: 1 Btu/(lb·°F) = 4186.8 J/(kg·K) exactly.
+      "Btu/(lb*F)": 4.1868e9,
+      "Btu/lb/F": 4.1868e9,
     },
   },
   angularVelocity: {

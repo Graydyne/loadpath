@@ -101,6 +101,9 @@ export const RotationalStiffnessSchema = quantitySchema("rotationalStiffness", "
 export const FoundationModulusSchema = quantitySchema("foundationModulus", "positive")
 /** A length of time, e.g. "600 s" or "10 min". */
 export const DurationSchema = quantitySchema("time", "positive")
+export const ConductivitySchema = quantitySchema("thermalConductivity", "positive")
+export const ExpansionSchema = quantitySchema("thermalExpansion", "positive")
+export const SpecificHeatSchema = quantitySchema("specificHeat", "positive")
 export const VelocitySchema = quantitySchema("velocity", "positive")
 export const AngularVelocitySchema = quantitySchema("angularVelocity", "positive")
 

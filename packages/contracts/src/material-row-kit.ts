@@ -84,6 +84,16 @@ export interface MaterialRow {
   readonly ultimate: CitedStrength
   readonly thermalExpansion: Cited | Missing
   readonly thermalConductivity: Cited | Missing
+  /**
+   * Specific heat near room temperature (MA-5), what a transient heat solve needs. Optional while
+   * the rows are being sourced: an absent value reads as missing, with the reason below.
+   */
+  readonly specificHeat?: Cited | Missing
+  /**
+   * The temperature the thermal values are quoted at, and the one a mean expansion coefficient is
+   * measured from (MIL-HDBK-5J plots α as the mean from 70 °F). Absent: room temperature, 20 °C.
+   */
+  readonly thermalReference?: Cited
   readonly fatigue?: FatigueRow
   /** Caveats an engineer should read before trusting the values: direction, basis, conflicts. */
   readonly notes: readonly string[]

@@ -153,6 +153,10 @@ export const materialFrom = (command: MaterialAssign, createdBy: Author): Materi
       yield: c.yield?.value ?? null,
       printed: c.printed ?? false,
       ...(c.ultimate === undefined ? {} : { ultimate: c.ultimate.value }),
+      thermalExpansion: c.expansion?.value ?? null,
+      thermalConductivity: c.conductivity?.value ?? null,
+      specificHeat: c.specificHeat?.value ?? null,
+      ...(c.thermalReference === undefined ? {} : { thermalReference: c.thermalReference.value }),
     },
   }
 }
