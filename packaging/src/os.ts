@@ -115,6 +115,11 @@ export interface Os {
    * physical memory, which counts reclaimable cache that vm_stat's free pages leave out.
    */
   readonly availableMemory: () => number | null
+  /**
+   * Where LLVM's OpenMP runtime (libomp) keeps a registration file per process, named for its pid.
+   * macOS: /tmp. Linux: /dev/shm, or /tmp without it. Windows keeps it in an environment variable.
+   */
+  readonly openMpRegistryDirs: readonly string[]
 }
 
 const realEffects = (): OsEffects => ({
@@ -269,6 +274,7 @@ const posixOs = (name: "darwin" | "linux", fx: OsEffects): Os => ({
   footprintProbe: name === "darwin" ? darwinFootprint : linuxFootprint,
   totalMemory: fx.totalmem,
   startDetached: fx.startDetached,
+  openMpRegistryDirs: name === "darwin" ? ["/tmp"] : ["/dev/shm", "/tmp"],
   availableMemory: () => {
     if (name === "darwin") {
       const r = fx.run("sysctl", ["-n", "kern.memorystatus_level"])
@@ -338,6 +344,7 @@ const windowsOs = (fx: OsEffects): Os => {
     startDetached: fx.startDetached,
     // Windows' free physical memory is what it can hand out without paging (AvailPhys).
     availableMemory: () => fx.freemem(),
+    openMpRegistryDirs: [],
   }
 }
 

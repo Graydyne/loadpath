@@ -3,6 +3,7 @@ import { type Os, currentOs } from "@loadpath/packaging/os"
 import { Context, Data, Duration, Effect, Layer, type PlatformError, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { trackChild } from "./children.ts"
+import { clearStaleOpenMpRegistrations } from "./openmp.ts"
 
 /** One run of a native tool. */
 export interface ProcessSpec {
@@ -151,7 +152,8 @@ const whyOf = (error: PlatformError.PlatformError): string => {
  * interrupting the effect (study.cancel, a closed connection) or reaching the deadline kills
  * it and its process group with SIGKILL and waits for it to exit, so none is left running.
  * So does holding more memory than its cap (`ToolMemory`, lowered by `spec.memoryLimitBytes`):
- * its footprint is sampled while it runs, and it fails with MemoryLimitExceeded.
+ * its footprint is sampled while it runs, and it fails with MemoryLimitExceeded. Before it
+ * starts, killed tools' OpenMP leftovers are cleared (`clearStaleOpenMpRegistrations`).
  */
 export const runProcess = <E>(
   spec: ProcessSpec,
@@ -169,6 +171,7 @@ export const runProcess = <E>(
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
     const memory = yield* ToolMemory
     const limit = Math.min(memory.limitBytes(), spec.memoryLimitBytes ?? Infinity)
+    yield* clearStaleOpenMpRegistrations
     const handle = yield* spawner.spawn(
       ChildProcess.make(spec.command, [...spec.args], {
         cwd: spec.cwd,
