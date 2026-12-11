@@ -162,7 +162,8 @@ describe("errors", () => {
     const reply = await h.call("geometry_query")
     expect(reply.isError).toBe(true)
     expect(reply.text).toMatch(/^NoGeometry: /)
-    expect(reply.text).toContain("\nFix: Import a part first")
+    expect(reply.text).toContain("No part yet, so there is nothing to query.")
+    expect(reply.text).toContain("\nFix: Import one with geometry_import")
     expect(reply.text).toMatch(/\nRetry: after-fix$/)
   })
 

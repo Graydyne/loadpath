@@ -9,7 +9,7 @@ import {
   formatPercent,
 } from "@loadpath/contracts"
 import type { Refinement, VolumeMesh } from "@loadpath/mesher-gmsh"
-import { type HeatFrame, type HeatResult, solve } from "@loadpath/solver-calculix"
+import { type HeatFrame, type HeatResult, heatSink, solve } from "@loadpath/solver-calculix"
 import { Result } from "effect"
 import { meshMaterials, solverMaterials } from "./body-materials.ts"
 import { type Skin, buildSkin } from "./fields.ts"
@@ -194,12 +194,8 @@ export const heatBalanceCheck = (balance: ReturnType<typeof balanceOf>): Check =
 /** The coldest temperature a boundary sets: the base a rise is measured from. */
 export const coldestBoundary = (boundaries: readonly MappedBoundary[]): number | null => {
   const temps = boundaries.flatMap((b) => {
-    const x = b.boundary
-    return x.kind === "temperature"
-      ? [x.value]
-      : x.kind === "convection" || x.kind === "radiation"
-        ? [x.ambient]
-        : []
+    const sink = heatSink(b.boundary)
+    return sink === null ? [] : [sink]
   })
   return temps.length === 0 ? null : Math.min(...temps)
 }

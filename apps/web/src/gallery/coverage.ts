@@ -59,6 +59,8 @@ export const EXEMPT: Readonly<Record<string, string>> = {
   Inspector: "panel switch around the *PM entries",
   PropertiesPanel: "frame of the *PM entries",
   ConnectorForces: "the connector table inside VerdictCard's details, shown after a run with bolts",
+  BoltedJoints:
+    "the preloaded joints table inside VerdictCard's details, shown after a run with a preloaded bolt",
   // Hooks and helpers, not components.
   useQueryPreview: "hook, seen in the SelectionBox query entries",
   useShortcuts: "hook",

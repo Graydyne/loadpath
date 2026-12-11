@@ -10,7 +10,7 @@ import type {
   SupportKind,
   ThermalKind,
 } from "@loadpath/contracts"
-import { type FollowState, formatNumber, plural } from "@loadpath/contracts"
+import { type FollowState, formatNumber, lengthText, plural } from "@loadpath/contracts"
 import type { StudySnapshot } from "../protocol"
 import { confirmAll, connectionChoices, connectionLabel, type ConnectionView } from "./connections"
 import type { IconName } from "../components/icon"
@@ -105,7 +105,7 @@ export type TreeNode =
       readonly parentId: "connectors"
       readonly connector: ConnectorView
       readonly faces: readonly FaceId[]
-      /** A connector that cannot run (lost faces, a preload before its build). */
+      /** A connector that cannot run (lost faces, holes that do not line up). */
       readonly warn: string | null
     }
   | {
@@ -136,26 +136,32 @@ export interface TreeRunState {
 const FACES = { one: "face", other: "faces" }
 const PARENT = { support: "fixtures", load: "loads", refine: "mesh", thermal: "thermals" } as const
 
-function itemSummary(v: ItemView): string {
-  switch (v.kind) {
-    case "support":
-      return plural(v.faces.length, FACES)
-    case "load": {
-      const c = v.command
-      return [c.value, "direction" in c ? directionText(c.direction) : null]
-        .filter(Boolean)
-        .join(" · ")
-    }
-    case "refine":
-      return v.command.size
-    case "thermal": {
-      // Its values in the order its panel lists them: "10 W/(m^2*K) · 20 °C".
-      const c: Readonly<Record<string, unknown>> = v.command
-      return THERMAL_UI[v.command.kind].fields
-        .flatMap((f) => (c[f.key] === undefined ? [] : [String(c[f.key])]))
-        .join(" · ")
-    }
-  }
+/** Each tree item kind's one-line summary, keyed by the kind (a table, not a switch). */
+const ITEM_SUMMARY: {
+  readonly [K in ItemView["kind"]]: (v: Extract<ItemView, { readonly kind: K }>) => string
+} = {
+  support: (v) => plural(v.faces.length, FACES),
+  load: (v) => {
+    const c = v.command
+    return [c.value, "direction" in c ? directionText(c.direction) : null]
+      .filter(Boolean)
+      .join(" · ")
+  },
+  refine: (v) => v.command.size,
+  thermal: (v) => {
+    // Its values in the order its panel lists them: "10 W/(m^2*K) · 20 °C".
+    const c: Readonly<Record<string, unknown>> = v.command
+    return THERMAL_UI[v.command.kind].fields
+      .flatMap((f) => (c[f.key] === undefined ? [] : [String(c[f.key])]))
+      .join(" · ")
+  },
+}
+
+function itemSummary<K extends ItemView["kind"]>(
+  v: Extract<ItemView, { readonly kind: K }> & { readonly kind: K },
+): string {
+  const summary: (view: Extract<ItemView, { readonly kind: K }>) => string = ITEM_SUMMARY[v.kind]
+  return summary(v)
 }
 
 /**
@@ -165,7 +171,7 @@ function itemSummary(v: ItemView): string {
 export function partSizeWords(g: StudySnapshot["geometry"]): string | null {
   if (g.status !== "loaded") return null
   const mm = Math.hypot(...g.bbox.max.map((hi, i) => hi - (g.bbox.min[i] ?? 0)))
-  const size = mm >= 1000 ? `${formatNumber(mm / 1000, 3)} m` : `${formatNumber(mm, 3)} mm`
+  const size = lengthText(mm)
   const file =
     g.declaredUnit === undefined
       ? null

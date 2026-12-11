@@ -15,10 +15,22 @@ export interface MenuOptions {
    * the app, in the person's PATH, and an agent needs the command before it can connect at all.
    */
   readonly installCommandLineTool: (() => void) | null
+  /** Check for Updates: `checking` while the one it started runs, so a second press waits for it. */
+  readonly checkForUpdates: { readonly checking: boolean; readonly run: () => void }
 }
 
-export const buildMenu = (options: MenuOptions): Menu => {
+export const buildMenu = (options: MenuOptions): Menu =>
+  Menu.buildFromTemplate(menuTemplate(options))
+
+export const menuTemplate = (options: MenuOptions): MenuItemConstructorOptions[] => {
   const mac = options.platform === "darwin"
+  const { checking, run } = options.checkForUpdates
+  const updateItem: MenuItemConstructorOptions = {
+    id: "check-for-updates",
+    label: checking ? "Checking for Updates…" : "Check for Updates…",
+    enabled: !checking,
+    click: () => run(),
+  }
   const pauseItem: MenuItemConstructorOptions = {
     label: "Pause Agents",
     type: "checkbox",
@@ -38,13 +50,14 @@ export const buildMenu = (options: MenuOptions): Menu => {
     install === null
       ? []
       : [{ type: "separator" }, { label: "Install Command Line Tool…", click: () => install() }]
-  const template: MenuItemConstructorOptions[] = [
+  return [
     ...(mac
       ? [
           {
             role: "appMenu" as const,
             submenu: [
               { role: "about" as const },
+              updateItem,
               { type: "separator" as const },
               pauseItem,
               reconnectItem,
@@ -75,6 +88,8 @@ export const buildMenu = (options: MenuOptions): Menu => {
             reconnectItem,
             ...commandLineItems,
             { type: "separator" },
+            updateItem,
+            { type: "separator" },
             { role: "quit" },
           ],
     },
@@ -92,5 +107,4 @@ export const buildMenu = (options: MenuOptions): Menu => {
     },
     { role: "windowMenu" },
   ]
-  return Menu.buildFromTemplate(template)
 }

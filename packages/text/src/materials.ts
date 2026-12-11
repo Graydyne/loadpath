@@ -1,9 +1,10 @@
 import {
-  type FoundMaterial,
-  type MaterialsFound,
   commandText,
+  convert,
   formatNumber,
+  type FoundMaterial,
   isMaterialId,
+  type MaterialsFound,
 } from "@loadpath/contracts"
 
 /*
@@ -11,15 +12,12 @@ import {
  * material.assign takes) and the values a choice turns on, or what to change when none match.
  */
 
-/** tonne/mm³ to g/cm³. */
-const G_PER_CM3 = 1e9
-
 const materialLine = (m: FoundMaterial): string => {
   const strength =
     m.yield === null
       ? "no yield point"
       : `yield ${formatNumber(m.yield)} MPa${m.yieldBasis === null ? "" : ` (${m.yieldBasis})`}`
-  return `- ${m.id}: ${m.name}. ${strength}, ultimate ${formatNumber(m.ultimate)} MPa, E ${formatNumber(m.E / 1000)} GPa, density ${formatNumber(m.density * G_PER_CM3)} g/cm^3${m.printed ? ", 3D-printed" : ""}.`
+  return `- ${m.id}: ${m.name}. ${strength}, ultimate ${formatNumber(m.ultimate)} MPa, E ${formatNumber(convert("pressure", m.E, "MPa", "GPa"))} GPa, density ${formatNumber(convert("density", m.density, "t/mm^3", "g/cm^3"))} g/cm^3${m.printed ? ", 3D-printed" : ""}.`
 }
 
 /** How to assign a match, with the first one's id (one this build has, so the line is valid). */

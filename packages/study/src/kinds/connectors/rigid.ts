@@ -8,7 +8,7 @@ export const RIGID_STUDY: ConnectorStudy<"rigid"> = {
   label: "Rigid Link",
   selectors: (c) => c.faces,
   short: (_, on) => `Rigid link${on === "" ? "" : ` between ${on}`}`,
-  blocked: () => null,
+  loadsPart: () => false,
   plan: (_, targets, geometry) => {
     const groups = targets.map((t) => [...targetFaces(t)])
     const faces = facesOf(geometry, groups.flat())

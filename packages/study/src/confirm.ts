@@ -6,6 +6,7 @@ import {
   commandText,
   formatSelector,
   loadpathError,
+  prerequisiteError,
 } from "@loadpath/contracts"
 import type { ChangeFact } from "@loadpath/text"
 import { Result } from "effect"
@@ -292,13 +293,7 @@ export const confirmTarget = (
   command: SelectionConfirm,
 ): Result.Result<{ study: Study; fact: ChangeFact }, LoadpathError> => {
   if (study.geometry.status !== "loaded")
-    return Result.fail(
-      loadpathError(
-        "NoGeometry",
-        "Cannot confirm a target: no geometry is loaded.",
-        `Import the part first: ${commandText({ cmd: "geometry.import", path: "part.step" })}.`,
-      ),
-    )
+    return Result.fail(prerequisiteError("part", "Loadpath cannot confirm a target"))
   const geometry = study.geometry.geometry
   if (!("item" in command.target))
     return confirmSet(study, command.target.selection, command.faces, geometry)

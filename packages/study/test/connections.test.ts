@@ -96,9 +96,9 @@ describe("the default for each way two bodies meet", () => {
       meet: "point",
       status: "unconfirmed",
       kind: null,
-      proposal: "free",
+      proposal: "contact",
       reason:
-        "The steel block and the larger body touch only at a point; bonding them there would make a singular joint, so leave them free (not joined)?",
+        "The steel block and the larger body touch only at a point; bonding them there would make a singular joint, so set contact (they press but are not glued)?",
       refusedWith: "ConnectionUnconfirmed",
     },
     {

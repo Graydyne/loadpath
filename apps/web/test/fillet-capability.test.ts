@@ -20,7 +20,7 @@ const snap = snapshotFixture({
   results: summaryFixture({
     vonMises: 54.31,
     displacement: 0.0886,
-    criteria: { targetSafetyFactor: 2, maxDisplacement: null },
+    criteria: { targetSafetyFactor: 2, maxDisplacement: null, noSeparation: null },
     singularities: SPOTS.slice(0, 1),
     checks: [singularityWarn(SPOTS.slice(0, 1))],
   }),

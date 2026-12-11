@@ -1,4 +1,5 @@
 import type { MaterialFamily } from "./material-row-kit"
+import { unitRatio } from "./unit-table"
 
 /*
  * What material values can be, and the unit slips that put a value outside that. One table, read
@@ -149,38 +150,47 @@ export interface Slip {
   readonly means: string
 }
 
-const KSI = 6.894757293168361
-const LB_IN3 = 27.67990471
+const KSI = unitRatio("pressure", "ksi", "MPa")
+const LB_IN3 = unitRatio("density", "lb/in^3", "g/cm^3")
+const GPA = unitRatio("pressure", "GPa", "MPa")
+const KPA = unitRatio("pressure", "kPa", "MPa")
+const PA = unitRatio("pressure", "Pa", "MPa")
+const KG_M3 = unitRatio("density", "kg/m^3", "g/cm^3")
+const M = unitRatio("length", "m", "mm")
+const INCH = unitRatio("length", "in", "mm")
+const CM = unitRatio("length", "cm", "mm")
+const M_S2 = unitRatio("acceleration", "m/s^2", "mm/s^2")
+const KN = unitRatio("force", "kN", "N")
 
 /** The slips tried on each quantity (spec 51 §3), most common first. */
 export const SLIPS: Readonly<Record<SlipQuantity, readonly Slip[]>> = {
   stress: [
-    { factor: 1000, means: "MPa typed for GPa" },
-    { factor: 1 / 1000, means: "GPa typed for MPa, or MPa for kPa" },
+    { factor: GPA, means: "MPa typed for GPa" },
+    { factor: KPA, means: "GPa typed for MPa, or MPa for kPa" },
     { factor: KSI, means: "ksi typed as MPa" },
     { factor: 1 / KSI, means: "MPa typed as ksi" },
-    { factor: 1e-6, means: "Pa typed as MPa" },
+    { factor: PA, means: "Pa typed as MPa" },
   ],
   density: [
-    { factor: 1000, means: "kg/m³ typed for g/cm³" },
-    { factor: 1 / 1000, means: "g/cm³ typed for kg/m³" },
+    { factor: 1 / KG_M3, means: "kg/m³ typed for g/cm³" },
+    { factor: KG_M3, means: "g/cm³ typed for kg/m³" },
     { factor: LB_IN3, means: "lb/in³ typed as g/cm³" },
   ],
   length: [
-    { factor: 1000, means: "m read as mm" },
-    { factor: 1 / 1000, means: "mm read as m" },
-    { factor: 25.4, means: "in read as mm" },
-    { factor: 1 / 25.4, means: "mm read as in" },
-    { factor: 10, means: "cm read as mm" },
-    { factor: 1 / 10, means: "mm read as cm" },
+    { factor: M, means: "m read as mm" },
+    { factor: 1 / M, means: "mm read as m" },
+    { factor: INCH, means: "in read as mm" },
+    { factor: 1 / INCH, means: "mm read as in" },
+    { factor: CM, means: "cm read as mm" },
+    { factor: 1 / CM, means: "mm read as cm" },
   ],
   acceleration: [
-    { factor: 1000, means: "mm/s² typed for m/s²" },
-    { factor: 1 / 1000, means: "m/s² typed for mm/s²" },
+    { factor: M_S2, means: "mm/s² typed for m/s²" },
+    { factor: 1 / M_S2, means: "m/s² typed for mm/s²" },
   ],
   force: [
-    { factor: 1000, means: "N typed for kN" },
-    { factor: 1 / 1000, means: "kN typed for N" },
+    { factor: KN, means: "N typed for kN" },
+    { factor: 1 / KN, means: "kN typed for N" },
   ],
 }
 

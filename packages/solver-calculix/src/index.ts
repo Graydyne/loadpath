@@ -29,6 +29,7 @@ export {
 } from "./steps.ts"
 export { penaltySlope, type PenaltySlope } from "./contact.ts"
 export { transientSchedule } from "./heat.ts"
+export { heatSink } from "./thermals/kinds.ts"
 export { profileAt } from "./heat-flows.ts"
 export type { HeatFrame } from "./readers/heat.ts"
 export {
@@ -38,6 +39,7 @@ export {
   type HeatBoundaryKind,
   type TimeProfile,
 } from "./thermal-loads.ts"
+export { nodalAreas } from "./faces.ts"
 export { runCcx, solveDeck, type CcxRun, type DeckResult, type DeckRun } from "./runner.ts"
 export { parseBuckleDat, parseFrequencyDat } from "./readers/eigen.ts"
 export type {
@@ -50,6 +52,7 @@ export type {
   Connector,
   ConnectorEnd,
   ConnectorForces,
+  FirstStepResult,
   SpringStiffness,
   ElementFace,
   IncrementProgress,

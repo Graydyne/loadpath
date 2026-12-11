@@ -193,28 +193,20 @@ const conflictProblems = (items: readonly ItemOf<"thermal">[]): readonly Problem
   return problems
 }
 
-/** Heat applied far beyond anything a part on a bench sees: a unit slip (spec 04 §4). */
-const MAX_FLUX = 1e3 // mW/mm² (1 MW/m²)
-const MAX_FILM = 50 // mW/(mm²·K) (50,000 W/(m²·K); boiling water is about 10⁴)
-
 const magnitudeProblems = (items: readonly ItemOf<"thermal">[]): readonly Problem[] =>
   items.flatMap((i): readonly Problem[] => {
-    const c = i.command
-    const flux = c.kind === "heatFlux" ? Math.abs(c.value.value) : 0
-    const film = c.kind === "convection" ? (c.coefficient?.value ?? 0) : 0
-    if (flux <= MAX_FLUX && film <= MAX_FILM) return []
-    return [
-      {
-        code: "SuspiciousMagnitude",
-        severity: "warning",
-        message:
-          flux > MAX_FLUX
-            ? `A heat flux of ${c.kind === "heatFlux" ? c.value.text : ""} is more than 1 MW/m², beyond what reaches a part outside a furnace or a laser spot.`
-            : `A film coefficient of ${c.kind === "convection" ? (c.coefficient?.text ?? "") : ""} is above 50,000 W/(m²·K), beyond boiling water (about 10⁴).`,
-        fix: "Check the unit: W/m² and W/(m²·K), not per mm².",
-        items: [i.id],
-      },
-    ]
+    const message = thermalStudyOf(i.command).suspicious(i.command)
+    return message === null
+      ? []
+      : [
+          {
+            code: "SuspiciousMagnitude",
+            severity: "warning",
+            message,
+            fix: "Check the unit: W/m² and W/(m²·K), not per mm².",
+            items: [i.id],
+          },
+        ]
   })
 
 /** The heat-related problems of a study: what its type needs and whether heat can go anywhere. */

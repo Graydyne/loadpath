@@ -2,6 +2,7 @@ import { Result } from "effect"
 import type { CurrentJob } from "../state/run"
 import { studyJob } from "./study-jobs"
 import {
+  type CommandName,
   DEFAULT_SAMPLE,
   AVAILABLE_LOAD_KINDS,
   SAMPLES,
@@ -39,6 +40,7 @@ import { chordKey, chordsOn, HERE, type Chords, type Where } from "./shortcuts"
 import { pendingProposal } from "./proposal"
 import { historyLabelOf } from "./history-step"
 import { RESULT_HIDDEN_REASON, resultHidden } from "./result-shown"
+import { missingFor, missingStep } from "./prerequisites"
 import { facesToTokens, selectorToTokens, tokenFaces, type Token } from "./selection"
 import { facesLook } from "./normal-to"
 import { faceInfoMap, partPlaces } from "./study-view"
@@ -61,6 +63,8 @@ export interface AppActions {
   readonly openViewMenu: () => void
   /** Close a study tab, asking first when it has unsaved changes or a run going. */
   readonly closeTab: (tab: TabId) => void
+  /** Check for Updates, answered in a notice; null outside the desktop app. */
+  readonly checkForUpdates: (() => void) | null
 }
 
 /**
@@ -113,6 +117,12 @@ export interface CommandSpec {
    * than shown disabled with a reason no action could fix. Ask `isOffered`.
    */
   readonly offered?: (c: Ctx) => boolean
+  /**
+   * The session command it sends, when it sends one: until that command's earlier steps are there
+   * (@loadpath/contracts COMMAND_PREREQUISITES), it is disabled with the agent's own reason ("No
+   * load yet. Add one with load.add.").
+   */
+  readonly sends?: CommandName
   /** Why the command can't run now, or null when it can. Ask `canRun` rather than testing this. */
   readonly disabledReason?: (c: Ctx) => string | null
   /** For toggles: whether it is on. */
@@ -137,11 +147,10 @@ const later =
     )
   }
 
-const needGeometry = (c: Ctx) =>
-  c.snap?.geometry.status === "loaded" ? null : "Open a part first."
+const needGeometry = (c: Ctx) => missingStep("part", c.snap)
 const noProposal = (c: Ctx) =>
   pendingProposal(c.snap) === null ? "No agent proposal is waiting." : null
-const needResults = (c: Ctx) => (c.snap?.results ? null : "Run the study to see results.")
+const needResults = (c: Ctx) => missingStep("results", c.snap)
 /** A tool that reads the drawn contour (probe, section) needs it on screen. */
 const needShown = (c: Ctx) => {
   const hidden = resultHidden({
@@ -179,10 +188,12 @@ const selectedPlane = (c: Ctx): PlacedClip | null => {
 const notRunning = (c: Ctx) => (c.job !== null ? "A run is in progress." : null)
 /** A mesh study checks the static run the results show, as it is now. */
 const freshStaticResults = (c: Ctx) => {
+  const missing = missingStep("results", c.snap) ?? missingStep("freshResults", c.snap)
+  if (missing !== null) return missing
   const results = c.snap?.results
-  if (!results) return "Run the study first."
-  if (results.stale) return "Run the study again first: the results are out of date."
-  return staticResultsOf(results.summary) === null ? "Only a static study has a mesh study." : null
+  return results && staticResultsOf(results.summary) === null
+    ? "Only a static study has a mesh study."
+    : null
 }
 const both =
   (...fs: ((c: Ctx) => string | null)[]) =>
@@ -230,7 +241,7 @@ const supportCmd = <K extends AvailableSupportKind>(kind: K) =>
     icon: SUPPORT_UI[kind].icon,
     tooltip: SUPPORT_UI[kind].tooltip,
     keywords: "support fixture restraint",
-    disabledReason: needGeometry,
+    sends: "support.add",
     run: (c) => openFixture(c, kind),
   }) as const satisfies CommandSpec
 
@@ -288,7 +299,7 @@ const loadCmd = <K extends AvailableLoadKind>(kind: K) =>
     icon: LOAD_UI[kind].icon,
     tooltip: LOAD_UI[kind].tooltip,
     keywords: "external load",
-    disabledReason: needGeometry,
+    sends: "load.add",
     run: (c) => openLoad(c, kind),
   }) as const satisfies CommandSpec
 
@@ -513,7 +524,8 @@ const COMMANDS = [
     icon: "mesh-control",
     tooltip: "Mesh the part without solving, to check the mesh first.",
     keywords: "generate preview quality",
-    disabledReason: both(needGeometry, notRunning),
+    sends: "mesh.generate",
+    disabledReason: notRunning,
     run: (c) =>
       void c.exec({ cmd: "mesh.generate" }).then((r) => {
         if (r.ok) c.ui.showMeshQuality(true)
@@ -541,7 +553,8 @@ const COMMANDS = [
     shortcut: "mod+r",
     tooltip: "Mesh, solve and check the result.",
     keywords: "solve analyse",
-    disabledReason: both(needGeometry, notRunning, (c) => {
+    sends: "study.run",
+    disabledReason: both(notRunning, (c) => {
       const n = c.snap?.problems.filter((p) => p.severity === "error").length ?? 0
       return n > 0 ? `${plural(n, { one: "problem", other: "problems" })} to fix first.` : null
     }),
@@ -566,6 +579,7 @@ const COMMANDS = [
     icon: "mesh",
     tooltip: "Solve two coarser meshes and say how much the mesh could move the result.",
     keywords: "convergence gci refinement mesh study error band",
+    sends: "study.converge",
     disabledReason: both(notRunning, freshStaticResults),
     run: (c) => void c.exec({ cmd: "study.converge" }),
   },
@@ -1008,7 +1022,7 @@ const COMMANDS = [
     group: "Report",
     icon: "file-down",
     tooltip: "Save the report as a PDF, Word document or HTML file.",
-    disabledReason: needResults,
+    sends: "report.export",
     run: (c) => c.app.navigate("/report"),
   },
   {
@@ -1020,7 +1034,7 @@ const COMMANDS = [
     keywords: "export share html viewer offline browser",
     tooltip:
       "One HTML file with the part, its plots, the legend and the verdict; opens offline in any browser.",
-    disabledReason: needResults,
+    sends: "results.export",
     run: later("3D viewer", async (c) => {
       const file = await c.run({ cmd: "results.export", format: "viewer" })
       if (Result.isSuccess(file))
@@ -1035,7 +1049,7 @@ const COMMANDS = [
     icon: "file-down",
     keywords: "export vtu paraview vtk mesh fields",
     tooltip: "The solved mesh and every field at full precision, as a VTU file for ParaView.",
-    disabledReason: needResults,
+    sends: "results.export",
     run: later("Results for ParaView", async (c) => {
       const file = await c.run({ cmd: "results.export", format: "vtu" })
       if (Result.isSuccess(file))
@@ -1050,7 +1064,7 @@ const COMMANDS = [
     icon: "animate",
     keywords: "export gif animation deformation loop share",
     tooltip: "The deformation looping as a GIF, for chats and slides.",
-    disabledReason: needResults,
+    sends: "results.export",
     run: later("Animation", async (c) => {
       const file = await c.run({ cmd: "results.export", format: "gif" })
       if (Result.isSuccess(file))
@@ -1362,6 +1376,16 @@ const COMMANDS = [
     run: (c) => c.ui.setOpen("settings", true),
   },
   {
+    id: "app.checkUpdates",
+    label: "Check for updates",
+    tab: null,
+    group: "App",
+    icon: "circle-arrow-down",
+    keywords: "update upgrade version new release latest download",
+    offered: (c) => c.app.checkForUpdates !== null,
+    run: (c) => c.app.checkForUpdates?.(),
+  },
+  {
     id: "app.shortcuts",
     label: "Keyboard shortcuts",
     tab: null,
@@ -1377,9 +1401,20 @@ const COMMANDS = [
 export type CommandId = (typeof COMMANDS)[number]["id"]
 
 /** The registry as plain specs, for the menus and the palette that list every command. */
-export const COMMAND_SPECS: readonly CommandSpec[] = COMMANDS
+/** A command that sends a session command waits, first, for that command's earlier steps. */
+const withPrerequisites = (spec: CommandSpec): CommandSpec => {
+  const sends = spec.sends
+  if (sends === undefined) return spec
+  const own = spec.disabledReason
+  return {
+    ...spec,
+    disabledReason: (c) => missingFor(sends, c.snap) ?? own?.(c) ?? null,
+  }
+}
 
-const BY_ID = new Map<string, CommandSpec>(COMMANDS.map((c) => [c.id, c]))
+export const COMMAND_SPECS: readonly CommandSpec[] = COMMANDS.map(withPrerequisites)
+
+const BY_ID = new Map<string, CommandSpec>(COMMAND_SPECS.map((c) => [c.id, c]))
 
 /** The command with this id. Every `CommandId` names one, so this never misses. */
 export function commandById(id: CommandId): CommandSpec {

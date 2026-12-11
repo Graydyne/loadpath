@@ -7,6 +7,7 @@ import {
   compareRunBriefs,
   loadpathError,
   runBrief,
+  prerequisiteError,
 } from "@loadpath/contracts"
 import { Effect, Result } from "effect"
 import { setupKey } from "./last-run.ts"
@@ -87,11 +88,7 @@ export const dropRuns = (core: Kept, kept: RunResults | null): void => {
 }
 
 const noPrevious = (): LoadpathError =>
-  loadpathError(
-    "NoResults",
-    "There is no earlier run to compare with: Loadpath keeps the run before the last one once the study has been run twice.",
-    `Change the study and run it again: ${commandText({ cmd: "study.run" })}; then compare.`,
-  )
+  prerequisiteError("earlierRun", "there is nothing to compare with")
 
 /** The run before the last one, with its fields (what a compare picture draws). */
 export const previousRun = (core: Kept): Outcome<RunResults> => {

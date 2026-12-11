@@ -11,11 +11,11 @@ import {
   SelectorSchema,
   Vec3Schema,
   add,
-  commandText,
   distance,
   loadpathError,
   scale,
   sub,
+  prerequisiteError,
 } from "@loadpath/contracts"
 import { Result, Schema } from "effect"
 import { itemLabel } from "./describe"
@@ -98,11 +98,7 @@ const SPOT_WORDS: Readonly<Record<ResultSpot, string>> = {
 }
 
 const noGeometry = (): LoadpathError =>
-  loadpathError(
-    "NoGeometry",
-    "There is no part to put the note on.",
-    `Import a part first: ${commandText({ cmd: "geometry.import", path: "part.step" })}.`,
-  )
+  prerequisiteError("part", "there is nothing to put the note on")
 
 const noFaces = (id: ItemId, item: Item | undefined): LoadpathError =>
   loadpathError(

@@ -56,6 +56,11 @@ export const TOLERANCE = {
   // Each bolt's share of a group's load against rigid-plate statics, 2% (spec 08): the bolts'
   // own bending takes a little of a moment, which rigid-plate statics leaves out.
   boltGroupForce: 0.02,
+  // A preloaded joint (assemblies spec 09 §9): the preload reached, the clamp force and the
+  // statics identity F_bolt − F_clamp = F_ext within 0.5%; the model's joint constant against the
+  // textbook frustum estimate within 30%, stated as a cross-check.
+  jointForce: 0.005,
+  jointConstant: 0.3,
 } as const
 
 export type QuantityKind = keyof typeof TOLERANCE
@@ -123,6 +128,11 @@ const MetricSchema = Schema.Literals([
   "refused",
   "contactOpen",
   "freeOverlap",
+  // 1 or 0: a preloaded joint separated; none did; the verdict failed; it gave no verdict.
+  "jointSeparated",
+  "jointClosed",
+  "verdictFails",
+  "verdictUnchecked",
 ])
 export type Metric = typeof MetricSchema.Type
 
@@ -143,6 +153,10 @@ const METRIC_KIND: { readonly [M in Metric]: QuantityKind } = {
   refused: "outcome",
   contactOpen: "outcome",
   freeOverlap: "outcome",
+  jointSeparated: "outcome",
+  jointClosed: "outcome",
+  verdictFails: "outcome",
+  verdictUnchecked: "outcome",
 }
 
 const ReferenceSchema = Schema.Struct({ formula: Schema.NonEmptyString, args: Schema.Unknown })
@@ -219,7 +233,10 @@ const MetricCheckSchema = Schema.Struct({
  * A number of one connector's row in results.summary (assemblies specs 07 and 08): `name` is the
  * row's name ("Bolt-1", "Bolts, 2 of 4"); its tension or shear (N), bending moment (N·mm), a
  * bolt's stress (MPa) or its stretch (mm). `groupAxial` is the tension of one bolt of a group,
- * judged as a share of the group's load.
+ * judged as a share of the group's load. A preloaded bolt's (spec 09): the tension it reached when
+ * tightened, its first joint's clamp force after tightening and after the service load, the
+ * statics identity's left side (its tension after loading less that clamp force), and the joint
+ * constant against the textbook frustum estimate.
  */
 const ConnectorValueSchema = Schema.Literals([
   "axial",
@@ -228,6 +245,11 @@ const ConnectorValueSchema = Schema.Literals([
   "bending",
   "stress",
   "stretch",
+  "preloadReached",
+  "clampTightened",
+  "clampLoaded",
+  "boltMinusClamp",
+  "jointConstant",
 ])
 type ConnectorValue = typeof ConnectorValueSchema.Type
 const CONNECTOR_KIND: { readonly [V in ConnectorValue]: QuantityKind } = {
@@ -237,6 +259,11 @@ const CONNECTOR_KIND: { readonly [V in ConnectorValue]: QuantityKind } = {
   bending: "connectorMoment",
   stress: "boltStress",
   stretch: "connectorStretch",
+  preloadReached: "jointForce",
+  clampTightened: "jointForce",
+  clampLoaded: "jointForce",
+  boltMinusClamp: "jointForce",
+  jointConstant: "jointConstant",
 }
 
 const ConnectorCheckSchema = Schema.Struct({

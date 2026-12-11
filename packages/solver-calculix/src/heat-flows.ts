@@ -2,14 +2,13 @@ import { forEachFacePoint } from "./faces.ts"
 import { forEachVolumePoint } from "./loads.ts"
 import { materialTable } from "./materials.ts"
 import {
-  ABSOLUTE_ZERO,
   type CompiledHeat,
   type HeatBoundary,
-  STEFAN_BOLTZMANN,
   type TimeProfile,
   profileOf,
   temperatureSetName,
 } from "./thermal-loads.ts"
+import { heatKindOf } from "./thermals/kinds.ts"
 import type { SolverMaterials, SolverMesh } from "./types.ts"
 
 /*
@@ -38,7 +37,7 @@ export const profileAt = (profile: TimeProfile, time: number): number => {
 /** How much of its heat a boundary applies at `time` (null: steady, all of it). */
 const heatFactor = (b: HeatBoundary, time: number | null): number => {
   const profile = profileOf(b)
-  return profile === undefined || time === null || b.kind === "temperature"
+  return profile === undefined || time === null || !heatKindOf(b).profileScalesHeat
     ? 1
     : profileAt(profile, time)
 }
@@ -82,15 +81,12 @@ export const boundaryHeat = (
   // ccx's printed heat at a held node leaves it out (measured: a fin read 0.8% apart without it).
   const surfaceAt = new Map<number, number>()
   for (const b of boundaries) {
-    if (b.kind !== "convection" && b.kind !== "radiation") continue
-    const ambient = (b.ambient - ABSOLUTE_ZERO) ** 4
-    forEachFacePoint(mesh, b.faces, (nodes, p) => {
+    const surface = heatKindOf(b).surface(b)
+    if (surface === null) continue
+    forEachFacePoint(mesh, surface.faces, (nodes, p) => {
       let t = 0
       nodes.forEach((node, n) => (t += (p.n[n] ?? 0) * (temperature[node] ?? NaN)))
-      const q =
-        b.kind === "convection"
-          ? b.h * (t - b.ambient)
-          : b.emissivity * STEFAN_BOLTZMANN * ((t - ABSOLUTE_ZERO) ** 4 - ambient)
+      const q = surface.out(t)
       nodes.forEach((node, n) => {
         if (compiled.held.has(node))
           surfaceAt.set(node, (surfaceAt.get(node) ?? 0) + q * (p.n[n] ?? 0) * p.dA)
@@ -99,36 +95,22 @@ export const boundaryHeat = (
   }
   let k = -1
   return boundaries.map((b, i) => {
-    switch (b.kind) {
-      case "temperature": {
-        k += 1
-        const owned = compiled.owned[k] ?? []
-        if (owned.length === 0) return 0
-        const reaction = printed.get(temperatureSetName(k)) ?? NaN
-        return owned.reduce(
-          (sum, node) => sum - appliedAt(node) + (surfaceAt.get(node) ?? 0),
-          reaction,
-        )
-      }
-      case "convection":
-        return -integrateFaces(mesh, b.faces, temperature, (t) => b.h * (t - b.ambient))
-      case "radiation": {
-        const ambient = (b.ambient - ABSOLUTE_ZERO) ** 4
-        return -integrateFaces(
-          mesh,
-          b.faces,
-          temperature,
-          (t) => b.emissivity * STEFAN_BOLTZMANN * ((t - ABSOLUTE_ZERO) ** 4 - ambient),
-        )
-      }
-      case "flux":
-      case "facePower":
-      case "bodyPower": {
-        let total = 0
-        for (const q of compiled.nodalHeat[i]?.values() ?? []) total += q
-        return total * heatFactor(b, time)
-      }
+    const kind = heatKindOf(b)
+    if (kind.holds(b) !== null) {
+      k += 1
+      const owned = compiled.owned[k] ?? []
+      if (owned.length === 0) return 0
+      const reaction = printed.get(temperatureSetName(k)) ?? NaN
+      return owned.reduce(
+        (sum, node) => sum - appliedAt(node) + (surfaceAt.get(node) ?? 0),
+        reaction,
+      )
     }
+    const surface = kind.surface(b)
+    if (surface !== null) return -integrateFaces(mesh, surface.faces, temperature, surface.out)
+    let total = 0
+    for (const q of compiled.nodalHeat[i]?.values() ?? []) total += q
+    return total * heatFactor(b, time)
   })
 }
 

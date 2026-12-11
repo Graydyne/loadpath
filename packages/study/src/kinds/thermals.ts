@@ -26,7 +26,14 @@ export interface ThermalStudy<K extends ThermalKind> {
   readonly removesHeat: (c: ThermalOf<K>) => boolean
   /** True when its time profile (transient) is honoured; a steady study uses its value. */
   readonly varies: boolean
+  /** Why its value looks like a unit slip, in one sentence; null when it is plausible. */
+  readonly suspicious: (c: ThermalOf<K>) => string | null
 }
+
+/** Heat applied far beyond anything a part on a bench sees: a unit slip (spec 04 §4). */
+const MAX_FLUX = 1e3 // mW/mm² (1 MW/m²)
+const MAX_FILM = 50 // mW/(mm²·K) (50,000 W/(m²·K); boiling water is about 10⁴)
+const PLAUSIBLE = () => null
 
 const on = (at: string) => (at === "" ? "" : ` on ${at}`)
 
@@ -42,6 +49,7 @@ export const THERMAL_STUDY: { readonly [K in ThermalKind]: ThermalStudy<K> } = {
     fixesTemperature: true,
     removesHeat: () => true,
     varies: true,
+    suspicious: PLAUSIBLE,
   },
   convection: {
     label: "Convection",
@@ -52,6 +60,10 @@ export const THERMAL_STUDY: { readonly [K in ThermalKind]: ThermalStudy<K> } = {
     fixesTemperature: false,
     removesHeat: () => true,
     varies: false,
+    suspicious: (c) =>
+      (c.coefficient?.value ?? 0) > MAX_FILM
+        ? `A film coefficient of ${c.coefficient?.text ?? ""} is above 50,000 W/(m²·K), beyond boiling water (about 10⁴).`
+        : null,
   },
   heatFlux: {
     label: "Heat Flux",
@@ -64,6 +76,10 @@ export const THERMAL_STUDY: { readonly [K in ThermalKind]: ThermalStudy<K> } = {
     fixesTemperature: false,
     removesHeat: (c) => c.value.value < 0,
     varies: true,
+    suspicious: (c) =>
+      Math.abs(c.value.value) > MAX_FLUX
+        ? `A heat flux of ${c.value.text} is more than 1 MW/m², beyond what reaches a part outside a furnace or a laser spot.`
+        : null,
   },
   heatPower: {
     label: "Heat Power",
@@ -76,6 +92,7 @@ export const THERMAL_STUDY: { readonly [K in ThermalKind]: ThermalStudy<K> } = {
     fixesTemperature: false,
     removesHeat: (c) => c.value.value < 0,
     varies: true,
+    suspicious: PLAUSIBLE,
   },
   radiation: {
     label: "Radiation",
@@ -86,6 +103,7 @@ export const THERMAL_STUDY: { readonly [K in ThermalKind]: ThermalStudy<K> } = {
     fixesTemperature: false,
     removesHeat: () => true,
     varies: false,
+    suspicious: PLAUSIBLE,
   },
 }
 

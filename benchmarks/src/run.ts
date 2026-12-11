@@ -210,6 +210,10 @@ const NO_METRICS = {
   refused: null,
   contactOpen: null,
   freeOverlap: null,
+  jointSeparated: null,
+  jointClosed: null,
+  verdictFails: null,
+  verdictUnchecked: null,
 } as const
 
 /** A heat solve's whole-part numbers: its temperature range and the heat in. */
@@ -272,7 +276,12 @@ const errorOf = (check: Check, computed: number): number =>
 /** A static summary's whole-part numbers, contact pairs summed; a refused run says only that. */
 const staticMetrics = (s: StaticSummary): { readonly [M in Metric]: number | null } => {
   const refused = s.status === "refused"
-  const outcome = { trusted: refused ? 0 : 1, refused: refused ? 1 : 0 }
+  const outcome = {
+    trusted: refused ? 0 : 1,
+    refused: refused ? 1 : 0,
+    verdictFails: s.verdict.pass === false ? 1 : 0,
+    verdictUnchecked: s.verdict.outcome === "unchecked" ? 1 : 0,
+  }
   if (refused) return { ...NO_METRICS, ...outcome }
   const pairs = (s.interfaces ?? []).flatMap((i) => (i.contact === undefined ? [] : [i.contact]))
   const sum = (f: (p: (typeof pairs)[number]) => number) =>
@@ -289,6 +298,12 @@ const staticMetrics = (s: StaticSummary): { readonly [M in Metric]: number | nul
     patchPeakPressure: peak,
     contactOpen: pairs.length === 0 ? null : pairs.some((p) => p.state === "open") ? 1 : 0,
     freeOverlap: (s.interfaces ?? []).some((i) => i.overlap !== null) ? 1 : 0,
+    ...(s.joints === undefined
+      ? {}
+      : {
+          jointSeparated: s.joints.some((j) => j.state === "separated") ? 1 : 0,
+          jointClosed: s.joints.every((j) => j.state !== "separated") ? 1 : 0,
+        }),
   }
 }
 
@@ -322,7 +337,9 @@ const evaluateCheck = async (
   }
   if (typeof check.field === "object" && "connector" in check.field) {
     const { connector, value } = check.field
-    const row = staticSummaryOf(summary)?.connectors?.find((r) => r.name === connector)
+    const s = staticSummaryOf(summary)
+    const row = s?.connectors?.find((r) => r.name === connector)
+    const joint = s?.joints?.find((j) => j.bolt === connector)
     const computed =
       row === undefined
         ? null
@@ -330,7 +347,19 @@ const evaluateCheck = async (
           ? (row.bolt?.stress ?? null)
           : value === "groupAxial"
             ? row.axial
-            : row[value]
+            : value === "preloadReached"
+              ? (row.bolt?.preload?.reached ?? null)
+              : value === "clampTightened"
+                ? (joint?.clamp?.tightened ?? null)
+                : value === "clampLoaded"
+                  ? (joint?.clamp?.loaded ?? null)
+                  : value === "boltMinusClamp"
+                    ? joint?.clamp === undefined || joint.clamp === null
+                      ? null
+                      : row.axial - joint.clamp.loaded
+                    : value === "jointConstant"
+                      ? (joint?.jointConstant ?? null)
+                      : row[value]
     if (computed === null)
       return {
         ...base,

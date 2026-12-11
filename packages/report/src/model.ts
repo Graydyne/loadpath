@@ -1,9 +1,8 @@
 import {
-  type Author,
-  type ResultSummary,
   anchorWords,
-  matchSummary,
-  staticResultsOf,
+  type Author,
+  convert,
+  diffLine,
   formatClockTime,
   formatCount,
   formatDateTime,
@@ -11,10 +10,12 @@ import {
   formatNumber,
   formatPercent,
   isSameDay,
+  matchSummary,
   plural,
+  type ResultSummary,
   standardsTitle,
+  staticResultsOf,
   summaryRunChange,
-  diffLine,
   tidyNumbers,
   toolchainRows,
 } from "@loadpath/contracts"
@@ -300,6 +301,7 @@ const CHECK_LABEL: { readonly [K in Check["id"]]: string } = {
   bodyBalance: "Body balance",
   contact: "Contact",
   connectors: "Connectors",
+  preload: "Preload",
   standard: "Company standard",
 }
 
@@ -356,6 +358,7 @@ function checkLine(c: Check, s: ResultSummary): string {
     case "bodyBalance":
     case "contact":
     case "connectors":
+    case "preload":
     case "standard":
       return c.message
   }
@@ -449,7 +452,9 @@ function results(input: ReportModelInput, s: ResultSummary): ReportResults {
 export const isSha256 = (h: string): boolean => /^[0-9a-f]{64}$/i.test(h)
 
 const gpaOrMpa = (mpa: number) =>
-  mpa >= 1000 ? `${formatNumber(mpa / 1000)} GPa` : `${formatNumber(mpa)} MPa`
+  mpa >= 1000
+    ? `${formatNumber(convert("pressure", mpa, "MPa", "GPa"))} GPa`
+    : `${formatNumber(mpa)} MPa`
 
 const itemRow = (item: ReportSetupItem): ReportSetupRow => ({
   key: item.id,
@@ -475,7 +480,7 @@ function materialRow(item: string, m: ReportMaterial | null, index = 0): ReportS
       `ν ${formatNumber(m.nu)}`,
       m.yield === null ? "yield unknown" : `yield ${gpaOrMpa(m.yield)}`,
       // The row reads as one sentence, so its last fact closes it before the source.
-      `density ${formatNumber(m.density * 1e9)} g/cm³.`,
+      `density ${formatNumber(convert("density", m.density, "t/mm^3", "g/cm^3"))} g/cm³.`,
     ],
     note: `Source: ${m.source.replace(/\.$/, "")}.`,
     by: m.createdBy,

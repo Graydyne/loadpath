@@ -35,3 +35,7 @@ spike showed that a spec must know, and are not part of a verdict.
 
 Every body is a structured block of C3D10 tetrahedra written by `make_decks.py` (no Gmsh), 48 to
 648 elements. Units mm, N, MPa.
+
+[press-point-contact](press-point-contact/README.md) (spec 09, PRD §13 gap 6) is a later spike on
+Gmsh meshes and the product's own deck, run by hand rather than by `spikes:assemblies`: the Hertz
+sphere never closed because its contact pair held the symmetry faces, not the curved face.

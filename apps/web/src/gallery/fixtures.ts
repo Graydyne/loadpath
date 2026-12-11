@@ -145,6 +145,7 @@ export const SPOTS: readonly Spot[] = [
 export const criteriaOf = (target: number | null, limit: string | null = null): StaticCriteria => ({
   targetSafetyFactor: target,
   maxDisplacement: limit === null ? null : Result.getOrThrow(parseQuantity(limit, "length")),
+  noSeparation: null,
 })
 
 export const ALUMINIUM: MaterialProperties = materialLibrary["al-6061-t6"]

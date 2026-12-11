@@ -4,11 +4,18 @@ import {
   type Dimension,
   type LoadpathError,
   DIMENSION_NAMES,
+  convert,
+  forceText,
   formatQuantity,
+  inUnits,
+  lengthText,
+  massText,
   parseForceOrMass,
   parseQuantity,
   parseRange,
   rangeContains,
+  toUnit,
+  unitRatio,
 } from "../src"
 
 const value = (text: string, dimension: Dimension): number => {
@@ -145,6 +152,31 @@ describe("parseRange", () => {
   it("rejects bare numbers inside ranges", () => {
     expect(failure(parseRange("< 10", "length"))._tag).toBe("UnitMissing")
     expect(failure(parseRange("8 mm ± 0.5", "length"))._tag).toBe("UnitMissing")
+  })
+})
+
+describe("converting between units, the one way code outside the table does it", () => {
+  it("converts both ways through the same table the parser reads", () => {
+    expect(toUnit("pressure", inUnits("pressure", 69000), "GPa")).toBe(69)
+    expect(toUnit("density", inUnits("density", 2.7e-9), "g/cm^3")).toBeCloseTo(2.7, 12)
+    expect(convert("mass", 0.43, "kg", "g")).toBeCloseTo(430, 12)
+    expect(convert("force", 2400, "N", "kN")).toBe(2.4)
+    expect(convert("moment", 35000, "N*mm", "N*m")).toBe(35)
+    expect(convert("length", 1, "in", "mm")).toBe(value("1 in", "length"))
+    expect(unitRatio("pressure", "ksi", "MPa")).toBeCloseTo(value("1 ksi", "pressure"), 12)
+  })
+
+  it("keeps a temperature's offset", () => {
+    expect(convert("temperature", 212, "°F", "°C")).toBeCloseTo(100, 9)
+    expect(toUnit("temperature", inUnits("temperature", 0), "K")).toBeCloseTo(273.15, 9)
+  })
+
+  it("says quantities in the unit people read", () => {
+    expect(forceText(350)).toBe("350 N")
+    expect(forceText(2400)).toBe("2.4 kN")
+    expect(lengthText(1250)).toBe("1.25 m")
+    expect(massText(0.182)).toBe("182 g")
+    expect(massText(1230)).toBe("1.23 t")
   })
 })
 

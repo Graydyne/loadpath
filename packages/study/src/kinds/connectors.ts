@@ -9,7 +9,7 @@ const PIN_STUDY: ConnectorStudy<"pin"> = {
   label: "Pin",
   selectors: (c) => [c.holes],
   short: (_, on) => `Pin${on === "" ? "" : ` through ${on}`}`,
-  blocked: () => null,
+  loadsPart: () => false,
   plan: null,
 }
 

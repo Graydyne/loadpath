@@ -116,6 +116,34 @@ def restore_tags(signatures: dict[int, np.ndarray], tolerance: float) -> set[int
     return set(restored.values())
 
 
+def snapped(p: Patch, tolerance: float) -> Patch:
+    """The patch laid exactly on its host face, and an annulus's inside exactly on the hole edge.
+
+    The request's centre and normal come from the geometry index, rounded: on a face along no global
+    axis, a circle a millionth of a millimetre off the face or off the hole's own edge leaves sliver
+    faces that Gmsh cannot mesh (a bolt's bearing ring on a skew plate, assemblies spec 09).
+    """
+    model = gmsh.model
+    point, param = model.getClosestPoint(2, p.host, p.center.tolist())
+    normal = np.asarray(model.getNormal(p.host, param), dtype=float)
+    normal = normal / np.linalg.norm(normal) * (1.0 if float(normal @ p.normal) >= 0 else -1.0)
+    center = np.asarray(point, dtype=float)
+    u = p.u - (p.u @ normal) * normal
+    u = u / np.linalg.norm(u)
+    inner = p.b
+    if p.kind == "annulus":
+        for _, curve in model.getBoundary([(2, p.host)], combined=False, oriented=False):
+            c = abs(curve)
+            if model.getType(1, c) != "Circle":
+                continue
+            middle = np.asarray(gmsh.model.occ.getCenterOfMass(1, c), dtype=float)
+            radius = gmsh.model.occ.getMass(1, c) / (2 * np.pi)
+            if np.linalg.norm(middle - center) <= 1e3 * tolerance and abs(radius - p.b) <= 1e3 * tolerance:
+                center, inner = middle, float(radius)
+                break
+    return Patch(p.key, p.host, center, u, np.cross(normal, u), normal, p.kind, p.a, inner)
+
+
 def tool_surface(p: Patch) -> int:
     """The patch as an OpenCASCADE planar surface; returns its tag."""
     occ = gmsh.model.occ
@@ -212,6 +240,7 @@ def imprint(entries: list[dict[str, Any]], volumes: list[int]) -> Imprinted:
             "Re-import the geometry and set the patch on a face of it again.",
         )
     tolerance = 1e-6 * max(model_diagonal(), 1.0)
+    patches = [snapped(p, tolerance) for p in patches]
     signatures = {t: signature(t) for t in before}
     tools = [(2, tool_surface(p)) for p in patches]
     gmsh.model.occ.fragment([(3, v) for v in volumes], tools)

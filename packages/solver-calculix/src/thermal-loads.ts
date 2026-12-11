@@ -1,7 +1,13 @@
 import { num } from "./cards.ts"
-import { faceArea, forEachFacePoint } from "./faces.ts"
-import { forEachVolumePoint } from "./loads.ts"
-import type { ElementFace, SolverMesh } from "./types.ts"
+import {
+  ABSOLUTE_ZERO,
+  type HeatBoundary,
+  type NodalHeat,
+  STEFAN_BOLTZMANN,
+  type TimeProfile,
+  heatKindOf,
+} from "./thermals/kinds.ts"
+import type { SolverMesh } from "./types.ts"
 
 /*
  * The heat step's boundaries, from the request to the deck (docs/specs/study-types/04 §6). Heat
@@ -12,106 +18,14 @@ import type { ElementFace, SolverMesh } from "./types.ts"
  * mW/(mm²·K)).
  */
 
-/**
- * How a value changes over a transient run: [time s, value] pairs, linear between them and held
- * after the last (`*AMPLITUDE`). For a fixed temperature the values are temperatures (°C); for
- * heat they multiply the heat. A steady step ignores it.
- */
-export type TimeProfile = readonly [readonly [number, number], ...(readonly [number, number])[]]
-
-export type HeatBoundary =
-  /** These nodes held at `value` °C, or at the profile's temperatures over time. */
-  | {
-      readonly kind: "temperature"
-      readonly nodes: readonly number[]
-      readonly value: number
-      readonly profile?: TimeProfile
-    }
-  /** Convection to `ambient` °C with film coefficient `h`, mW/(mm²·K). */
-  | {
-      readonly kind: "convection"
-      readonly faces: readonly ElementFace[]
-      readonly h: number
-      readonly ambient: number
-    }
-  /** Heat flux into the faces, mW/mm² (negative: out). */
-  | {
-      readonly kind: "flux"
-      readonly faces: readonly ElementFace[]
-      readonly value: number
-      readonly profile?: TimeProfile
-    }
-  /** A total heat power into the faces, spread by area, mW. */
-  | {
-      readonly kind: "facePower"
-      readonly faces: readonly ElementFace[]
-      readonly total: number
-      readonly profile?: TimeProfile
-    }
-  /** A total heat power generated evenly in the whole part, mW. */
-  | { readonly kind: "bodyPower"; readonly total: number; readonly profile?: TimeProfile }
-  /** Radiation from the faces to surroundings at `ambient` °C (absolute temperature in the law). */
-  | {
-      readonly kind: "radiation"
-      readonly faces: readonly ElementFace[]
-      readonly emissivity: number
-      readonly ambient: number
-    }
-
-export type HeatBoundaryKind = HeatBoundary["kind"]
-
-/** Stefan–Boltzmann constant in mW/(mm²·K⁴): 5.670374419e-8 W/(m²·K⁴) (CODATA 2018). */
-export const STEFAN_BOLTZMANN = 5.670374419e-11
-/** 0 K in °C: radiation uses absolute temperature whatever unit the person wrote. */
-export const ABSOLUTE_ZERO = -273.15
-
-/** Nodal heat, node index → mW. */
-type NodalHeat = Map<number, number>
-
-const add = (heat: NodalHeat, node: number, q: number): void => {
-  heat.set(node, (heat.get(node) ?? 0) + q)
-}
-
-/** Consistent nodal heat ∫ N_i q dA of a uniform flux `q` (mW/mm²) over the faces. */
-const faceHeat = (mesh: SolverMesh, faces: readonly ElementFace[], q: number): NodalHeat => {
-  const heat: NodalHeat = new Map()
-  forEachFacePoint(mesh, faces, (nodes, p) => {
-    nodes.forEach((node, k) => add(heat, node, q * (p.n[k] ?? 0) * p.dA))
-  })
-  return heat
-}
-
-/** The mesh's volume, mm³, with the same rule as the body heat. */
-const meshVolume = (mesh: SolverMesh): number => {
-  let volume = 0
-  forEachVolumePoint(mesh, (_e, _ids, _n, dV) => (volume += dV))
-  return volume
-}
-
-/** Consistent nodal heat ∫ N_i q dV of a uniform volumetric heat `q` (mW/mm³). */
-const bodyHeat = (mesh: SolverMesh, q: number): NodalHeat => {
-  const heat: NodalHeat = new Map()
-  forEachVolumePoint(mesh, (_e, ids, n, dV) => {
-    ids.forEach((node, k) => add(heat, node, q * (n[k] ?? 0) * dV))
-  })
-  return heat
-}
-
-/** One boundary's nodal heat (heat kinds only; empty for the others). */
-const nodalHeatOf = (mesh: SolverMesh, b: HeatBoundary): NodalHeat => {
-  switch (b.kind) {
-    case "flux":
-      return faceHeat(mesh, b.faces, b.value)
-    case "facePower":
-      return faceHeat(mesh, b.faces, b.total / faceArea(mesh, b.faces))
-    case "bodyPower":
-      return bodyHeat(mesh, b.total / meshVolume(mesh))
-    case "temperature":
-    case "convection":
-    case "radiation":
-      return new Map()
-  }
-}
+export {
+  ABSOLUTE_ZERO,
+  STEFAN_BOLTZMANN,
+  type HeatBoundary,
+  type HeatBoundaryKind,
+  type NodalHeat,
+  type TimeProfile,
+} from "./thermals/kinds.ts"
 
 /** The profile a boundary carries, if any (only the kinds that can vary over time have one). */
 export const profileOf = (b: HeatBoundary): TimeProfile | undefined =>
@@ -137,16 +51,17 @@ export const compileHeat = (
   const held = new Map<number, { value: number; boundary: number }>()
   const owned: number[][] = []
   boundaries.forEach((b, i) => {
-    if (b.kind !== "temperature") return
+    const holds = heatKindOf(b).holds(b)
+    if (holds === null) return
     const mine: number[] = []
-    for (const node of b.nodes) {
+    for (const node of holds.nodes) {
       if (held.has(node)) continue
-      held.set(node, { value: b.value, boundary: i })
+      held.set(node, { value: holds.value, boundary: i })
       mine.push(node)
     }
     owned.push(mine)
   })
-  return { nodalHeat: boundaries.map((b) => nodalHeatOf(mesh, b)), owned, held }
+  return { nodalHeat: boundaries.map((b) => heatKindOf(b).nodalHeat(mesh, b)), owned, held }
 }
 
 /** The node set of temperature boundary `k` (from 0): its printed heat. */
@@ -217,13 +132,14 @@ export const writeHeatBoundaries = (
   }
   let k = 0
   boundaries.forEach((b, i) => {
-    if (b.kind !== "temperature") return
+    const holds = heatKindOf(b).holds(b)
+    if (holds === null) return
     const set = compiled.owned[k] ?? []
     const name = temperatureSetName(k)
     k += 1
     if (set.length === 0) return
     // With a profile the amplitude's values are the temperatures, so the card's value is 1.
-    const value = amplitude(i) === "" ? b.value : 1
+    const value = amplitude(i) === "" ? holds.value : 1
     out.push(`*BOUNDARY${amplitude(i)}`, `${name}, 11, 11, ${num(value)}`)
   })
   boundaries.forEach((b, i) => {
@@ -233,18 +149,17 @@ export const writeHeatBoundaries = (
     for (const [node, q] of [...heat.entries()].toSorted((x, y) => x[0] - y[0]))
       if (q !== 0) out.push(`${node + 1}, 11, ${num(q)}`)
   })
-  const films = boundaries.flatMap((b) => (b.kind === "convection" ? [b] : []))
-  if (films.length > 0) {
-    out.push("*FILM")
-    for (const f of films)
-      for (const [element, face] of f.faces)
-        out.push(`${element + 1}, F${face}, ${num(f.ambient)}, ${num(f.h)}`)
+  // Each face card once, its lines from every boundary that writes it (`*FILM`, then `*RADIATE`).
+  const cards = new Map<string, string[]>()
+  for (const b of boundaries) {
+    const card = heatKindOf(b).faceCard(b)
+    if (card === null) continue
+    const lines = cards.get(card.card) ?? []
+    for (const line of card.lines) lines.push(line)
+    cards.set(card.card, lines)
   }
-  const rays = boundaries.flatMap((b) => (b.kind === "radiation" ? [b] : []))
-  if (rays.length > 0) {
-    out.push("*RADIATE")
-    for (const r of rays)
-      for (const [element, face] of r.faces)
-        out.push(`${element + 1}, R${face}, ${num(r.ambient)}, ${num(r.emissivity)}`)
+  for (const [card, lines] of [...cards.entries()].toSorted((x, y) => x[0].localeCompare(y[0]))) {
+    out.push(card)
+    for (const line of lines) out.push(line)
   }
 }

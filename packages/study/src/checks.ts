@@ -22,6 +22,9 @@ import {
   slipReading,
   slipSentence,
   typedWords,
+  missingWords,
+  prerequisiteFix,
+  supplyingCommand,
 } from "@loadpath/contracts"
 import { listWords } from "@loadpath/text"
 import { Result } from "effect"
@@ -44,6 +47,7 @@ import { materialChecks } from "./material-checks"
 import { bodyWords } from "./body-words"
 import { bodyMaterialChecks, interfaceLoadChecks, studyMaterials } from "./bodies"
 import { type Connection, connectionChecks, connectionsOf, joinedBodies } from "./connections"
+import { connectorStudyOf } from "./kinds/connectors"
 import { connectorChecks, connectorJoins } from "./kinds/connectors/items"
 import { partSizeChecks } from "./part-size-checks"
 
@@ -569,16 +573,16 @@ export const checkStudy = (study: Study): readonly Problem[] => {
     problems.push({
       code: "NoGeometry",
       severity: "error",
-      message: "The study has no geometry.",
-      fix: `Import a part: ${commandText({ cmd: "geometry.import", path: "part.step" })}.`,
+      message: `${missingWords("part")}.`,
+      fix: prerequisiteFix("part"),
     })
   }
   if (studyMaterials(study).length === 0) {
     problems.push({
       code: "NoMaterial",
       severity: "error",
-      message: "No material is assigned, so stiffness and strength are unknown.",
-      fix: `Assign one, e.g. ${commandText({ cmd: "material.assign", material: "al-6061-t6" })} (library: ${MATERIAL_IDS.join(", ")}) or custom values.`,
+      message: `${missingWords("material")}, so stiffness and strength are unknown.`,
+      fix: `${prerequisiteFix("material")} Library: ${MATERIAL_IDS.join(", ")}; or give custom values.`,
     })
   } else {
     for (const x of bodyMaterialChecks(study)) problems.push(x)
@@ -593,18 +597,26 @@ export const checkStudy = (study: Study): readonly Problem[] => {
     problems.push({
       code: "NoSupports",
       severity: "error",
-      message: "Nothing holds the part, so it would move freely instead of deforming.",
-      fix: `Add a support where the part is mounted, e.g. ${commandText({ cmd: "support.add", kind: "fixed", target: targets[0] ?? { query: { kind: "hole" } } })}${targets.length === 0 ? "" : ` (bolt holes are usually fixed; suggested: ${targets.join(", ")})`}.`,
+      message: `${missingWords("support")}: nothing holds the part, so it would move freely instead of deforming.`,
+      fix: `Add one with ${supplyingCommand("support")} where the part is mounted, e.g. ${commandText({ cmd: "support.add", kind: "fixed", target: targets[0] ?? { query: { kind: "hole" } } })}${targets.length === 0 ? "" : ` (bolt holes are usually fixed; suggested: ${targets.join(", ")})`}.`,
       ...withAdvice(targets),
     })
   }
-  if (requiresItems(study.analysis, "load") && active(itemsOf(study, "load")).length === 0) {
+  // A preloaded bolt loads the part too: the joint is the analysis (assemblies spec 09).
+  const preloaded = active(itemsOf(study, "connector")).some((c) =>
+    connectorStudyOf(c.command).loadsPart(c.command),
+  )
+  if (
+    requiresItems(study.analysis, "load") &&
+    active(itemsOf(study, "load")).length === 0 &&
+    !preloaded
+  ) {
     const targets = advised(study, "load")
     problems.push({
       code: "NoLoads",
       severity: "error",
-      message: "No loads are applied, so there is nothing to analyse.",
-      fix: `Add a load, e.g. ${commandText({ cmd: "load.add", kind: "force", target: targets[0] ?? "face.top", value: "500 N", direction: "-Z" })}${targets.length === 0 ? "" : ` (a load usually goes on the hole farthest from the supports; suggested: ${targets.join(", ")})`}.`,
+      message: `${missingWords("load")}, so there is nothing to analyse.`,
+      fix: `Add one with ${supplyingCommand("load")}, e.g. ${commandText({ cmd: "load.add", kind: "force", target: targets[0] ?? "face.top", value: "500 N", direction: "-Z" })}${targets.length === 0 ? "" : ` (a load usually goes on the hole farthest from the supports; suggested: ${targets.join(", ")})`}.`,
       ...withAdvice(targets),
     })
   }
