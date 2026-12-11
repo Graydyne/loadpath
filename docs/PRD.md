@@ -40,7 +40,7 @@ The first release covers linear structural analysis done well. These are explici
 
 - **Writing our own solver.** We wrap proven open solvers and mesh generators.
 - **CAD modeling.** Geometry changes happen in SolidCraft or the user's CAD tool. Loadpath only simplifies geometry for analysis (removing small fillets, holes and text).
-- **Nonlinear analysis:** plasticity, large deformation and drop test.
+- **Nonlinear dynamics:** drop test, impact and other time-dependent nonlinear analysis. Nonlinear static analysis (contact, metal plasticity, large deformation) is in scope: see H9 and H10.
 - **Other physics:** CFD, electromagnetics, explicit dynamics and crash.
 - **Certification claims.** Loadpath supports engineering judgment. It never states that a design meets a code or standard.
 - **Cloud HPC.** Studies run on the user's machine. Big jobs on remote clusters can come later.
@@ -112,6 +112,7 @@ The first release ships with every Must. High-wants ship if ready but never dela
 | H7  | STL and mesh input for makers.                                                                                                  | High-want | O2        |
 | H8  | Web app with the same features.                                                                                                 | High-want | O5        |
 | H9  | Contact between assembly bodies: no penetration, with or without friction, shrink fits and bolt preload.                        | High-want | O2, O4    |
+| H10 | Nonlinear static: plasticity on a cited stress-strain curve and large deformation, judged on plastic strain.                    | High-want | O1, O2    |
 | N1  | Steady-state thermal and thermal stress.                                                                                        | Nice      | O2        |
 | N2  | Orthotropic materials for 3D prints and composites.                                                                             | Nice      | O1        |
 | N3  | Side-by-side comparison of design variants.                                                                                     | Nice      | O3        |
@@ -282,13 +283,14 @@ The first public release ships only when all of these hold. There are no dates i
 
 **Decision log:**
 
-| Date       | Decision                                                               | Why                                                                                                                              |
-| ---------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-12-02 | Agents are first-class users alongside Maya                            | Agent-native is the core bet. Every feature ships as a command first.                                                            |
-| 2026-12-02 | No timeline in this PRD                                                | Release is gated on criteria, not dates.                                                                                         |
-| 2026-12-02 | Working name "Loadpath"                                                | Descriptive, short, not "-craft". Pending checks.                                                                                |
-| 2026-12-02 | TypeScript and Electron (t3code-style stack), not Rust                 | Strong three.js viewport tooling. Heavy compute runs in native solver binaries anyway.                                           |
-| 2026-12-02 | Wrap CalculiX and Gmsh instead of writing a solver                     | Proven, open solvers. The gap is the front end.                                                                                  |
-| 2026-12-02 | Build FEA before an open AnyLogic                                      | Best fit with SolidCraft, mature solvers, easiest to verify.                                                                     |
-| 2026-12-03 | Contact between bodies is in scope (H9)                                | Assemblies are what keeps SolidWorks Simulation users from switching; see docs/PARITY.md.                                        |
-| 2026-12-04 | Lead with the job, not the incumbent; borrow its terms, not its layout | Many users have never used FEA, and "alternative to SolidWorks Simulation" invites a feature comparison Loadpath cannot win yet. |
+| Date       | Decision                                                               | Why                                                                                                                                                                                   |
+| ---------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-02 | Agents are first-class users alongside Maya                            | Agent-native is the core bet. Every feature ships as a command first.                                                                                                                 |
+| 2026-12-02 | No timeline in this PRD                                                | Release is gated on criteria, not dates.                                                                                                                                              |
+| 2026-12-02 | Working name "Loadpath"                                                | Descriptive, short, not "-craft". Pending checks.                                                                                                                                     |
+| 2026-12-02 | TypeScript and Electron (t3code-style stack), not Rust                 | Strong three.js viewport tooling. Heavy compute runs in native solver binaries anyway.                                                                                                |
+| 2026-12-02 | Wrap CalculiX and Gmsh instead of writing a solver                     | Proven, open solvers. The gap is the front end.                                                                                                                                       |
+| 2026-12-02 | Build FEA before an open AnyLogic                                      | Best fit with SolidCraft, mature solvers, easiest to verify.                                                                                                                          |
+| 2026-12-03 | Contact between bodies is in scope (H9)                                | Assemblies are what keeps SolidWorks Simulation users from switching; see docs/PARITY.md.                                                                                             |
+| 2026-12-10 | Nonlinear static (plasticity, large deformation) is in scope (H10)     | Approved by the founder as a deliberate change to the old non-goal. Trust first: every curve cited, the verdict on plastic strain, refused without a curve; see docs/PARITY.md ST-12. |
+| 2026-12-04 | Lead with the job, not the incumbent; borrow its terms, not its layout | Many users have never used FEA, and "alternative to SolidWorks Simulation" invites a feature comparison Loadpath cannot win yet.                                                      |

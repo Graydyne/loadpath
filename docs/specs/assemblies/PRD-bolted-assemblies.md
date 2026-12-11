@@ -44,6 +44,8 @@ General material plasticity, large-deformation structural mechanics, arbitrary w
 
 Contact is nonlinear even with small-displacement, linear-elastic materials. Update the existing PRD's nonlinear non-goal to distinguish **contact nonlinearity** (in scope) from general geometric/material nonlinearity (out of scope).
 
+**Changed 2026-12-10 (founder's approval):** general material plasticity and large deformation left this milestone's non-goals and are in scope as nonlinear static analysis (main PRD row H10, `docs/PARITY.md` ST-12): isotropic hardening on a cited true stress-strain curve, `NLGEOM` as a study option, a verdict on plastic strain, and the contact and preload increment loop reused, so a plastic or large-deformation study still combines with contact and bolts. Nonlinear dynamics, hyperelastic and creep materials, damage and fracture stay out.
+
 ## 4. Target users and jobs
 
 **Primary:** A practicing mechanical engineer, principal engineer or simulation lead designing fixtures, mounts, flanges, structural housings and other assembled hardware. They need a quick first-pass assessment and enough evidence to decide whether to refine the design or escalate to their established FEA workflow.
