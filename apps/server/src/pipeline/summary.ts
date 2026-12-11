@@ -25,7 +25,6 @@ import {
   VERDICT_PASS,
   badgeOf,
   bodyWords,
-  connectionsOf,
   edgeName,
   facesPlace,
   findItem,
@@ -47,7 +46,7 @@ import {
   type FreePair,
   freeOverlaps,
 } from "./interfaces.ts"
-import { judgePreload } from "./connectors/preload.ts"
+import { bondedInterfaces, judgePreload } from "./connectors/preload.ts"
 import {
   type ConnectorSource,
   connectorNotes,
@@ -565,11 +564,7 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
     interfaceBodies: new Map(
       ready.geometry.index.interfaces.map((i) => [i.id as string, i.bodies] as const),
     ),
-    bonded: new Set(
-      connectionsOf(ready.study, ready.geometry).flatMap((c) =>
-        c.kind === "bonded" ? [c.interface.id as string] : [],
-      ),
-    ),
+    bonded: bondedInterfaces(ready.study, ready.geometry),
     bodyName: (id) => bodyWords(ready.geometry, id),
     mesh,
     modulusOf: (id) =>

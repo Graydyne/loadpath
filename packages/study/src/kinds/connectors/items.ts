@@ -79,9 +79,6 @@ export const connectorPlans = (
   const out: PlannedConnector[] = []
   for (const item of itemsOf(study, "connector")) {
     if (item.suppressed) continue
-    const blocked = connectorStudyOf(item.command).blocked(item.command)
-    if (blocked !== null)
-      return Result.fail(loadpathError("KindNotAvailable", blocked.message, blocked.fix))
     const plan = planOf(item, geometry)
     if (Result.isFailure(plan)) return Result.fail(plan.failure)
     out.push({ item, name: item.command.name ?? itemLabel(item), plan: plan.success })
@@ -185,17 +182,6 @@ export const connectorChecks = (study: Study): readonly Problem[] => {
   const claimed = new Map<FaceId, Claim[]>()
   for (const item of itemsOf(study, "connector")) {
     if (item.suppressed) continue
-    const blocked = connectorStudyOf(item.command).blocked(item.command)
-    if (blocked !== null) {
-      problems.push({
-        code: "KindNotAvailable",
-        severity: "error",
-        message: `${itemLabel(item)}: ${blocked.message}`,
-        fix: blocked.fix,
-        items: [item.id],
-      })
-      continue
-    }
     const plan = planOf(item, geometry)
     if (Result.isFailure(plan)) {
       const e = plan.failure

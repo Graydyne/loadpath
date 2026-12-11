@@ -16,7 +16,7 @@ export const BOLT_STUDY: ConnectorStudy<"bolt"> = {
   selectors: (c) => [c.through],
   short: (c, on) =>
     `Bolt ${c.size} ${c.grade ?? "8.8"}${c.preload === undefined ? "" : `, preload ${c.preload.text}`}${on === "" ? "" : ` through ${on}`}`,
-  blocked: () => null,
+  loadsPart: (c) => c.preload !== undefined,
   plan: (c, targets, geometry) => {
     if (c.into !== undefined)
       return Result.fail(

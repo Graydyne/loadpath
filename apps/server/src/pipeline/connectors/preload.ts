@@ -14,11 +14,13 @@ import {
 } from "@loadpath/contracts"
 import type { VolumeMesh } from "@loadpath/mesher-gmsh"
 import {
+  type Connector,
   type ConnectorForces,
   type ContactPairResult,
   type SolveResult,
   nodalAreas,
 } from "@loadpath/solver-calculix"
+import { type LoadedGeometry, type Study, connectionsOf } from "@loadpath/study"
 import type { ContactInterface } from "../interfaces.ts"
 import type { ConnectorSource } from "./connectors.ts"
 
@@ -50,6 +52,18 @@ const OPENING = 0.1
 const NO_CHANGE = 1e-3
 /** The textbook and the model's C differ by more than this share: said as a note. */
 const LOOSE = 0.5
+
+/** The request's bolts' preloads, N, summed: 0 without a preloaded bolt. */
+export const preloadTotal = (connectors: readonly Connector[]): number =>
+  connectors.reduce((t, c) => t + (c.kind === "bolt" ? (c.preload ?? 0) : 0), 0)
+
+/** The interfaces whose bodies are bonded, by id: faces a preload clamps but cannot open. */
+export const bondedInterfaces = (study: Study, geometry: LoadedGeometry): ReadonlySet<string> =>
+  new Set(
+    connectionsOf(study, geometry).flatMap((c) =>
+      c.kind === "bonded" ? [c.interface.id as string] : [],
+    ),
+  )
 
 /** One preloaded bolt, as the summary reports it. */
 interface PreloadRow {

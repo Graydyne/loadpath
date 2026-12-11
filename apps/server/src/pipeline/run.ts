@@ -61,6 +61,7 @@ import { type BodyFields, stressOf } from "./body-stress.ts"
 import { elementVonMises, errorEstimate } from "./stress-recovery.ts"
 import { type PeakBefore, type Solved, buildSummary, judgedBy, refusedSummary } from "./summary.ts"
 import { LOADPATH_VERSION } from "../version.ts"
+import { preloadTotal } from "./connectors/preload.ts"
 
 /*
  * The static results pipeline: mesh → solve → hot spots → refined mesh (within a node budget) →
@@ -268,11 +269,7 @@ const solveMeshed = async (
   const [stage, from] = progress
   // A solve moves through its steps (a contact solve through its increments): the share of the
   // stage after `from`. A first step tightens the preloaded bolts, else presses a point contact.
-  const first = mapped.success.request.connectors.some(
-    (c) => c.kind === "bolt" && c.preload !== null,
-  )
-    ? "tightening"
-    : "pressing"
+  const first = preloadTotal(mapped.success.request.connectors) > 0 ? "tightening" : "pressing"
   const onIncrement = (p: IncrementProgress) =>
     input.onProgress(
       stage,
@@ -298,10 +295,7 @@ const solveMeshed = async (
           contacts: mapped.success.contacts,
           output: result.contact,
           nodalLoads: result.nodalLoads,
-          preloads: mapped.success.request.connectors.reduce(
-            (t, c) => t + (c.kind === "bolt" ? (c.preload ?? 0) : 0),
-            0,
-          ),
+          preloads: preloadTotal(mapped.success.request.connectors),
           penaltyRaised: penaltyScale > 1,
           coarser: pass.coarser,
         })

@@ -210,9 +210,9 @@ not mention it; see section 3).
 
 | Status  | Rows |
 | ------- | ---- |
-| has     | 35   |
+| has     | 36   |
 | partial | 10   |
-| missing | 60   |
+| missing | 59   |
 | Total   | 105  |
 
 Of the 63 missing rows, two stay PRD non-goals (ST-11 drop test, ST-12 nonlinear materials and
