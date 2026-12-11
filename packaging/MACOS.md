@@ -42,7 +42,9 @@ Nothing publishes: dist.ts always passes `--publish never` and refuses any other
 ship a release, build with `bun run dist:release`, then create a GitHub release whose tag is
 `v<version>` (the `version` in apps/desktop/package.json) and attach, from `apps/desktop/dist/`:
 `latest-mac.yml`, and for each arch `Loadpath-<version>-<arch>.zip`, its `.blockmap`, and the DMG
-(with its `.blockmap` when the release was not notarised). With both arches, check that
+(with its `.blockmap` when the release was not notarised), and `SHA256SUMS` from
+`packaging/out/installers/` (release.ts and release-all.ts write it over every installer and
+feed there; `shasum -a 256 -c SHA256SUMS` checks a download). With both arches, check that
 `latest-mac.yml` names both zips before uploading: an Intel Mac finds no update in an arm64-only
 feed. Arches built apart (two machines, two workflow jobs) merge with
 `node packaging/src/merge-update-yml.ts <one latest-mac.yml> <the other> -o latest-mac.yml`.

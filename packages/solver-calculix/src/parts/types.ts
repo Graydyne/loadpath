@@ -50,13 +50,24 @@ export interface DeckPart {
   /** Cards inside the step, after the loads. */
   readonly step?: Cards
   /**
-   * Cards of a first step that closes the contact pairs before the loads (a bolt preload, a
-   * shrink fit). Any part with them makes the deck two steps; the loads and outputs go in the
-   * second (docs/specs/assemblies/05-contact.md §6, two steps).
+   * A first step before the loads (a bolt's tightening, a press that closes a point contact) and
+   * what holds its end state in every step after. Any part with one makes the deck two steps; the
+   * loads go in the second (docs/specs/assemblies/05-contact.md §6, 09 §6).
    */
-  readonly firstStep?: Cards
+  readonly twoStep?: TwoStep
   /** Output requests inside the step, after the ones the result readers need. */
   readonly output?: Cards
+  /** Output requests of the first step of a two-step deck: what its end state is read from. */
+  readonly firstOutput?: Cards
+}
+
+/**
+ * A part's first step and its hold. `hold` is required: a step that tightens a bolt must say how
+ * every later step keeps it tight (spec 09 §10's guard, the bug class of a preload lost in step 2).
+ */
+export interface TwoStep {
+  readonly first: Cards
+  readonly hold: Cards
 }
 
 /** What a check needs to know of the request besides the item. */

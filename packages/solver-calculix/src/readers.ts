@@ -87,6 +87,34 @@ export interface DatResults {
   readonly integrationStress: Float64Array
 }
 
+/** The total time in a `.dat` block's title: "… for set NR1 and time  0.1000000E+01". */
+const BLOCK_TIME_RE = /\band time\s+(\S+)\s*$/
+
+/**
+ * A two-step deck's `.dat` split where its first step ends. Each static step has a period of 1,
+ * so ccx's total time runs to 1 in the first step and on to 2 in the second (checked on ccx
+ * 2.24): every block titled with a time up to 1 is the first step's. Null when no block is (the
+ * first step printed nothing, so its end cannot be read).
+ */
+export const splitDatSteps = (dat: string): { first: string; last: string } | null => {
+  const lines = dat.split("\n")
+  let firstSeen = false
+  for (let i = 0; i < lines.length; i++) {
+    const m = BLOCK_TIME_RE.exec(lines[i] ?? "")
+    if (m === null) continue
+    const time = fortranNumber(m[1] ?? "")
+    if (!Number.isFinite(time)) return null
+    if (time <= 1 + 1e-9) {
+      firstSeen = true
+      continue
+    }
+    return firstSeen
+      ? { first: lines.slice(0, i).join("\n"), last: lines.slice(i).join("\n") }
+      : null
+  }
+  return null
+}
+
 /** C3D10 is integrated at 4 points; `*EL PRINT` prints one line per point. */
 const INTEGRATION_POINTS = 4
 

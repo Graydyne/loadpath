@@ -1,9 +1,10 @@
 import {
+  forceText,
+  formatNumber,
+  formatPercent,
   type InterfaceResult,
   type ResultSummary,
   type Vec3,
-  formatNumber,
-  formatPercent,
 } from "@loadpath/contracts"
 import type { VolumeMesh } from "@loadpath/mesher-gmsh"
 import type { ContactOutput, PointForce } from "@loadpath/solver-calculix"
@@ -93,6 +94,8 @@ export interface ContactInput {
   readonly output: ContactOutput
   /** Every applied nodal load: their magnitudes sum to the load the springs are measured against. */
   readonly nodalLoads: ReadonlyMap<number, Vec3>
+  /** The bolts' preloads, N, summed: a load the springs are measured against too. */
+  readonly preloads: number
   /** Whether this solve already had the stiffened contact. */
   readonly penaltyRaised: boolean
   /** The same study's pass on the coarser mesh, when the mesh was refined. */
@@ -100,8 +103,6 @@ export interface ContactInput {
 }
 
 const capital = (s: string): string => `${s.charAt(0).toUpperCase()}${s.slice(1)}`
-const kN = (n: number): string =>
-  Math.abs(n) >= 1000 ? `${formatNumber(n / 1000, 3)} kN` : `${formatNumber(n, 3)} N`
 
 const cross = (a: Vec3, b: Vec3): Vec3 => [
   a[1] * b[2] - a[2] * b[1],
@@ -233,7 +234,8 @@ export const judgeContact = (input: ContactInput): ContactOutcome => {
   const chatter = last.length >= 2 && new Set(last).size > 1
 
   // Stabilising springs.
-  const loadScale = [...input.nodalLoads.values()].reduce((s, f) => s + Math.hypot(...f), 0)
+  const loadScale =
+    [...input.nodalLoads.values()].reduce((s, f) => s + Math.hypot(...f), 0) + input.preloads
   const leaning = output.stabilised
     .map((s) => ({ s, share: loadScale > 0 ? s.springForce / loadScale : 0 }))
     .filter((x) => x.share > STABILISED_LIMIT)
@@ -254,7 +256,7 @@ export const judgeContact = (input: ContactInput): ContactOutcome => {
             Math.abs(now.area - was.area) > AREA_CHANGE * Math.max(now.area, was.area, 1e-9)
           return moved
             ? [
-                `${p.c.between[0]} and ${p.c.between[1]} went from ${was.state}, ${kN(was.normalForce)} over ${formatNumber(was.area, 3)} mm², to ${now.state}, ${kN(now.normalForce)} over ${formatNumber(now.area, 3)} mm²`,
+                `${p.c.between[0]} and ${p.c.between[1]} went from ${was.state}, ${forceText(was.normalForce)} over ${formatNumber(was.area, 3)} mm², to ${now.state}, ${forceText(now.normalForce)} over ${formatNumber(now.area, 3)} mm²`,
               ]
             : []
         })
@@ -339,7 +341,7 @@ export const judgeContact = (input: ContactInput): ContactOutcome => {
     const carries =
       p.state === "open"
         ? `${pair} have separated: they no longer touch`
-        : `Contact between ${p.c.between[0]} and ${p.c.between[1]} carries ${kN(p.r.normalForce)}${p.r.shearForce > 1e-6 * p.r.normalForce ? ` and ${kN(p.r.shearForce)} across` : ""} over ${formatNumber(p.r.area, 3)} mm²${p.state === "sliding" ? ", sliding" : p.result.contact.slidingShare > 0 ? `, ${formatPercent(p.result.contact.slidingShare * 100)} of it at the friction limit` : ""}`
+        : `Contact between ${p.c.between[0]} and ${p.c.between[1]} carries ${forceText(p.r.normalForce)}${p.r.shearForce > 1e-6 * p.r.normalForce ? ` and ${forceText(p.r.shearForce)} across` : ""} over ${formatNumber(p.r.area, 3)} mm²${p.state === "sliding" ? ", sliding" : p.result.contact.slidingShare > 0 ? `, ${formatPercent(p.result.contact.slidingShare * 100)} of it at the friction limit` : ""}`
     return `${carries} (${friction}; penalty contact, slope ${formatNumber(p.r.slope, 3)} N/mm³ from the softer side's modulus and the element size).`
   })
 

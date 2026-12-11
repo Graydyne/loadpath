@@ -34,6 +34,14 @@ export interface Evidence {
 
 type Item = EvalSnapshot["items"][number]
 
+/** A bolt item's preload in newtons, as its command wrote it; null without one. */
+const preloadN = (b: Item): number | null => {
+  const text = b.command["preload"]
+  if (typeof text !== "string") return null
+  const parsed = parseQuantity(text, "force")
+  return Result.isSuccess(parsed) ? parsed.success.value : null
+}
+
 const featureFaces = (
   snap: EvalSnapshot,
   names: readonly string[],
@@ -193,13 +201,15 @@ const CHECKS: {
       (b) =>
         b.command["size"] !== check.size ||
         (check.grade !== undefined && grade(b) !== check.grade) ||
-        (check.preload === false && b.command["preload"] !== undefined),
+        (check.preload === false && b.command["preload"] !== undefined) ||
+        (typeof check.preload === "number" &&
+          !within(preloadN(b) ?? Number.NaN, check.preload, 0.01)),
     )
     return out(
       wrong.length === 0,
       wrong.length === 0
         ? `${check.size} bolts go through ${check.through.join(", ")}`
-        : `${wrong.map((b) => `${b.id} is ${String(b.command["size"])} ${grade(b)}${b.command["preload"] === undefined ? "" : " with a preload"}`).join("; ")}, not ${check.size}${check.grade === undefined ? "" : ` ${check.grade}`}${check.preload === false ? " without preload" : ""}`,
+        : `${wrong.map((b) => `${b.id} is ${String(b.command["size"])} ${grade(b)}${b.command["preload"] === undefined ? "" : ` with a preload of ${JSON.stringify(b.command["preload"])}`}`).join("; ")}, not ${check.size}${check.grade === undefined ? "" : ` ${check.grade}`}${check.preload === false ? " without preload" : typeof check.preload === "number" ? ` with a ${check.preload} N preload` : ""}`,
     )
   },
   untouched: (check, { snap, out }) => {
@@ -323,6 +333,10 @@ const CHECKS: {
   },
   analysis: (check, { snap, out }) =>
     out(snap.analysis.type === check.type, `the study is a ${snap.analysis.type} study`),
+  noSeparation: (_check, { snap, out }) => {
+    const set = snap.analysis.criteria.noSeparation ?? null
+    return out(set === true, `no-separation requirement is ${set === true ? "set" : "not set"}`)
+  },
   criteria: (check, { snap, out }) => {
     const sf = snap.analysis.criteria.targetSafetyFactor ?? null
     return out(sf === check.targetSafetyFactor, `target safety factor is ${sf ?? "not set"}`)

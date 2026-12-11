@@ -8,12 +8,11 @@ import {
   type Imported,
   type SetupCommand,
   type StudyApplied,
-  commandText,
   type StudyApply,
-  loadpathError,
   stepError,
   ImportedSchema,
   HealedSchema,
+  prerequisiteError,
 } from "@loadpath/contracts"
 import {
   type HistoryMove as TimelineMove,
@@ -45,12 +44,7 @@ import { type Call, type Core, type Outcome, attempt } from "./state.ts"
  * import, and moves through history.
  */
 
-const noPart = () =>
-  loadpathError(
-    "NoGeometry",
-    "There is no part to heal.",
-    `Import a part first: ${commandText({ cmd: "geometry.import", path: "part.step" })}.`,
-  )
+const noPart = () => prerequisiteError("part", "there is nothing to heal")
 
 /** The report of an index the mesher made without one (a test's stand-in mesher). */
 const EMPTY_REPORT = {

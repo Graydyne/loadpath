@@ -10,14 +10,18 @@
  *
  * One after another, each recorded and none stopping the others; the exit code is non-zero when
  * any failed. Each platform's report is packaging/out/<platform>/report.json (and
- * packaging/out/linux-64/smoke-deb.json). Nothing is published: a person uploads the release
- * after reading the reports (packaging/PLATFORMS.md says what each one proves).
+ * packaging/out/linux-64/smoke-deb.json). Last it writes packaging/out/installers/SHA256SUMS over
+ * every installer and feed there (checksums.ts), to upload with them. Nothing is published: a
+ * person uploads the release after reading the reports (packaging/PLATFORMS.md says what each one
+ * proves).
  */
 import { spawnSync } from "node:child_process"
 import { dirname, join } from "node:path"
 import { parseArgs } from "node:util"
 import { fileURLToPath } from "node:url"
+import { SHA256SUMS, writeChecksums } from "./checksums.ts"
 import { type Platform, parsePlatform } from "./platform.ts"
+import { INSTALLERS_DIR } from "./release.ts"
 
 const SRC = dirname(fileURLToPath(import.meta.url))
 
@@ -48,7 +52,7 @@ export const releaseSteps = (platforms: readonly Platform[], sign: boolean): rea
       : [release]
   })
 
-const main = () => {
+const main = async () => {
   const { values } = parseArgs({
     options: { sign: { type: "boolean", default: false }, only: { type: "string" } },
   })
@@ -67,7 +71,9 @@ const main = () => {
     return { name: step.name, ok: r.status === 0 }
   })
   for (const r of results) console.warn(`${r.ok ? "pass" : "FAIL"}  ${r.name}`)
+  const summed = await writeChecksums(INSTALLERS_DIR)
+  console.warn(`${SHA256SUMS}: ${summed.length} files in ${INSTALLERS_DIR}`)
   process.exitCode = results.every((r) => r.ok) ? 0 : 1
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) main()
+if (process.argv[1] === fileURLToPath(import.meta.url)) await main()

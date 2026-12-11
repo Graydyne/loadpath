@@ -125,6 +125,14 @@ files read the value. Dividing by zero, a bare number in a sum and a term of the
 refused in plain words (`"3 mm" in "2 kN + 3 mm" is a length, but a force is expected here.`).
 Temperatures take no arithmetic. The app's fields, the CLI and MCP all go through this parser.
 
+Every unit is one row of the units table (`unit-table.ts`), which the parser reads. Code that
+shows a value in another unit asks the same table: `toUnit("pressure", material.E, "GPa")`,
+`convert("mass", kg, "kg", "g")`, `unitRatio("length", "in", "mm")`, or the phrases built on them
+(`forceText`, `lengthText`, `massText`). `test/no-unit-factors.test.ts` fails on a conversion
+factor typed in place outside the units module (`E / 1000`, `* 25.4`, `const G_CM3 = 1e9`); a
+power of ten that is not a conversion (a tolerance, a timer) needs an allow-list entry with its
+reason only when its line also names a physical unit.
+
 ## Geometry and naming (M6)
 
 `GeometryIndex` is produced by the mesher adapter on import. It is the only description of
@@ -421,6 +429,18 @@ checks that this table and the union list the same codes.
 | MCP         | `InvalidArguments`, `NotASetupCommand`, `UnknownTool`, `UnexpectedResult`, `AppNotRunning`, `AppDisconnected`, `AgentTokenMissing`, `AppVersionMismatch`, `BridgeError`, `InternalError`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | CLI         | `Usage`, `ScriptInvalid`, `PortInUse`, `ClientConfigUnreadable`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
+**Missing steps.** The earlier steps a command can be refused for (a part, a material, a
+support, a load, results, fresh results, an earlier run) are declared once, in
+`@loadpath/contracts` `prerequisites.ts`: `COMMAND_PREREQUISITES` lists each command's, and must
+name every command. A refusal for one starts with what is missing and its fix names the command
+that supplies it (`prerequisiteError`: "No part yet, so there is nothing to mesh." /
+`Import one with {"cmd":"geometry.import",...}`), and so do the run's `NoGeometry`, `NoMaterial`,
+`NoSupports` and `NoLoads` problems. The app greys out a button whose command (`sends`) lacks a
+step, with `prerequisiteReason` as its tooltip ("No load yet. Add one with load.add.").
+`apps/server/test/prerequisites.test.ts` runs every catalog example at each stage of a setup and
+fails when a refusal does not say the step and its command, or a command is refused for a step it
+does not list; `apps/web/test/commands.test.ts` holds the buttons to the same words.
+
 Every error that leaves Loadpath also carries `retry`, the code's disposition from the
 exhaustive `ERROR_RETRY` map (a new code without one does not compile): `"safe"` means send the
 same request again (`Busy`, `WriteFailed`, `RenderFailed`, `AppDisconnected`, `BridgeError`),
@@ -709,6 +729,7 @@ gap:
 | `TieGapTooLarge`           | A bonded pair is farther apart than Loadpath would propose; the bond adds stiffness.      |
 | `ContactUnheldBody`        | A body held only by contact may slide or turn away.                                       |
 | `FrictionNotGiven`         | A contact pair has no friction coefficient: it is solved frictionless, never a guess.     |
+| `PreloadNotGiven`          | A bolt clamps faces in contact without a preload: it carries nothing until they part.     |
 | `ConnectorOnSupportedFace` | A connector's faces are already held by a support or tie.                                 |
 | `HolesNotCoaxial`          | A bolt or pin goes through holes that do not share an axis.                               |
 | `ConnectorMisfit`          | A connector its faces cannot carry now: a bolt larger than its hole, a head off its face. |
@@ -876,8 +897,13 @@ of failing.
   μ > 0. The slave is the finer side, then the side no support holds, then the smaller. A contact
   deck runs in increments (`0.1, 1., 1.e-5, 0.25`, at most 200) with `*CONTROLS,
 PARAMETERS=CONTACT` `, 0.` (no random removal of contact elements, spike
-  `contact-determinism`), writes only each step's last increment (`FREQUENCY=1000`), and writes a
-  first step when a part has `firstStep` cards (preload and fit, specs 06 and 09). A body that
+  `contact-determinism`), writes only each step's last increment (`FREQUENCY=1000`). A deck
+  writes a first step when a part has a `twoStep` (a bolt's tightening, spec 09; a fit, spec 06):
+  its `first` cards, the supports' reactions and each part's `firstOutput` in step 1, its `hold`
+  cards in every step after (the type makes a first step come with its hold), then the loads. The
+  runner splits the `.dat` at the first step's end (total time 1) and reads the first CONTACT
+  block, so `SolveResult.firstStep` has the connectors, reactions and contact pairs when tightened.
+  A body that
   only contact holds gets grounded `SPRING1`s at three nodes (k = 1e-6 E L) so its stiffness is
   not singular; their force is returned and judged. A contact solve uses SPOOLES: with PaStiX,
   ccx grew over the iterations until the memory cap stopped it (`iterates` in `src/solve.ts`).
@@ -907,10 +933,20 @@ PARAMETERS=CONTACT` `, 0.` (no random removal of contact elements, spike
   (torsion, bending) nodes on local axes from `*ORIENTATION`, both spiders referenced at the
   spring's centre so a shear spring makes no couple. A rigid link is one spider over every face.
   A bolt is one B32 `SECTION=CIRC` shank (the diameter twice on the data line) from the head
-  spider's R to the nut's, its end nodes tied to each spider (dofs 1 to 3 to R, beam dofs 4 to 6
-  to Θ's translations), with a free 1 mm stub of half the diameter at each end node: ccx keeps a
-  rotational equation term only at a knot (spike `beam-rotation-equation`), so a rotational term
-  takes a `KnottedBeamNode`, which only `shank.ts` makes with its stub. `*EQUATION` text is
+  spider's R to the nut's, each spider tied to its end node (R's dofs 1 to 3 to the end's, Θ's
+  translations to the end's beam dofs 4 to 6), with a free 1 mm stub of half the diameter at each
+  end node: ccx keeps a rotational equation term only at a knot (spike `beam-rotation-equation`),
+  so a rotational term takes a `KnottedBeamNode`, which only `shank.ts` makes with its stub. The
+  spider's plain nodes are the dependent terms, never the knot: a knot is a nonlinear MPC, and a
+  contact step, whose matrix ccx rebuilds as contact changes, cascades an equation that makes a
+  knot dependent wrongly (a bolt between plates in contact never converged that way). A preloaded
+  bolt (spec 09, `pretension.ts`) joins its head end through a pretension node instead: rigid
+  across the axis and in rotation, a · (u_R − u_end) − u_p = 0 along it; a `*CLOAD` of the preload
+  on u_p tightens it in the first step and `*BOUNDARY, FIXED` holds it in every step after. ccx's
+  `*PRE-TENSION SECTION` through knotted beam nodes fails in a contact step for the same reason, so
+  the pretension is Loadpath's own equation. While tightened the bolt holds its faces in five
+  directions only (a coupling, not a join), so the faces it clamps must hold it along its axis
+  (contact or a bond), or the rigid-body check refuses the run. `*EQUATION` text is
   written only by `src/equations.ts`, and `src/dependents.ts` refuses a dof two constraints make
   dependent (a support, an equation, a tie's slave that is also a spider node) before the deck is
   written. A spider leaves out nodes a support already holds (a pad's edge on a held face). What
@@ -919,6 +955,19 @@ PARAMETERS=CONTACT` `, 0.` (no random removal of contact elements, spike
   also return the printed motion of their second spider relative to their first. The rigid-body
   check joins the bodies a bolt or rigid link holds, and solves bodies a spring holds in some
   directions only together, with the spring's directions as coupling rows.
+- Preloaded bolts on the server (`apps/server/src/pipeline/connectors/preload.ts`, `judgePreload`):
+  the `preload` check passes when each bolt's tension at the first step's end is within 1% of its
+  preload, its pretension node did not move between the steps (to the digits ccx prints) and the
+  supports' total after tightening is within 0.1% of the preloads (a preload is internal); a
+  missing first-step reading fails it, and a failed `preload` check refuses the run. Each bolt's
+  row gains its preload and the tension reached; `joints` lists each interface a preloaded bolt
+  clamps, with the clamp force when tightened and after the load (the pair's CF split by the
+  pressure nearer each bolt), the joint constant C = ΔF_bolt / (ΔF_bolt + clamp lost) while
+  closed, the textbook frustum C as a cross-check, closed, opening (pressed over 10% less of its
+  area round the bolt) or separated (under 1% of its clamp left), and the friction utilisation
+  where friction is given. Bonded faces have no clamp of their own and cannot open. The joint's
+  state is physical: only the `noSeparation` criterion turns separation into a failed verdict,
+  and bonded faces leave it unknown, so the verdict is not given.
 - The ccx log decides success, not the exit code (`src/log.ts`): a card or parameter ccx skipped
   is `SolverFailed` (ccx exits 0 and solves a different model), a nonpositive Jacobian names the
   element and where it is, and every other warning of a good run is returned in
@@ -1700,3 +1749,32 @@ benchmarks/              verification suite: cases with cited references, frozen
 evals/                   agent task suite
 examples/                sample STEP parts + study files
 ```
+
+### Package layers
+
+The workspace packages import one way, down. From the bottom:
+
+| Layer | Packages                                  | What they are                                                        |
+| ----- | ----------------------------------------- | -------------------------------------------------------------------- |
+| 0     | `contracts`, `temp`, `brand`              | the shared vocabulary, temp folders, the brand marks; import nothing |
+| 1     | `packaging`                               | paths, processes and the bundled tools' licences (`src/os.ts`)       |
+| 2     | `tools`, `text`, `viewport`               | the tool lookup, words and pictures over contracts                   |
+| 3     | `study`, `mesher-gmsh`, `solver-calculix` | the study model and the two adapters                                 |
+| 4     | `report`                                  | the report over a study                                              |
+| 5     | `session-core`                            | the session over host services                                       |
+| 6     | `server`                                  | the core service                                                     |
+| 7     | `mcp`, `web`                              | the agent tools and the UI                                           |
+| 8     | `cli`                                     | the command line, which serves MCP                                   |
+| 9     | `desktop`                                 | the Electron app, which bundles the CLI and the server               |
+| 10    | `benchmarks`, `evals`                     | the suites that drive the whole stack                                |
+
+A package's `src/` imports only lower layers, and lists them under `dependencies`; its tests and
+scripts may also import a package in its own layer, from `devDependencies` (the solver's tests
+mesh with the mesher). A test may borrow another package's fixtures by path under the same rules.
+`packaging` sits low because `tools` re-exports its platform helpers; its installer scripts drive
+the built app as a process, never by import. Two recorded exceptions: the desktop lists its
+workspace packages under `devDependencies` because its build bundles them, and
+`apps/server/src/version.ts` reads the version from `apps/desktop/package.json`, the one place a
+release bumps it. `test/package-layers.test.ts` holds this table and fails on an import up a
+layer, beside one in production, by path from production, or not declared, and on a new package
+with no layer.

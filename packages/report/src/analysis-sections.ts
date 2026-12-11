@@ -1,4 +1,5 @@
 import {
+  convert,
   type StaticResults,
   type SummaryTable,
   formatColumn,
@@ -69,8 +70,20 @@ const THERMAL_ASSUMPTIONS = [
 ]
 
 /** Hides the no-contact limit when the study does model contact. */
-const withContact = (list: readonly string[], checks: readonly { id: string }[]) =>
-  checks.some((c) => c.id === "contact") ? list.filter((a) => a !== NO_CONTACT) : list
+/**
+ * What a preloaded bolted joint leaves out (assemblies spec 09, PRD decision 5): said whenever a
+ * run tightened a bolt, so the report never reads as a validated joint design.
+ */
+const PRELOAD_ASSUMPTIONS = [
+  "Bolt preload is a force applied in a first step and then locked: the tightening torque, thread and under-head friction, embedding, relaxation and the scatter of a real tightening are not modelled.",
+  "Each bolt is a beam held rigid to the faces its head and nut bear on: thread stripping, fatigue, bearing on the hole after the joint slips and combined bolt loading are not established; the bolt's strength is judged against its class's proof stress only.",
+  "Separation and slip are judged only where the clamped faces are in contact; bonded faces cannot separate in this model, and slip is a friction-limit indicator, not a measured slide.",
+]
+
+const withContact = (list: readonly string[], checks: readonly { id: string }[]) => [
+  ...(checks.some((c) => c.id === "contact") ? list.filter((a) => a !== NO_CONTACT) : list),
+  ...(checks.some((c) => c.id === "preload") ? PRELOAD_ASSUMPTIONS : []),
+]
 
 const NO_NUMBERS = (columns: readonly string[]) => ({ columns, rows: [] })
 
@@ -107,9 +120,42 @@ function staticNumbers(s: StaticResults): AnalysisSections["numbers"] {
             "",
           ] as const,
         ]),
+    ...jointRows(s),
   ]
   return { columns: PEAK_COLUMNS, rows }
 }
+
+const kN = (n: number) => `${formatNumber(convert("force", n, "N", "kN"), 3)} kN`
+
+/** Each preloaded bolt's tension and clamp force when tightened and after the load, and its joint. */
+const jointRows = (s: StaticResults): (readonly [string, string, string])[] =>
+  (s.joints ?? []).flatMap((j) => {
+    const row = s.connectors?.find((r) => r.name === j.bolt)
+    const where = `${j.between[0]} to ${j.between[1]}`
+    return [
+      ...(row?.bolt?.preload === undefined
+        ? []
+        : [
+            [
+              `${j.bolt} tension, tightened then loaded`,
+              `${kN(row.bolt.preload.reached)}, ${kN(row.axial)}`,
+              "",
+            ] as const,
+          ]),
+      [
+        `${j.bolt} clamp force, tightened then loaded`,
+        j.clamp === null
+          ? "Bonded: not modelled"
+          : `${kN(j.clamp.tightened)}, ${kN(Math.max(j.clamp.loaded, 0))}`,
+        where,
+      ] as const,
+      [
+        `${j.bolt} joint`,
+        `${j.state ?? "cannot open (bonded)"}${j.jointConstant === null ? "" : `, C = ${formatNumber(j.jointConstant, 2)}`}`,
+        where,
+      ] as const,
+    ]
+  })
 
 function keyResults(input: ReportModelInput, s: StaticResults): readonly ReportKeyResult[] {
   const { governing, vonMises: vm, displacement: disp, safetyFactor: sf } = s.peaks

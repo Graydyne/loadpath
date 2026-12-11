@@ -7,6 +7,7 @@ import {
   loadpathError,
   progressOf,
   MeshGeneratedSchema,
+  prerequisiteError,
 } from "@loadpath/contracts"
 import { type Study, loadedGeometry, meshKey } from "@loadpath/study"
 import { Result, Schema } from "effect"
@@ -20,12 +21,7 @@ import { type Call, type Core, type KeptMesh, type Outcome, attempt } from "./st
  * not mesh again.
  */
 
-const noGeometry = (): LoadpathError =>
-  loadpathError(
-    "NoGeometry",
-    "There is no part to mesh.",
-    `Import a part first: ${commandText({ cmd: "geometry.import", path: "part.step" })}.`,
-  )
+const noGeometry = (): LoadpathError => prerequisiteError("part", "there is nothing to mesh")
 
 /** The kept mesh when it is the mesh of `study` as it is now. */
 const meshOf = (core: Core, study: Study): KeptMesh | null =>

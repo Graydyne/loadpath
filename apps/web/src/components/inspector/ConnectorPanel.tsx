@@ -5,11 +5,14 @@ import {
   BOLT_SIZE,
   CONNECTOR_KIND,
   FaceIdSchema,
+  formatNumber,
+  proofLoad,
+  proofLoadWords,
 } from "@loadpath/contracts"
-import { PRELOAD_LATER } from "@loadpath/study"
 import { useEffect, useMemo, useState } from "react"
 import { FieldRow } from "@/components/common/FieldRow"
 import { UnitInput } from "@/components/common/UnitInput"
+import { Button } from "@/components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
   type BoltEdit,
@@ -20,6 +23,8 @@ import {
   findConnector,
   isBoltGrade,
   isBoltSize,
+  preloadOver,
+  presetPreload,
 } from "../../lib/kinds/connectors"
 import { changedOnly } from "../../lib/edit-command"
 import { FORCE_QUANTITY } from "../../lib/kinds/types"
@@ -29,9 +34,10 @@ import { useUi } from "../../state/ui-store"
 import { PropertiesPanel } from "./PropertiesPanel"
 
 /**
- * A spring, rigid link or bolt (assemblies specs 07 and 08). A bolt's size, grade and preload are
- * edited here and sent as the item.update an agent would send; its holes show on the part while
- * the panel is open. A spring's or rigid link's setup is said in its sentence.
+ * A spring, rigid link or bolt (assemblies specs 07, 08 and 09). A bolt's size, grade and preload
+ * are edited here and sent as the item.update an agent would send; its holes show on the part
+ * while the panel is open. A spring's or rigid link's setup is said in its sentence. The preload
+ * is a force; the 75% preset only fills the field with that force, which OK then confirms.
  */
 export function ConnectorPanel({ snap, id }: { snap: StudySnapshot; id: string }) {
   const close = useUi((s) => s.closeEditor)
@@ -135,14 +141,20 @@ function BoltFields({
         kind={FORCE_QUANTITY}
         value={edit.preload}
         placeholder="none"
-        help="The bolt's clamp force, as a force. Leave it empty for a bolt without preload."
+        help={`The bolt's clamp force. The run tightens the bolt to it first, then applies the loads. Leave it empty for a bolt without preload; at most ${proofLoadWords(edit.size, edit.grade)}.`}
+        refusal={preloadOver(edit)}
         onChange={(preload) => onChange({ ...edit, preload })}
       />
-      {edit.preload.trim() === "" ? null : (
-        <p role="status" className="text-xs text-pretty">
-          {PRELOAD_LATER.message}
-        </p>
-      )}
+      <Button
+        variant="link"
+        size="sm"
+        className="h-auto self-start px-0 text-xs"
+        title="Shigley's rule for a reusable joint: tighten to 75% of the proof load. It fills the field; OK confirms it."
+        onClick={() => onChange({ ...edit, preload: presetPreload(edit) })}
+      >
+        Use 75% of proof load ({formatNumber((0.75 * proofLoad(edit.size, edit.grade)) / 1000, 3)}{" "}
+        kN)
+      </Button>
     </>
   )
 }

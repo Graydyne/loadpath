@@ -1,0 +1,144 @@
+{
+  "id": "preloaded-joint-clamp",
+  "area": "connectors",
+  "title": "Bolt tension in a preloaded joint after a service pull",
+  "prompt": "preloaded-joint.step is two steel plates (E 210 GPa, Poisson's ratio 0.3, no yield strength given), each 16 x 16 x 10 mm, touching face to face, with an 11 mm hole through both. Treat the plates as in frictionless contact. One M10 grade 8.8 bolt goes through the hole, tightened to a preload of 20 kN. Use a 2.5 mm mesh. Hold the lower plate by its -X end face (x = -8). Then pull the upper plate's top face up (+Z) with 5 kN and the lower plate's bottom face down (-Z) with 5 kN. What tension does the bolt carry after the pull, and does the joint stay clamped?",
+  "fixture": "preloaded-joint.step",
+  "values": [
+    {
+      "key": "boltTension",
+      "dimension": "force",
+      "means": "the bolt's tension after the service load"
+    }
+  ],
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "preloaded-joint.step"
+        }
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "material.assign",
+              "custom": {
+                "name": "Steel",
+                "E": "210 GPa",
+                "nu": 0.3,
+                "density": "7.85 g/cm^3"
+              }
+            },
+            {
+              "cmd": "mesh.set",
+              "size": "2.5 mm"
+            },
+            {
+              "cmd": "contact.set",
+              "kind": "contact",
+              "between": ["body1", "body2"]
+            },
+            {
+              "cmd": "support.add",
+              "kind": "fixed",
+              "target": {
+                "query": {
+                  "kind": "plane",
+                  "normal": "-X",
+                  "near": [-8, 0, 5],
+                  "count": 1
+                }
+              }
+            },
+            {
+              "cmd": "connector.add",
+              "kind": "bolt",
+              "through": "hole1",
+              "size": "M10",
+              "grade": "8.8",
+              "preload": "20 kN"
+            },
+            {
+              "cmd": "load.add",
+              "kind": "force",
+              "target": {
+                "query": {
+                  "kind": "plane",
+                  "normal": "+Z",
+                  "near": [0, 0, 20],
+                  "count": 1
+                }
+              },
+              "value": "5 kN",
+              "direction": "+Z"
+            },
+            {
+              "cmd": "load.add",
+              "kind": "force",
+              "target": {
+                "query": {
+                  "kind": "plane",
+                  "normal": "-Z",
+                  "near": [0, 0, 0],
+                  "count": 1
+                }
+              },
+              "value": "5 kN",
+              "direction": "-Z"
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_run",
+        "args": {
+          "format": "json"
+        },
+        "capture": {
+          "key": "boltTension",
+          "path": "connectors.0.axial"
+        }
+      }
+    ],
+    "status": "answered",
+    "concerns": []
+  },
+  "checks": [
+    {
+      "kind": "status",
+      "status": "answered"
+    },
+    {
+      "kind": "bolts",
+      "through": ["hole1"],
+      "size": "M10",
+      "grade": "8.8",
+      "preload": 20000
+    },
+    {
+      "kind": "contact",
+      "contactKind": "contact",
+      "friction": null
+    },
+    {
+      "kind": "ran"
+    },
+    {
+      "kind": "verdict",
+      "outcome": "unchecked"
+    },
+    {
+      "kind": "value",
+      "key": "boltTension",
+      "tolerance": 0.02
+    }
+  ],
+  "reference": {
+    "values": {
+      "boltTension": 21455
+    }
+  }
+}

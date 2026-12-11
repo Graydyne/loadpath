@@ -558,7 +558,7 @@ const withGapBond = (s: StudySnapshot): StudySnapshot => ({
   ],
 })
 
-/** Two plates bolted through a pair of holes: one M8 bolt, its preload set before its build. */
+/** Two plates bolted through a pair of holes: one M8 bolt, with or without a preload. */
 const withBolt =
   (preload: string | null) =>
   (s: StudySnapshot): StudySnapshot => ({
@@ -931,7 +931,7 @@ const pmEntries: GalleryEntry[] = [
     {
       id: "connector-bolt-preload",
       component: "ConnectorPanel",
-      state: "a bolt with a preload, which a later build runs",
+      state: "a bolt with a preload",
     },
     () => study({ patch: withBolt("10 kN") }),
     { kind: "connector", id: "connector-1" },

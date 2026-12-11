@@ -22,7 +22,14 @@ export interface VerdictInput {
   readonly criteria: {
     readonly targetSafetyFactor: StaticCriteria["targetSafetyFactor"]
     readonly maxDisplacement: { readonly value: number; readonly text: string } | null
+    /** Bolted joints must not separate (assemblies spec 09); absent or null when not asked. */
+    readonly noSeparation?: boolean | null
   }
+  /**
+   * Whether the preloaded joints stayed closed, for `noSeparation`: unknown when the model cannot
+   * show it (bonded faces, no preloaded joint), with the reason. Absent: unknown.
+   */
+  readonly separation?: JointSeparation
   /** Trusted minimum safety factor; null when there is none (no yield strength, all singular). */
   readonly minSf: number | null
   /** Largest displacement, mm. */
@@ -31,6 +38,12 @@ export interface VerdictInput {
   readonly peakVonMises: number | null
   readonly material: Pick<MaterialProperties, "name" | "yield">
 }
+
+/** What the run says about its bolted joints separating (server preload.ts). */
+export type JointSeparation =
+  | { readonly state: "closed" }
+  | { readonly state: "separated"; readonly where: string }
+  | { readonly state: "unknown"; readonly why: string }
 
 export interface Verdict {
   readonly outcome: VerdictOutcome
@@ -66,7 +79,7 @@ export const VERDICT_PASS: { readonly [K in VerdictOutcome]: boolean | null } = 
 }
 
 /** What a verdict is judged on. */
-type CriterionId = "safetyFactor" | "displacement"
+type CriterionId = "safetyFactor" | "displacement" | "separation"
 
 /** One criterion's state, for the card's title: what it is and whether it passed. */
 export interface CriterionState {
@@ -87,7 +100,7 @@ const noSafetyFactor = ({ material, peakVonMises }: VerdictInput): string =>
     ? `Peak stress ${peakVonMises === null ? "not reported" : `${formatNumber(peakVonMises)} MPa`}; no safety factor because ${material.name} has no yield strength.`
     : "No trusted peak stress: every hot spot is a singularity."
 
-type CriteriaInput = Pick<VerdictInput, "criteria" | "minSf" | "displacement">
+type CriteriaInput = Pick<VerdictInput, "criteria" | "minSf" | "displacement" | "separation">
 
 const criteriaOf = (input: CriteriaInput): Criterion[] => {
   const { minSf, displacement } = input
@@ -123,6 +136,22 @@ const criteriaOf = (input: CriteriaInput): Criterion[] => {
       text: `displacement ${formatNumber(displacement, 3)} mm ${fails ? "against" : "within"} a ${maxDisplacement.text} limit`,
     })
   }
+  if (input.criteria.noSeparation === true) {
+    // A joint the model cannot show separating is never said to stay closed (PRD §8).
+    const s = input.separation ?? { state: "unknown", why: "the run did not judge its joints" }
+    out.push(
+      s.state === "separated"
+        ? { id: "separation", state: "fail", severity: Infinity, text: s.where }
+        : s.state === "closed"
+          ? { id: "separation", state: "pass", severity: 0, text: "the bolted joints stay clamped" }
+          : {
+              id: "separation",
+              state: "unknown",
+              severity: 0,
+              text: `joint separation, which is not judged: ${s.why}`,
+            },
+    )
+  }
   return out
 }
 
@@ -146,6 +175,8 @@ export const verdictOf = (input: VerdictInput): Verdict => {
   const headline = (() => {
     if (word !== null) return sentence(word, outcome === "holds" ? passing : failing)
     const known = passing.length === 0 ? "" : ` ${capitalised(sentence("", passing).slice(2))}`
+    const separation = all.find((c) => c.id === "separation" && c.state === "unknown")
+    if (separation !== undefined) return `No verdict: ${separation.text}.${known}`
     if (input.minSf === null) return `${noSafetyFactor(input)}${known}`
     return `No pass/fail criteria set: minimum safety factor ${formatFactor(input.minSf)}.`
   })()
@@ -165,6 +196,7 @@ export const verdictCriteria = (input: CriteriaInput): readonly CriterionState[]
 const CRITERION_NAME: { readonly [K in CriterionId]: string } = {
   safetyFactor: "safety factor",
   displacement: "displacement",
+  separation: "joint separation",
 }
 
 /**
@@ -190,9 +222,11 @@ export const verdictTitle = (
     case "belowStandard":
       return "Holds, below company standard"
     case "unchecked":
-      return criteria.some((c) => c.state === "unknown")
-        ? "No safety factor"
-        : "No pass/fail criteria set"
+      return criteria.some((c) => c.id === "separation" && c.state === "unknown")
+        ? "Joint separation not judged"
+        : criteria.some((c) => c.state === "unknown")
+          ? "No safety factor"
+          : "No pass/fail criteria set"
     case "refused":
       return "No result"
   }

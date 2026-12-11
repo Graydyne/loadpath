@@ -20,6 +20,7 @@
     "three": "catalog:"
   },
   "devDependencies": {
+    "@loadpath/packaging": "workspace:*",
     "@loadpath/temp": "workspace:*",
     "@types/three": "catalog:"
   },

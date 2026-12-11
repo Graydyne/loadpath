@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { Author } from "@loadpath/contracts"
+import { type Author, isCommandName } from "@loadpath/contracts"
 import { MockSessionClient } from "../src/client/mock/mock-session"
 import { SERVER_CAPABILITIES } from "../src/client/ws-client"
 import { canRun, commandById, type Ctx } from "../src/lib/commands"
@@ -22,7 +22,9 @@ describe("resultHidden", () => {
   it("says each reason as one plain sentence", () => {
     for (const reason of Object.values(RESULT_HIDDEN_REASON)) {
       expect(reason).toMatch(/\.$/)
-      expect(reason).not.toMatch(/\w\.\w/)
+      // A command that supplies what is missing ("study.run") may be named; nothing else dotted.
+      const words = reason.replace(/[\w.]+/g, (w) => (isCommandName(w.replace(/\.$/, "")) ? "" : w))
+      expect(words).not.toMatch(/\w\.\w/)
     }
   })
 })

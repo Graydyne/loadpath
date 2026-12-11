@@ -6,6 +6,8 @@ import {
   SAMPLE_NAMES,
   AVAILABLE_SUPPORT_KINDS,
   type Author,
+  firstMissing,
+  prerequisiteReason,
   staticResultsOf,
 } from "@loadpath/contracts"
 import { SAMPLE_LINK_TEXT } from "../scripts/layout-check/actions"
@@ -21,6 +23,7 @@ import {
 } from "../src/lib/commands"
 import type { StudySnapshot } from "../src/protocol"
 import { LOAD_UI, SUPPORT_UI } from "../src/lib/item-kinds"
+import { prerequisitesMet } from "../src/lib/prerequisites"
 
 // `runCommand("fixture.advisr")` used to build and then do nothing: ids were plain strings.
 describe("command ids", () => {
@@ -238,5 +241,32 @@ describe("undo after opening a study", () => {
     )
     const empty = { canUndo: false, history: [] } as unknown as StudySnapshot
     expect(undo.disabledReason?.({ ...stubCtx, snap: empty })).toBe("Nothing to undo.")
+  })
+})
+
+// A button that sends a session command is greyed out, until that command's earlier steps are
+// there, with the agent's own refusal: what is missing and the command that supplies it.
+describe("a button whose command needs an earlier step", () => {
+  const sending = COMMAND_SPECS.flatMap((c) =>
+    c.sends === undefined ? [] : [{ c, sends: c.sends }],
+  )
+
+  it("says what is missing and the command that supplies it, as the agent is told", async () => {
+    expect(sending.map(({ c }) => c.id)).toEqual(
+      expect.arrayContaining(["study.run", "report.export"]),
+    )
+    const part = await bracket()
+    for (const snap of [null, part])
+      for (const { c, sends } of sending) {
+        const missing = firstMissing(sends, prerequisitesMet(snap))
+        if (missing !== null)
+          expect(c.disabledReason?.({ ...stubCtx, snap }), c.id).toBe(prerequisiteReason(missing))
+      }
+    expect(commandById("study.run").disabledReason?.({ ...stubCtx, snap: part })).toBe(
+      "No material yet. Assign one with material.assign.",
+    )
+    expect(commandById("report.export").disabledReason?.({ ...stubCtx, snap: part })).toBe(
+      "No results yet. Run the study with study.run.",
+    )
   })
 })

@@ -51,6 +51,7 @@
         "@loadpath/server": "workspace:*",
         "@loadpath/temp": "workspace:*",
         "@loadpath/tools": "workspace:*",
+        "@loadpath/web": "workspace:*",
         "effect": "catalog:",
         "electron": "^45.6.0",
         "electron-builder": "^26.18.0",
@@ -292,6 +293,7 @@
         "three": "catalog:",
       },
       "devDependencies": {
+        "@loadpath/packaging": "workspace:*",
         "@loadpath/temp": "workspace:*",
         "@types/three": "catalog:",
       },
@@ -300,6 +302,7 @@
       "name": "@loadpath/packaging",
       "version": "0.0.0",
       "dependencies": {
+        "@loadpath/brand": "workspace:*",
         "@loadpath/temp": "workspace:*",
       },
       "devDependencies": {

@@ -4,6 +4,7 @@ import {
   type MarkupsListed,
   type MarkupSnapshot,
   loadpathError,
+  prerequisiteError,
 } from "@loadpath/contracts"
 import {
   type FollowContext,
@@ -56,9 +57,7 @@ const placeContext = (core: Core): PlaceContext => ({
     Result.flatMap(resultSpot(core), (spot) => {
       const run = keptResults(core.results)?.solved.snapshot.finishedAt
       return run === undefined
-        ? Result.fail(
-            loadpathError("NoResults", "The study has not been run yet.", "Run it first."),
-          )
+        ? Result.fail(prerequisiteError("results", "there is no weakest spot to pin the note to"))
         : Result.succeed({ run, at: spot.at, place: spot.place })
     }),
 })

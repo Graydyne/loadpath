@@ -20,10 +20,10 @@ import {
   type ViewFocused,
   type ViewSet,
   type ViewSettingsSet,
-  commandText,
   flatFacesPlane,
   loadpathError,
   VIEW_FOCUS_SPOTS,
+  prerequisiteError,
 } from "@loadpath/contracts"
 import { facesPlace, findItem, loadedGeometry, queryGeometry, targetFaces } from "@loadpath/study"
 import { Result } from "effect"
@@ -74,12 +74,7 @@ export const createViewers = (graceMs = CAMERA_GRACE_MS): Viewers => {
   }
 }
 
-const noGeometry = (): LoadpathError =>
-  loadpathError(
-    "NoGeometry",
-    "There is no part to show.",
-    `Import a part first: ${commandText({ cmd: "geometry.import", path: "part.step" })}.`,
-  )
+const noGeometry = (): LoadpathError => prerequisiteError("part", "there is nothing to show")
 
 /** The area-weighted centre of some faces. */
 const centreOf = (core: Core, faces: readonly FaceId[]): Vec3 => {

@@ -14,19 +14,19 @@ installed Gmsh 4.15.2 (`.tools/env`). Where the manual leaves a question open, t
 
 ## The specs
 
-| Spec                                                        | PARITY       | What it builds                                                                                                                                                                 | Effort |
-| ----------------------------------------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------ |
-| [00 Foundation](00-foundation.md)                           | –            | Item kinds `contact` and `connector`, both command families as schemas with stubs, units, error and problem codes, the MCP trim, nine ccx spikes                               | S + S  |
-| [01 Bodies and materials](01-bodies-and-materials.md)       | MA-2, CN-1   | Named bodies, per-element body, interface sides, the multi-body material table, per-body stress, study file v4, no silent fusing of overlaps                                   | M      |
-| [02 Connection detection](02-connection-detection.md)       | CN-1 to CN-5 | Finds every face pair (touching, gap, coaxial, point, overlap), proposes a connection with a reason, `FreeBody` on the connection graph                                        | M      |
-| [03 Bonded ties](03-bonded-ties.md)                         | CN-2         | `*TIE` across gaps and non-matching meshes with derived tolerance; unconnected nodes refuse the run                                                                            | M      |
-| [04 Free pairs](04-free-pairs.md)                           | CN-3         | Node unzipping of a conformal mesh; overlap after loading reported                                                                                                             | S      |
-| [05 Contact](05-contact.md)                                 | CN-4         | Face-to-face penalty contact with derived stiffness, friction, two-step stepping, four trust checks, contact pressure                                                          | L      |
-| [06 Shrink fit](06-shrink-fit.md)                           | CN-5         | Interference from B-rep radii written into the fit's node coordinates, fit pressure, holding torque, Lamé cross-check (revised: `*CLEARANCE` failed its spike)                 | M      |
-| [07 Springs and rigid links](07-springs-and-rigid-links.md) | CN-10, CN-11 | The connector core: linear rigid spiders, extra-node allocator, dependent-dof guard, springs, rigid links, connector forces                                                    | M      |
-| [08 Bolt connector](08-bolt-connector.md)                   | CN-7         | Bolts from coaxial holes, ISO size and grade tables, B32 shank with knot stubs between head and nut spiders, bolt safety factor (revised after its spike)                      | M      |
-| [09 Bolt preload](09-bolt-pretension.md)                    | CN-8         | `*PRE-TENSION SECTION` on a split shank with knots and Loadpath's cross-cut equations, two steps with `*BOUNDARY, FIXED`, joint constant, separation (revised after its spike) | M      |
-| [10 Pin connector](10-pin-connector.md)                     | CN-9         | Radial (and optionally axial and tangential) spider per bore to one rigid pin axis; hole-edge stress excluded with reason                                                      | M      |
+| Spec                                                        | PARITY       | What it builds                                                                                                                                                                       | Effort |
+| ----------------------------------------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------ |
+| [00 Foundation](00-foundation.md)                           | –            | Item kinds `contact` and `connector`, both command families as schemas with stubs, units, error and problem codes, the MCP trim, nine ccx spikes                                     | S + S  |
+| [01 Bodies and materials](01-bodies-and-materials.md)       | MA-2, CN-1   | Named bodies, per-element body, interface sides, the multi-body material table, per-body stress, study file v4, no silent fusing of overlaps                                         | M      |
+| [02 Connection detection](02-connection-detection.md)       | CN-1 to CN-5 | Finds every face pair (touching, gap, coaxial, point, overlap), proposes a connection with a reason, `FreeBody` on the connection graph                                              | M      |
+| [03 Bonded ties](03-bonded-ties.md)                         | CN-2         | `*TIE` across gaps and non-matching meshes with derived tolerance; unconnected nodes refuse the run                                                                                  | M      |
+| [04 Free pairs](04-free-pairs.md)                           | CN-3         | Node unzipping of a conformal mesh; overlap after loading reported                                                                                                                   | S      |
+| [05 Contact](05-contact.md)                                 | CN-4         | Face-to-face penalty contact with derived stiffness, friction, two-step stepping, four trust checks, contact pressure                                                                | L      |
+| [06 Shrink fit](06-shrink-fit.md)                           | CN-5         | Interference from B-rep radii written into the fit's node coordinates, fit pressure, holding torque, Lamé cross-check (revised: `*CLEARANCE` failed its spike)                       | M      |
+| [07 Springs and rigid links](07-springs-and-rigid-links.md) | CN-10, CN-11 | The connector core: linear rigid spiders, extra-node allocator, dependent-dof guard, springs, rigid links, connector forces                                                          | M      |
+| [08 Bolt connector](08-bolt-connector.md)                   | CN-7         | Bolts from coaxial holes, ISO size and grade tables, B32 shank with knot stubs between head and nut spiders, bolt safety factor (revised after its spike)                            | M      |
+| [09 Bolt preload](09-bolt-pretension.md)                    | CN-8         | Built: a pretension node at the shank's head end (Loadpath's own equation; `*PRE-TENSION SECTION` fails with contact), two steps with `*BOUNDARY, FIXED`, joint constant, separation | M      |
+| [10 Pin connector](10-pin-connector.md)                     | CN-9         | Radial (and optionally axial and tangential) spider per bore to one rigid pin axis; hole-edge stress excluded with reason                                                            | M      |
 
 Total: one L, eight M, two S (plus the S spikes).
 
@@ -163,8 +163,8 @@ raised.
 6. **Default friction** (spec 05): frictionless or μ = 0.2 for a confirmed contact?
 7. **Contact in modal, buckling and thermal** (I1): solve as bonded with a note, or refuse those
    types when the study has contact?
-8. **Bolt preload input** (spec 09): force or percentage of proof load only, or also a tightening
-   torque converted with a nut factor stated as an estimate? Default offered: 75% or 90% of proof?
+8. **Bolt preload input** (spec 09): answered by the PRD (decision 1): a force only, at most the
+   proof load; no torque. The panel offers 75% of proof as a force the person confirms.
 9. **Imperial bolts** (spec 08): in this wave or later?
 10. **Pin flexibility** (spec 10): rigid pin, or a beam per segment as for bolts (B32 with knot
     stubs, per the spike)?

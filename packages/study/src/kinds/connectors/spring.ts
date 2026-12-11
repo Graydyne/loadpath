@@ -34,7 +34,7 @@ export const SPRING_STUDY: ConnectorStudy<"spring"> = {
   label: "Spring",
   selectors: (c) => [c.from, c.to],
   short: (c, on) => `Spring ${text(c.axial)}${on === "" ? "" : ` between ${on}`}`,
-  blocked: () => null,
+  loadsPart: () => false,
   plan: (c, targets, geometry) => {
     const [ta, tb] = targets
     const a = ta === undefined ? [] : facesOf(geometry, targetFaces(ta))

@@ -9,6 +9,7 @@ import {
   loadpathError,
   singularName,
   staticResultsOf,
+  prerequisiteError,
 } from "@loadpath/contracts"
 import {
   type LoadItem,
@@ -99,13 +100,7 @@ const framing = (
 ): Result.Result<{ view: ViewName; focus?: Vec3 }, LoadpathError> => {
   if (command.frame !== "weakest") return Result.succeed({ view: command.view ?? "iso" })
   if (results === null)
-    return Result.fail(
-      loadpathError(
-        "NoResults",
-        "The study has not been run yet, so there is no weakest spot to frame.",
-        `Run it first: ${commandText({ cmd: "study.run" })}.`,
-      ),
-    )
+    return Result.fail(prerequisiteError("results", "there is no weakest spot to frame"))
   if (results.study !== study) return Result.fail(staleError())
   const skin = results.skin
   if (skin === null) return Result.fail(noSolution(results.analysis.summary))
@@ -166,13 +161,7 @@ const renderWith = (
     )
   if (command.field === "setup") {
     if (tessellation === null) {
-      return Result.fail(
-        loadpathError(
-          "NoGeometry",
-          "There is no geometry to draw.",
-          `Import a part: ${commandText({ cmd: "geometry.import", path: "part.step" })}.`,
-        ),
-      )
+      return Result.fail(prerequisiteError("part", "there is nothing to draw"))
     }
     return Result.succeed({
       ...base,
@@ -190,13 +179,7 @@ const renderWith = (
     })
   }
   if (results === null) {
-    return Result.fail(
-      loadpathError(
-        "NoResults",
-        "The study has not been run yet.",
-        `Run it first: ${commandText({ cmd: "study.run" })}.`,
-      ),
-    )
+    return Result.fail(prerequisiteError("results", "there is nothing to draw"))
   }
   if (results.study !== study) return Result.fail(staleError())
   const skin = results.skin

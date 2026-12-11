@@ -147,6 +147,7 @@ export const UNTRUSTED_BECAUSE: { readonly [K in QualityCheckId]: string } = {
   bodyBalance: "a body's forces don't balance",
   contact: "its contact didn't settle",
   connectors: "a connector didn't carry its load",
+  preload: "a bolt did not reach or keep its preload",
   meshIndependence: "its numbers changed between meshes",
   standard: "it doesn't meet the company standards' checks",
 }
