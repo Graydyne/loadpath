@@ -27,7 +27,7 @@ interface HeldNode {
 }
 
 /** Appends deck lines; parts write into the one array, never return lines (see static-step.ts). */
-export type Cards = (out: string[]) => void
+type Cards = (out: string[]) => void
 
 /**
  * One request item's share of the deck. Rows and forces of every part are merged before they

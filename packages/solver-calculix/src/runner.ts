@@ -46,7 +46,7 @@ export interface DeckRun {
 }
 
 /** What a two-step deck printed at its first step's end: nodes and totals, and its contact. */
-export interface FirstStepPrinted {
+interface FirstStepPrinted {
   readonly printed: Pick<DatResults, "totals" | "nodeForces" | "nodeDisplacements">
   /** The pairs' CF and CONTACT block at the first step's end; null without contact. */
   readonly contact: Pick<ContactFiles, "forces" | "frd"> | null

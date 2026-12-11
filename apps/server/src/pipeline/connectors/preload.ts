@@ -52,7 +52,7 @@ const NO_CHANGE = 1e-3
 const LOOSE = 0.5
 
 /** One preloaded bolt, as the summary reports it. */
-export interface PreloadRow {
+interface PreloadRow {
   readonly target: number
   readonly reached: number
 }
@@ -107,7 +107,7 @@ const tensionOf = (source: ConnectorSource, forces: ConnectorForces | undefined)
  * 10th ed., §8-5, eq. 8-20; Wileman, Choudhury and Green, J. Mech. Des. 113 (1991) 432-437). A
  * cross-check of the model's C, never a check.
  */
-export const textbookConstant = (
+const textbookConstant = (
   source: ConnectorSource,
   modulusOf: (body: BodyId) => number,
 ): number => {
