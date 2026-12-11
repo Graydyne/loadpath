@@ -8,7 +8,7 @@ import {
 } from "@loadpath/contracts"
 import { QUALITY_WORD, type ReportCheck, reportCheck } from "@loadpath/report"
 import { type HeadlineParts, splitHeadline, verdictTitle } from "@loadpath/study"
-import { VERDICT_NUMBERS } from "./analysis-kinds"
+import { type HeatBudget, type TemperatureHistory, VERDICT_NUMBERS } from "./analysis-kinds"
 import { capitalise } from "./format"
 
 /*
@@ -77,6 +77,10 @@ export interface VerdictView {
   readonly notes: readonly string[]
   /** "26,001 elements · 1.95 mm". */
   readonly mesh: string
+  /** Where the heat goes, for a run that solved heat; null otherwise. */
+  readonly heat: HeatBudget | null
+  /** The hottest and coldest point over time, for a transient run; null otherwise. */
+  readonly history: TemperatureHistory | null
 }
 
 const firstSentence = (s: string): string => {
@@ -133,6 +137,8 @@ export function verdictView(s: ResultSummary): VerdictView {
     singular: numbers.singular,
     // A note that only says what the fix action does ("Set a target …") is the action's job.
     notes: s.verdict.notes.filter((n) => !(s.verdict.fix && restatesFix(n))).map(tidyNumbers),
+    heat: refused ? null : numbers.heat,
+    history: refused ? null : numbers.history,
     mesh: `${plural(s.mesh.elements, { one: "element", other: "elements" })} · ${formatNumber(s.mesh.size, 3)} mm`,
   }
 }

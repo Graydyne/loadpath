@@ -1,4 +1,7 @@
 import {
+  type AnalysisInputSchema,
+  type AnalysisType,
+  CRITERIA_KEYS,
   GOAL_OBJECTIVES,
   type Goal,
   type Objective,
@@ -24,8 +27,59 @@ import { Button } from "@/components/ui/button"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { StandardsNotApplied } from "@/components/shell/SettingsDialog"
 import { PropertiesPanel, Section, TextField } from "./PropertiesPanel"
+import { Tip } from "@/components/common/Tip"
+import {
+  STUDY_TYPES,
+  type TypeSetting,
+  temperatureLimitOf,
+  typeSettings,
+} from "../../lib/analysis-kinds"
+import { ANALYSIS_KIND } from "@loadpath/study"
 
 const LENGTH = { dimension: "length", sign: "positive" } as const
+type AnalysisInputJson = typeof AnalysisInputSchema.Encoded
+const TEMPERATURE = { dimension: "temperature", sign: "any" } as const
+/** A duration runs forward; a temperature may be below zero. */
+const SETTING_SIGN = { temperature: "any", time: "positive" } as const
+
+/**
+ * The study's type: every type the app can show, one 28px row each, the chosen row lifted; a
+ * type this build cannot solve yet is greyed and says so on hover.
+ */
+function TypeChoice({
+  value,
+  onChange,
+}: {
+  value: AnalysisType
+  onChange: (t: AnalysisType) => void
+}) {
+  return (
+    <Section title="Study type">
+      <RadioGroup
+        aria-label="Study type"
+        value={value}
+        onValueChange={(v) => {
+          const t = STUDY_TYPES.find((x) => x.type === v)
+          if (t?.available) onChange(t.type)
+        }}
+        className="gap-0"
+      >
+        {STUDY_TYPES.map((t) => (
+          <Tip
+            key={t.type}
+            label={t.title}
+            detail={t.available ? t.about : `${t.about} Not available in this build yet.`}
+          >
+            <label className="flex h-7 cursor-default items-center gap-2 rounded-md px-1.5 text-xs hover:bg-hover has-[[data-checked]]:bg-selected has-[[data-disabled]]:opacity-50">
+              <span className="min-w-0 flex-1 truncate">{t.title}</span>
+              <RadioGroupItem value={t.type} aria-label={t.title} disabled={!t.available} />
+            </label>
+          </Tip>
+        ))}
+      </RadioGroup>
+    </Section>
+  )
+}
 const NO_TARGETS = { targetSafetyFactor: null, maxDisplacement: null } as const
 const NO_GOAL = "none"
 
@@ -95,9 +149,24 @@ const standardsWords = (
  * clear a target, so a set one has no remove control.
  */
 export function StudyPanel({ snap }: { snap: StudySnapshot }) {
-  // Safety-factor and displacement targets are a stress study's; other types set theirs by command.
   const s = stressCriteriaOf(snap.analysis) ?? NO_TARGETS
-  const stress = stressCriteriaOf(snap.analysis) !== null
+  // The type chosen here; its criteria and settings show, and OK sends it with them.
+  const [type, setType] = useState<AnalysisType>(snap.analysis.type)
+  const judges = CRITERIA_KEYS[type]
+  const stress = judges.includes("targetSafetyFactor")
+  const settled = type === snap.analysis.type ? snap.analysis : ANALYSIS_KIND[type].defaults
+  const settings = typeSettings(settled)
+  const [settingText, setSettingText] = useState<Readonly<Record<string, string>>>({})
+  const settingValue = (k: TypeSetting) => settingText[k.key] ?? k.value
+  const settingsOk = settings.every(
+    (k) =>
+      parseField(settingValue(k), { dimension: k.dimension, sign: SETTING_SIGN[k.dimension] }).ok,
+  )
+  const heatLimit = temperatureLimitOf(snap.analysis)
+  const [hasHeatLimit, setHasHeatLimit] = useState(heatLimit !== null)
+  const [heat, setHeat] = useState(heatLimit?.text ?? "85 °C")
+  const heatParsed = parseField(heat, TEMPERATURE)
+  const heatOk = !judges.includes("maxTemperature") || !hasHeatLimit || heatParsed.ok
   const current = snap.analysis.goal ?? null
   const [name, setName] = useState(studyName(snap))
   const [hasTarget, setHasTarget] = useState(s.targetSafetyFactor !== null)
@@ -116,12 +185,26 @@ export function StudyPanel({ snap }: { snap: StudySnapshot }) {
   const dispParsed = parseField(disp, LENGTH)
   const dispOk = !hasDisp || dispParsed.ok
   const ok = async () => {
-    if (!targetOk || !dispOk) return null
+    if (!targetOk || !dispOk || !heatOk || !settingsOk) return null
+    const changed = settings.filter((k) => settingValue(k) !== k.value)
+    const analysis =
+      type === snap.analysis.type && changed.length === 0
+        ? {}
+        : {
+            analysis: {
+              type,
+              ...Object.fromEntries(changed.map((k) => [k.key, settingValue(k).trim()])),
+            } as AnalysisInputJson,
+          }
     const set = {
       cmd: "study.set" as const,
       ...(name.trim() && name.trim() !== studyName(snap) ? { name: name.trim() } : {}),
-      ...(hasTarget ? { targetSafetyFactor: t } : {}),
-      ...(hasDisp && dispParsed.ok ? { maxDisplacement: dispParsed.text } : {}),
+      ...analysis,
+      ...(stress && hasTarget ? { targetSafetyFactor: t } : {}),
+      ...(stress && hasDisp && dispParsed.ok ? { maxDisplacement: dispParsed.text } : {}),
+      ...(judges.includes("maxTemperature") && hasHeatLimit && heatParsed.ok
+        ? { maxTemperature: heatParsed.text }
+        : {}),
     }
     const was = current === null ? null : objectiveOf(current)
     if (objective === was) return exec(set, { quiet: true })
@@ -135,14 +218,25 @@ export function StudyPanel({ snap }: { snap: StudySnapshot }) {
   return (
     <PropertiesPanel
       icon="targets"
-      title="Targets"
-      about="What the part must survive, and what each new version of it is ranked by."
-      okDisabled={!targetOk || !dispOk}
+      title="Study"
+      about="The study's type, what the part must survive, and what each new version of it is ranked by."
+      okDisabled={!targetOk || !dispOk || !heatOk || !settingsOk}
       okReason="Fix the targets."
       onOk={ok}
       onCancel={close}
     >
       <TextField label="Study name" value={name} onChange={setName} />
+      <TypeChoice value={type} onChange={setType} />
+      {settings.map((k) => (
+        <UnitInput
+          key={`${type}-${k.key}`}
+          label={k.label}
+          help={k.help}
+          kind={{ dimension: k.dimension, sign: SETTING_SIGN[k.dimension] }}
+          value={settingValue(k)}
+          onChange={(v) => setSettingText((was) => ({ ...was, [k.key]: v }))}
+        />
+      ))}
       {inForce.state === "error" ? (
         <StandardsNotApplied inForce={inForce} />
       ) : line === null ? null : (
@@ -195,11 +289,27 @@ export function StudyPanel({ snap }: { snap: StudySnapshot }) {
           )}
         </div>
       )}
-      <GoalChoice
-        objectives={GOAL_OBJECTIVES[snap.analysis.type]}
-        value={objective}
-        onChange={setObjective}
-      />
+      {judges.includes("maxTemperature") ? (
+        hasHeatLimit ? (
+          <UnitInput
+            label="Max temperature"
+            help="The hottest any point may get; the verdict fails above it."
+            kind={TEMPERATURE}
+            value={heat}
+            onChange={setHeat}
+          />
+        ) : (
+          <Button
+            size="sm"
+            variant="outline"
+            className="self-start"
+            onClick={() => setHasHeatLimit(true)}
+          >
+            <Icon name="plus" size="sm" data-icon="inline-start" /> Add a temperature limit
+          </Button>
+        )
+      ) : null}
+      <GoalChoice objectives={GOAL_OBJECTIVES[type]} value={objective} onChange={setObjective} />
     </PropertiesPanel>
   )
 }

@@ -43,6 +43,7 @@ export const EXEMPT: Readonly<Record<string, string>> = {
   FrameDemand: "render-loop helper, no visuals",
   OverlayColumn: "the left column of panels, seen in every Workspace and Viewport entry",
   Glyphs: "scene object inside Viewport",
+  ThermalGlyphs: "scene object inside Viewport (heat boundaries), seen in viewport-thermal-loads",
   MeshFailure: "inside RunControl's run error, seen in the RunControl mesh-failed entry",
   RefineGlyphs: "scene object inside Viewport (mesh controls; viewport-refine, viewport-draft-*)",
   PartMesh: "scene object inside Viewport",

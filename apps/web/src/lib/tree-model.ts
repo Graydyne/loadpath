@@ -8,12 +8,15 @@ import type {
   CommandJson,
   RunStage,
   SupportKind,
+  ThermalKind,
 } from "@loadpath/contracts"
 import { type FollowState, formatNumber, plural } from "@loadpath/contracts"
 import type { StudySnapshot } from "../protocol"
 import { confirmAll, connectionChoices, connectionLabel, type ConnectionView } from "./connections"
 import type { IconName } from "../components/icon"
-import { LOAD_KIND_UI, SUPPORT_KIND_UI } from "./item-kinds"
+import { LOAD_KIND_UI, SUPPORT_KIND_UI, THERMAL_KIND_UI, THERMAL_UI } from "./item-kinds"
+import { resultPlots } from "./analysis-kinds"
+import { ANALYSIS_KIND } from "@loadpath/study"
 import type { ResultField as Plot } from "@loadpath/contracts"
 import { problemsAt, problemsOf } from "./problems"
 import { type ConnectorView, connectorFaces, connectorsOf } from "./kinds/connectors"
@@ -34,7 +37,8 @@ import { rowStatus, type RowStatus, type RunRow } from "./tree-status"
  * its kind (`abilitiesOf`, `menuOf`).
  */
 
-type FolderId = "connections" | "connectors" | "fixtures" | "loads" | "mesh" | "results"
+type FolderId =
+  "connections" | "connectors" | "fixtures" | "loads" | "thermals" | "mesh" | "results"
 
 export type TreeNode =
   | { readonly kind: "study"; readonly id: "study"; readonly parentId: null; readonly name: string }
@@ -107,7 +111,7 @@ export type TreeNode =
   | {
       readonly kind: "item"
       readonly id: string
-      readonly parentId: "fixtures" | "loads" | "mesh"
+      readonly parentId: "fixtures" | "loads" | "thermals" | "mesh"
       readonly item: ItemView
       readonly faces: readonly FaceId[]
       readonly summary: string
@@ -130,8 +134,7 @@ export interface TreeRunState {
 }
 
 const FACES = { one: "face", other: "faces" }
-const PLOTS: readonly Plot[] = ["vonMises", "displacement", "safetyFactor", "error"]
-const PARENT = { support: "fixtures", load: "loads", refine: "mesh" } as const
+const PARENT = { support: "fixtures", load: "loads", refine: "mesh", thermal: "thermals" } as const
 
 function itemSummary(v: ItemView): string {
   switch (v.kind) {
@@ -145,6 +148,13 @@ function itemSummary(v: ItemView): string {
     }
     case "refine":
       return v.command.size
+    case "thermal": {
+      // Its values in the order its panel lists them: "10 W/(m^2*K) · 20 °C".
+      const c: Readonly<Record<string, unknown>> = v.command
+      return THERMAL_UI[v.command.kind].fields
+        .flatMap((f) => (c[f.key] === undefined ? [] : [String(c[f.key])]))
+        .join(" · ")
+    }
   }
 }
 
@@ -239,18 +249,33 @@ export function treeModel(snap: StudySnapshot, { run, unseen }: TreeRunState): T
     kind: "folder",
     id,
     parentId: "study",
-    warn: id === "fixtures" || id === "loads" || id === "connections" ? problemsAt(snap, id) : null,
+    warn:
+      id === "fixtures" || id === "loads" || id === "thermals" || id === "connections"
+        ? problemsAt(snap, id)
+        : null,
     status: more.status ?? "idle",
     summary: more.summary ?? null,
     expandable: more.expandable ?? true,
   })
+  const uses = ANALYSIS_KIND[snap.analysis.type].items
+  /** A folder and its items, unless the type uses its kind no more than `hideAt` and it is empty. */
+  const shown = (
+    id: "fixtures" | "loads" | "thermals",
+    kind: "support" | "load" | "thermal",
+    hideAt: "ignored" | "used",
+  ): TreeNode[] => {
+    const rows = ofKind(kind)
+    const use = uses[kind]
+    const hidden = rows.length === 0 && (use === "ignored" || (hideAt === "used" && use === "used"))
+    return hidden ? [] : [folder(id), ...rows]
+  }
   const mesh = snap.mesh
   const results: TreeNode[] =
     snap.results === null
       ? []
       : [
           folder("results", { status: rowStatus("results", run, unseen) }),
-          ...PLOTS.map((plot): TreeNode => ({
+          ...resultPlots(snap.results.summary.analysis).map((plot): TreeNode => ({
             kind: "result",
             id: plot,
             parentId: "results",
@@ -276,10 +301,12 @@ export function treeModel(snap: StudySnapshot, { run, unseen }: TreeRunState): T
     ...named,
     ...(connections.length === 0 ? [] : [folder("connections"), ...connections]),
     ...(connectors.length === 0 ? [] : [folder("connectors"), ...connectors]),
-    folder("fixtures"),
-    ...ofKind("support"),
-    folder("loads"),
-    ...ofKind("load"),
+    // A folder the study's type leaves out shows only while it holds items (a thermal study has
+    // no fixtures; a static one keeps thermal loads it does not use). Thermal Loads shows where
+    // the type needs it, so its missing-heat warning has a row.
+    ...shown("fixtures", "support", "ignored"),
+    ...shown("loads", "load", "ignored"),
+    ...shown("thermals", "thermal", "used"),
     folder("mesh", {
       status: rowStatus("mesh", run, unseen),
       summary:
@@ -346,6 +373,7 @@ export type TreeAction =
   | { readonly type: "suppress"; readonly suppressed: boolean; readonly several?: true }
   | { readonly type: "addSupport"; readonly kind: SupportKind }
   | { readonly type: "addLoad"; readonly kind: LoadKind }
+  | { readonly type: "addThermal"; readonly kind: ThermalKind }
   | { readonly type: "meshControl" }
   | { readonly type: "showMesh" }
   | { readonly type: "createMesh" }
@@ -514,6 +542,12 @@ export function menuOf(
             label: `${k.title}…`,
             icon: k.icon,
             action: { type: "addLoad", kind: k.kind },
+          }))
+        case "thermals":
+          return THERMAL_KIND_UI.map((k) => ({
+            label: `${k.title}…`,
+            icon: k.icon,
+            action: { type: "addThermal", kind: k.kind },
           }))
         case "mesh":
           return [

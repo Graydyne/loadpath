@@ -21,7 +21,7 @@ import {
 import type { OverlayLayout } from "../../lib/panels"
 import { drawnPlot, type PlotField } from "../../lib/plot"
 import { UP_TURN, upOf } from "../../lib/up-frame"
-import type { ResultScene } from "../../state/scene-loader"
+import { displacementOf, type ResultScene } from "../../state/scene-loader"
 import { useSession, wantPrevious } from "../../state/session-store"
 import { useUi } from "../../state/ui-store"
 import { Legend } from "./Legend"
@@ -214,7 +214,7 @@ export function CompareView({
                   <PartMesh
                     surface={pane.scene.surface}
                     field={pane.field}
-                    displacement={pane.scene.displacement}
+                    displacement={displacementOf(pane.scene)}
                     resultKey={pane.scene.key}
                     palette={colors.part}
                     colormap={drawnMap}

@@ -7,6 +7,8 @@ import {
   type LoadKind,
   SUPPORT_KIND,
   type SupportKind,
+  THERMAL_KINDS,
+  type ThermalKind,
   isAvailable,
 } from "@loadpath/contracts"
 import { LOAD_TITLE, SUPPORT_TITLE } from "@loadpath/study"
@@ -18,6 +20,7 @@ import { REMOTE_UI } from "./kinds/loads/remote"
 import { FIXED_UI } from "./kinds/supports/fixed"
 import { PINNED_UI } from "./kinds/supports/pinned"
 import { SLIDING_UI } from "./kinds/supports/sliding"
+import { THERMAL_UI } from "./kinds/thermals"
 import {
   FORCE_QUANTITY,
   type LoadEditor,
@@ -27,6 +30,8 @@ import {
 } from "./kinds/types"
 
 export type { LoadEditor, LoadUi, SupportEditor, SupportUi } from "./kinds/types"
+export { THERMAL_UI } from "./kinds/thermals"
+export type { ThermalEditor, ThermalUi } from "./kinds/thermals"
 
 /*
  * How each fixture and load kind this build applies looks and starts in the UI, one file per kind
@@ -79,3 +84,9 @@ export const SUPPORT_KIND_UI = AVAILABLE_SUPPORT_KINDS.map((kind) => ({
 }))
 export const LOAD_KIND_UI: readonly ({ readonly kind: AvailableLoadKind } & LoadUi)[] =
   AVAILABLE_LOAD_KINDS.map((kind) => ({ kind, ...LOAD_UI[kind] }))
+
+/** The heat boundaries, in the contract's order, with their UI: the Thermal Loads menu. */
+export const THERMAL_KIND_UI: readonly ({ readonly kind: ThermalKind } & ThermalEditorOf)[] =
+  THERMAL_KINDS.map((kind) => ({ kind, ...THERMAL_UI[kind] }))
+
+type ThermalEditorOf = (typeof THERMAL_UI)[ThermalKind]

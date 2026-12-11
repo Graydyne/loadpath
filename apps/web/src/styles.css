@@ -71,6 +71,7 @@
   --brand-ink: #9cc4ff;
   --fixture-soft: rgb(62 207 142 / 0.15);
   --load-soft: rgb(214 91 240 / 0.15);
+  --thermal-soft: rgb(255 138 61 / 0.15);
   --pass: #3ecf8e;
   --warn: #f5b14c;
   /* The agent (Pascal's violet accent). */
@@ -93,7 +94,7 @@
   --shadow-float: 0 -0.5px 0 rgb(255 255 255 / 0.06), 0 0 0 0.5px rgb(255 255 255 / 0.12);
   --shadow-pop: 0 -0.5px 0 rgb(255 255 255 / 0.08), 0 0 0 0.5px rgb(255 255 255 / 0.16);
   --shadow-selected: 0 0 0 0.5px rgb(255 255 255 / 0.12);
-  /* Viewport colours, --fixture, --load and --fail: @loadpath/viewport tokens.css. */
+  /* Viewport colours, --fixture, --load, --thermal and --fail: @loadpath/viewport tokens.css. */
   color-scheme: dark;
 }
 
@@ -142,6 +143,7 @@
   --brand-ink: #1a507f;
   --fixture-soft: rgb(14 137 89 / 0.12);
   --load-soft: rgb(178 63 208 / 0.12);
+  --thermal-soft: rgb(184 74 0 / 0.12);
   --pass: #176e3c;
   --warn: #a05d00;
   --agent: #7c3aed;
@@ -259,6 +261,7 @@
   --color-line-focus: var(--line-focus);
   --color-fixture-soft: var(--fixture-soft);
   --color-load-soft: var(--load-soft);
+  --color-thermal-soft: var(--thermal-soft);
   --color-hover: var(--hover);
   --color-press: var(--press);
   --color-text: var(--text);
@@ -275,6 +278,7 @@
   --color-on-agent: var(--on-agent);
   --color-fixture: var(--fixture);
   --color-load: var(--load);
+  --color-thermal: var(--thermal);
   --color-pass: var(--pass);
   --color-warn: var(--warn);
   --color-fail: var(--fail);

@@ -24,6 +24,9 @@ import { type UpdateAction, updatePill } from "../src/lib/update-pill"
 import { partSizeReadings, problemFix } from "../src/lib/problems"
 import { type BoltEdit, boltFields } from "../src/lib/kinds/connectors"
 import { changedOnly } from "../src/lib/edit-command"
+import { THERMAL_KINDS, type ThermalKind } from "@loadpath/contracts"
+import { type OfferedType, STUDY_TYPES } from "../src/lib/analysis-kinds"
+import { THERMAL_UI, thermalCommand, thermalFieldValues } from "../src/lib/kinds/thermals"
 
 /*
  * Agent parity: whatever a person can do from the app's commands, an agent can do through the
@@ -46,6 +49,16 @@ const SAMPLE_PARITY = Object.fromEntries(
   SAMPLE_NAMES.map((name) => [`geometry.sample.${name}`, { cmd: "study.sample" }]),
 ) as Record<`geometry.sample.${SampleName}`, Parity>
 
+// One command per heat boundary (Thermal Loads), each a thermal.add of its kind.
+const THERMAL_PARITY = Object.fromEntries(
+  THERMAL_KINDS.map((kind) => [`thermal.${kind}`, { cmd: "thermal.add" }]),
+) as Record<`thermal.${ThermalKind}`, Parity>
+
+// The study type menu: study.set {analysis: {type}}.
+const STUDY_TYPE_PARITY = Object.fromEntries(
+  STUDY_TYPES.map((t) => [`study.type.${t.type}`, { cmd: "study.set" }]),
+) as Record<`study.type.${OfferedType}`, Parity>
+
 const PARITY: Readonly<Record<CommandId, Parity>> = {
   "geometry.open": { cmd: "geometry.import" },
   // One command per bundled sample (File › Open sample), each study.sample with its name.
@@ -65,6 +78,8 @@ const PARITY: Readonly<Record<CommandId, Parity>> = {
   "load.remote": LOADS,
   "load.gravity": LOADS,
   "load.advisor": { cmd: "study.check" },
+  ...THERMAL_PARITY,
+  ...STUDY_TYPE_PARITY,
   "mesh.settings": { cmd: "mesh.set" },
   "mesh.control": { cmd: "mesh.refine" },
   "view.mesh": { cmd: "view.set", field: "meshView" },
@@ -79,6 +94,8 @@ const PARITY: Readonly<Record<CommandId, Parity>> = {
   "run.cancel": { cmd: "study.cancel" },
   "run.problems": { cmd: "study.check" },
   "plot.stress": { cmd: "view.set", field: "plot" },
+  "plot.temperature": { cmd: "view.set", field: "plot" },
+  "plot.heatFlux": { cmd: "view.set", field: "plot" },
   "plot.displacement": { cmd: "view.set", field: "plot" },
   "plot.fos": { cmd: "view.set", field: "plot" },
   "plot.error": { cmd: "view.set", field: "plot" },
@@ -506,5 +523,68 @@ describe("the Connector panel", () => {
   it("takes a preload out with a null, and sends nothing when nothing changed", () => {
     expect(sent({ ...was, preload: "10 kN" }, was)).toMatchObject({ patch: { preload: null } })
     expect(sent(was, was)).toBeNull()
+  })
+})
+
+describe("a person's thermal panel is the thermal.add an agent sends", () => {
+  it.each(THERMAL_KINDS)("%s: OK is exactly one thermal.add that decodes", (kind) => {
+    const { command, reason } = thermalCommand({
+      kind,
+      values: thermalFieldValues(kind, null),
+      target: "face.top",
+      name: "",
+      editing: null,
+    })
+    expect(reason).toBeNull()
+    const decoded = decodeCommand(command)
+    expect(Result.isSuccess(decoded), JSON.stringify(command)).toBe(true)
+    expect(command).toMatchObject({ cmd: "thermal.add", kind, target: "face.top" })
+  })
+
+  it("sends heat power with no faces as power made in the whole part", () => {
+    const { command } = thermalCommand({
+      kind: "heatPower",
+      values: thermalFieldValues("heatPower", null),
+      target: null,
+      name: "",
+      editing: null,
+    })
+    expect(command).toEqual({ cmd: "thermal.add", kind: "heatPower", value: "10 W" })
+    expect(Result.isSuccess(decodeCommand(command))).toBe(true)
+  })
+
+  it("refuses faces left empty where they are needed, and an emissivity over 1", () => {
+    expect(THERMAL_UI.convection.faces).toBe("required")
+    const empty = thermalCommand({
+      kind: "convection",
+      values: thermalFieldValues("convection", null),
+      target: null,
+      name: "",
+      editing: null,
+    })
+    expect(empty.reason).toBe("Pick the faces it acts on.")
+    const hot = thermalCommand({
+      kind: "radiation",
+      values: { ...thermalFieldValues("radiation", null), emissivity: "1.2" },
+      target: "face.top",
+      name: "",
+      editing: null,
+    })
+    expect(hot.reason).toBe("Fix the values.")
+  })
+
+  it("edits an item as one item.update of what the panel holds", () => {
+    const { command } = thermalCommand({
+      kind: "temperature",
+      values: { ...thermalFieldValues("temperature", null), value: "80 °C" },
+      target: "face.top",
+      name: "Heater",
+      editing: "thermal-1",
+    })
+    expect(command).toEqual({
+      cmd: "item.update",
+      id: "thermal-1",
+      patch: { target: "face.top", value: "80 °C", name: "Heater" },
+    })
   })
 })

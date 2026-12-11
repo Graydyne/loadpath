@@ -13,6 +13,8 @@ import { CLAUDE } from "../../client/mock/agent-demo"
 import { Dock, Inspector } from "../../components/inspector/Inspector"
 import { FixturePanel } from "../../components/inspector/FixturePanel"
 import { LoadPanel } from "../../components/inspector/LoadPanel"
+import { THERMAL_KINDS } from "@loadpath/contracts"
+import { THERMAL_UI } from "../../lib/item-kinds"
 import { MaterialPanel } from "../../components/inspector/MaterialPanel"
 import { NotesPanel, type SendMarkup } from "../../components/inspector/NotesPanel"
 import { StudyTree } from "../../components/tree/StudyTree"
@@ -733,6 +735,36 @@ const pmEntries: GalleryEntry[] = [
     setup,
     { kind: "fixture", target: { new: "pinned" } },
     { pick: () => nameTokens("hole1") },
+  ),
+  // Heat boundaries (docs/specs/study-types/04 §8): one panel per kind, faces picked.
+  ...THERMAL_KINDS.map((kind) =>
+    pm(
+      {
+        id: `thermal-${kind}`,
+        component: "ThermalPanel",
+        state: `${kind}: new, ${THERMAL_UI[kind].faces === "optional" ? "no faces: the whole part" : "faces picked"}`,
+      },
+      setup,
+      { kind: "thermal", target: { new: kind } },
+      { pick: () => (THERMAL_UI[kind].faces === "optional" ? [] : nameTokens("face.top")) },
+    ),
+  ),
+  pm(
+    {
+      id: "thermal-radiation-emissivity-error",
+      component: "ThermalPanel",
+      state: "radiation: emissivity over 1, refused on its line",
+    },
+    setup,
+    { kind: "thermal", target: { new: "radiation" } },
+    {
+      pick: () => nameTokens("face.top"),
+      act: () => {
+        const input = inputsLabelled("Emissivity")[0]
+        if (input === undefined) throw new Error("gallery: no Emissivity")
+        typeInto(input, "1.4")
+      },
+    },
   ),
 
   pm(

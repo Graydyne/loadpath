@@ -9,6 +9,7 @@ import { editorPatch, editorPick, facesToTokens, type Token } from "../lib/selec
 import type { PatchEdit } from "../lib/patch"
 import type { FaceId, Vec3 } from "../protocol"
 import type {
+  AnalysisType,
   CompareMode,
   DeformScale,
   FosView,
@@ -28,6 +29,7 @@ import { DEFAULT_NAV_PRESET, navPresetOf, type NavPresetId } from "../lib/naviga
 import { onlyRow, type TreeSelection } from "../lib/tree-selection"
 import type { HintGesture } from "../lib/mode-hints"
 import { rememberRecent } from "../lib/palette-search"
+import { ANALYSIS_UI, hasPlot } from "../lib/analysis-kinds"
 
 /**
  * UI-only state: what is open, selected, hovered and how results are drawn.
@@ -230,8 +232,11 @@ interface UiActions {
   /** Draw element edges, on a plot (stress unless one is showing). */
   showMesh: (on: boolean) => void
   showMeshQuality: (on: boolean) => void
-  /** A run finished: show its stress plot, drop probes of the old result, mark its rows new. */
-  showNewResult: () => void
+  /**
+   * A run finished: keep the plot shown if the run has it, else open on the type's first plot
+   * (temperature for a thermal run); drop probes of the old result, mark its rows new.
+   */
+  showNewResult: (type: AnalysisType) => void
   /** Start from the stress plot with nothing open: the agent demo's clean slate. */
   resetResultView: () => void
   /** Edit an item or setting. Editing an existing item starts from its target unless `pick` is given. */
@@ -392,9 +397,9 @@ export const useUi = create<UiState>()(
         }),
       showMeshQuality: (on) =>
         set(on ? { meshQuality: true, meshView: true } : { meshQuality: false }),
-      showNewResult: () =>
+      showNewResult: (type) =>
         set({
-          plot: get().plot ?? "vonMises",
+          plot: keptPlot(get().plot, type),
           probes: [],
           sectionProbes: [],
           mode: leaveEditor(get().mode),
@@ -561,9 +566,18 @@ export const useUi = create<UiState>()(
   ),
 )
 
+/** The plot a new run shows: the one on screen when the run has it, else the type's first. */
+const keptPlot = (plot: Plot | null, type: AnalysisType): Plot =>
+  plot !== null && hasPlot(type, plot) ? plot : ANALYSIS_UI[type].firstPlot
+
 // The session's news the UI follows: a finished run shows its result, a new part is framed.
 useSession.subscribe((s, prev) => {
-  if (s.run !== prev.run && s.run.state === "done") useUi.getState().showNewResult()
+  if (s.run !== prev.run && s.run.state === "done") {
+    const snap = s.snapshot
+    useUi
+      .getState()
+      .showNewResult(snap?.results?.summary.analysis ?? snap?.analysis.type ?? "static")
+  }
   // An undo or redo shows what it moved: the row selected, the item's faces picked.
   if (s.revealed !== prev.revealed && s.revealed !== null) {
     const { row } = s.revealed

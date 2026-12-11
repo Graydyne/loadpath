@@ -156,7 +156,7 @@ export function problemText(p: Problem, snap: Labelled): string {
  * that item's row from its own target state, so they map to null here, as does a missing part
  * (the tree is empty then).
  */
-export type ProblemRow = "part" | "connections" | "fixtures" | "loads"
+export type ProblemRow = "part" | "connections" | "fixtures" | "loads" | "thermals"
 
 const PROBLEM_ROW: { readonly [C in ProblemCode]: ProblemRow | null } = {
   AnalysisNotAvailable: null,
@@ -221,8 +221,8 @@ const PROBLEM_ROW: { readonly [C in ProblemCode]: ProblemRow | null } = {
   ConnectorMisfit: null,
   NoBodyMaterial: "part",
   LoadOnInterface: "loads",
-  NoHeatPath: "loads",
-  NoThermal: "loads",
+  NoHeatPath: "thermals",
+  NoThermal: "thermals",
   ThermalConflict: null,
   NoConductivity: "part",
   NoExpansion: "part",
@@ -257,7 +257,12 @@ export function problemsOf(
 }
 
 /** The editor that changes an item, from the item's own kind. */
-const EDITOR_KIND = { support: "fixture", load: "load", refine: "refine" } as const
+const EDITOR_KIND = {
+  support: "fixture",
+  load: "load",
+  refine: "refine",
+  thermal: "thermal",
+} as const
 
 /**
  * The action that fixes a problem: an app command to run, an item's editor to open, or the
@@ -292,6 +297,8 @@ const ADD_WHAT_IS_MISSING: Partial<Record<Problem["code"], ProblemFix>> = {
   UnderConstrained: addFixture,
   FreeBody: addFixture,
   NoLoads: command("Add load", "load.advisor"),
+  NoThermal: command("Add heat power", "thermal.heatPower"),
+  NoHeatPath: command("Add convection", "thermal.convection"),
 }
 
 /** How a problem is fixed, as a button: its label and what it does. Null when no one button fixes it. */
