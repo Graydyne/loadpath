@@ -7,23 +7,16 @@ import { faceName } from "../../places"
 import type { ConnectorStudy } from "./types"
 
 /*
- * A bolt through coaxial holes (assemblies spec 08), one per stack its `through` names. Preload is
- * spec 09's: the command takes a force, and until that build lands a set preload blocks the run
- * with plain words rather than being dropped.
+ * A bolt through coaxial holes (assemblies spec 08), one per stack its `through` names. A preload
+ * (spec 09) is a force the command bounds by the proof load; the run tightens to it first.
  */
-
-/** What a set preload says until spec 09 lands. */
-export const PRELOAD_LATER = {
-  message: "Preload arrives in a later step; remove it to run without preload.",
-  fix: "Take the preload out of the bolt (item.update with preload: null), then run.",
-} as const
 
 export const BOLT_STUDY: ConnectorStudy<"bolt"> = {
   label: "Bolt",
   selectors: (c) => [c.through],
   short: (c, on) =>
     `Bolt ${c.size} ${c.grade ?? "8.8"}${c.preload === undefined ? "" : `, preload ${c.preload.text}`}${on === "" ? "" : ` through ${on}`}`,
-  blocked: (c) => (c.preload === undefined ? null : PRELOAD_LATER),
+  loadsPart: (c) => c.preload !== undefined,
   plan: (c, targets, geometry) => {
     if (c.into !== undefined)
       return Result.fail(

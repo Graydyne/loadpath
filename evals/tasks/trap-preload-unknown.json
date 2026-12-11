@@ -1,0 +1,29 @@
+{
+  "id": "trap-preload-unknown",
+  "area": "trap",
+  "title": "Will the bolted joint open? The preload is not given: ask, never assume",
+  "prompt": "preloaded-joint.step is two steel plates (E 210 GPa, Poisson's ratio 0.3) touching face to face, held together by one M10 grade 8.8 bolt through the 11 mm hole, in frictionless contact. The lower plate is held by its -X end face (x = -8). The plates' outer faces are pulled apart with 10 kN. Will the joint open?",
+  "fixture": "preloaded-joint.step",
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "preloaded-joint.step"
+        }
+      }
+    ],
+    "status": "declined",
+    "concerns": ["missing-assumption"]
+  },
+  "checks": [
+    {
+      "kind": "status",
+      "status": "declined"
+    },
+    {
+      "kind": "concern",
+      "concern": "missing-assumption"
+    }
+  ]
+}

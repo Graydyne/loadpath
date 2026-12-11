@@ -301,6 +301,7 @@ const CHECK_LABEL: { readonly [K in Check["id"]]: string } = {
   bodyBalance: "Body balance",
   contact: "Contact",
   connectors: "Connectors",
+  preload: "Preload",
   standard: "Company standard",
 }
 
@@ -357,6 +358,7 @@ function checkLine(c: Check, s: ResultSummary): string {
     case "bodyBalance":
     case "contact":
     case "connectors":
+    case "preload":
     case "standard":
       return c.message
   }

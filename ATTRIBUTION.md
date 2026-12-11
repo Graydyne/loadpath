@@ -141,11 +141,15 @@ folder, `**` across folders and `{a,b}` for alternatives.
   `benchmarks/cases/{split-bar-bonded,split-bar-tied,spring-torsion}/case.json`,
   `benchmarks/cases/{ss-plate-pressure,stacked-blocks-free}/case.json`,
   `benchmarks/cases/{stacked-blocks-two-materials,thick-sphere,torsion-shaft}/case.json`,
-  `benchmarks/cases/{two-cantilevers-rigid-link}/case.json`
+  `benchmarks/cases/{two-cantilevers-rigid-link}/case.json`,
+  `benchmarks/cases/{preloaded-bolt-bonded,preloaded-bolt-holds,preloaded-bolt-loaded}/case.json`,
+  `benchmarks/cases/{preloaded-bolt-near-separation,preloaded-bolt-separates}/case.json`,
+  `benchmarks/cases/{preloaded-bolt-skew}/case.json`
   - Source: Closed forms in `benchmarks/src/formulas.ts`, each naming where it comes from:
     Timoshenko & Gere (Mechanics of Materials; Theory of Elastic Stability), Timoshenko & Goodier
     (Theory of Elasticity), Timoshenko & Woinowsky-Krieger (Theory of Plates and Shells), K. L.
-    Johnson (Contact Mechanics), R. D. Mindlin (1949), Blevins (Formulas for Natural Frequency and
+    Johnson (Contact Mechanics), Budynas and Nisbett (Shigley's Mechanical Engineering Design, the
+    joint constant), R. D. Mindlin (1949), Blevins (Formulas for Natural Frequency and
     Mode Shape), Pilkey & Pilkey (Peterson's Stress Concentration Factors), Roark's Formulas for
     Stress and Strain, or plain statics
   - Licence: formulas are facts, cited; no text, table or figure copied

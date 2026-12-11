@@ -46,6 +46,7 @@ import { materialChecks } from "./material-checks"
 import { bodyWords } from "./body-words"
 import { bodyMaterialChecks, interfaceLoadChecks, studyMaterials } from "./bodies"
 import { type Connection, connectionChecks, connectionsOf, joinedBodies } from "./connections"
+import { connectorStudyOf } from "./kinds/connectors"
 import { connectorChecks, connectorJoins } from "./kinds/connectors/items"
 import { partSizeChecks } from "./part-size-checks"
 
@@ -599,7 +600,15 @@ export const checkStudy = (study: Study): readonly Problem[] => {
       ...withAdvice(targets),
     })
   }
-  if (requiresItems(study.analysis, "load") && active(itemsOf(study, "load")).length === 0) {
+  // A preloaded bolt loads the part too: the joint is the analysis (assemblies spec 09).
+  const preloaded = active(itemsOf(study, "connector")).some((c) =>
+    connectorStudyOf(c.command).loadsPart(c.command),
+  )
+  if (
+    requiresItems(study.analysis, "load") &&
+    active(itemsOf(study, "load")).length === 0 &&
+    !preloaded
+  ) {
     const targets = advised(study, "load")
     problems.push({
       code: "NoLoads",

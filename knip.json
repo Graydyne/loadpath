@@ -19,6 +19,9 @@
     "apps/web": {
       "entry": ["scripts/bundled-modules.ts", "scripts/layout-check/*.js"]
     },
+    "benchmarks": {
+      "entry": ["spikes/assemblies/press-point-contact/product-deck.ts"]
+    },
     "evals": {
       "entry": ["src/call.ts"]
     },

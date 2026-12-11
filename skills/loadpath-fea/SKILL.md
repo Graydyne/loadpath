@@ -36,9 +36,13 @@ bonded, a bolt preload as a pressure, a heat load as a force).
 - Studies: static, frequency and buckling only. No thermal, thermal stress, fatigue, transient or
   dynamic response (harmonic, random vibration, drop), and nothing nonlinear: no plasticity, no
   large deflection.
-- Parts: solids with one linear isotropic material. No contact, bolts, springs or welds between
-  bodies (`contact.set` and `connector.add` are refused), no shells or beams, no orthotropic
-  material (printed parts are treated as isotropic).
+- Parts: solids of linear isotropic materials. Between bodies, static studies take bonded, free
+  and frictionless or Coulomb contact (`contact.set`), and springs, rigid links and metric bolts
+  with an optional preload force (`connector.add`); no welds, shells, beams or orthotropic
+  material (printed parts are treated as isotropic). A friction coefficient and a bolt preload
+  decide whether a joint slips or opens: take them from the person, never guess one, and ask when
+  they are missing (`study_check` warns `FrictionNotGiven` and `PreloadNotGiven`). A preload is a
+  force, not a torque. To fail a joint that opens, set `noSeparation: true` with `study.set`.
 - Loads and supports: no torque, prescribed displacement, spin (centrifugal) or temperature load,
   and no support that holds only some directions.
 - Frequency has no excitation criterion: compare the modes with the speed yourself or set `avoid`

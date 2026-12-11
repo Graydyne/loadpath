@@ -101,7 +101,7 @@ export type TreeNode =
       readonly parentId: "connectors"
       readonly connector: ConnectorView
       readonly faces: readonly FaceId[]
-      /** A connector that cannot run (lost faces, a preload before its build). */
+      /** A connector that cannot run (lost faces, holes that do not line up). */
       readonly warn: string | null
     }
   | {

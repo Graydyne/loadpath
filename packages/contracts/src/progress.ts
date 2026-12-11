@@ -17,14 +17,23 @@ export const FractionSchema = Schema.Finite.check(
 export type Fraction = typeof FractionSchema.Type
 
 /**
- * Where a contact solve is (assemblies spec 05 §6): its step of `steps` (a preload or fit comes
- * first), the increment being tried and the share of that step's load it applies.
+ * What a solve's first step does before the loads (assemblies specs 05 and 09): tighten the
+ * preloaded bolts, or press bodies that touch at a point together so their contact closes.
+ */
+export const FIRST_STEPS = ["tightening", "pressing"] as const
+export type FirstStep = (typeof FIRST_STEPS)[number]
+
+/**
+ * Where a solve is (assemblies spec 05 §6): its step of `steps` (a preload or a press comes first,
+ * named by `first`), and for a contact solve the increment being tried and the share of that
+ * step's load it applies.
  */
 export const SolveIncrementSchema = Schema.Struct({
   step: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
   steps: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
-  increment: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
-  load: Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
+  first: Schema.optionalKey(Schema.Literals(FIRST_STEPS)),
+  increment: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
+  load: Schema.optionalKey(Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1 }))),
 }).annotate({ identifier: "SolveIncrement" })
 export type SolveIncrement = typeof SolveIncrementSchema.Type
 
@@ -39,9 +48,21 @@ export const ProgressSchema = Schema.Struct({
 }).annotate({ identifier: "Progress" })
 export type Progress = typeof ProgressSchema.Type
 
-/** "Increment 6 · 80% of the load", with "step 2 of 2" first when there are two steps. */
-export const incrementWords = (i: SolveIncrement): string =>
-  `${i.steps > 1 ? `Step ${i.step} of ${i.steps} · increment` : "Increment"} ${i.increment} · ${Math.round(i.load * 100)}% of the load`
+/**
+ * "Increment 6 · 80% of the load"; with two steps the step first, named: "Step 1 of 2: tightening
+ * · increment 2 · 40% of the load", "Step 2 of 2: service load".
+ */
+export const incrementWords = (i: SolveIncrement): string => {
+  const step =
+    i.steps > 1
+      ? `Step ${i.step} of ${i.steps}${i.first === undefined ? "" : `: ${i.step === 1 ? i.first : "service load"}`}`
+      : null
+  const increment =
+    i.increment === undefined
+      ? null
+      : `${step === null ? "Increment" : "increment"} ${i.increment}${i.load === undefined ? "" : ` · ${Math.round(i.load * 100)}% of the load`}`
+  return [step, increment].filter((p) => p !== null).join(" · ")
+}
 
 /** The share of a run each stage takes, in order; the shares add up to 1. */
 export const STAGE_SHARE: Readonly<Record<RunStage, number>> = {

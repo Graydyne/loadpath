@@ -41,7 +41,13 @@ import type { ReadyStudy } from "./request.ts"
 import { belowTargetShare } from "./below-target.ts"
 import { tieNotes, tiesCheck } from "./ties.ts"
 import type { ContactOutcome } from "./contact-checks.ts"
-import { type FreeOverlap, type FreePair, freeOverlaps } from "./interfaces.ts"
+import {
+  type ContactInterface,
+  type FreeOverlap,
+  type FreePair,
+  freeOverlaps,
+} from "./interfaces.ts"
+import { bondedInterfaces, judgePreload } from "./connectors/preload.ts"
 import {
   type ConnectorSource,
   connectorNotes,
@@ -218,6 +224,8 @@ export interface Solved {
   readonly penaltyScale: number
   /** Per solver connector, in order, the item and row it reads back as. */
   readonly connectors: readonly ConnectorSource[]
+  /** Per solver contact pair, in order, the connection it came from. */
+  readonly contactPairs: readonly ContactInterface[]
   /** The tools that meshed and solved this model, against the last run's. */
   readonly run: RunInfo
   /** The curvature floor the mesh was made with (mesher-gmsh). */
@@ -549,14 +557,31 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
     contactForces: solved.contact?.bodyForces ?? [],
     names: mesh.bodies.ids.map((id) => bodyWords(ready.geometry, id)),
   })
-  const connectorRowsOf = connectorRows(solved.connectors, result.connectors)
+  const indexOfBody = new Map(mesh.bodies.ids.map((id, k) => [id, k]))
+  const preload = judgePreload({
+    sources: solved.connectors,
+    result,
+    contacts: solved.contactPairs,
+    interfaceBodies: new Map(
+      ready.geometry.index.interfaces.map((i) => [i.id as string, i.bodies] as const),
+    ),
+    bonded: bondedInterfaces(ready.study, ready.geometry),
+    bodyName: (id) => bodyWords(ready.geometry, id),
+    mesh,
+    modulusOf: (id) =>
+      solved.materials.table[solved.materials.ofBody[indexOfBody.get(id) ?? 0] ?? 0]?.properties
+        .E ?? Number.NaN,
+  })
+  const connectorRowsOf = connectorRows(solved.connectors, result.connectors, preload.rows)
   const carried = connectorsCheck(solved.connectors, result.connectors)
   const tolerance = solved.globalSize
   const region = (p: Vec3) => regionAt(ready.geometry, mesh, p, tolerance).name
   const overlaps = freeOverlaps(mesh, solved.free, result.displacement)
   const balancedWithOverlap = withOverlap(balanced, overlaps, region)
   const contactCheck = solved.contact?.check ?? null
-  const tieChecks = [ties, balancedWithOverlap, carried, contactCheck].filter((c) => c !== null)
+  const tieChecks = [ties, balancedWithOverlap, carried, preload.check, contactCheck].filter(
+    (c) => c !== null,
+  )
   const interfaces: InterfaceResult[] = [
     ...solved.free.map((pair): InterfaceResult => {
       const o = overlaps.find((x) => x.pair === pair)
@@ -571,6 +596,7 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
   const assemblyFields = {
     ...(interfaces.length === 0 ? {} : { interfaces }),
     ...(solved.contact === null ? {} : { increments: solved.contact.increments }),
+    ...(preload.joints.length === 0 ? {} : { joints: preload.joints }),
   }
   // A refused run still says how its pairs ended and how the contact solve went.
   const refuse = (...args: Parameters<typeof refusedSummary>): StaticSummary => ({
@@ -607,6 +633,7 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
     meshQuality,
     ...(balancedWithOverlap === null ? [] : [balancedWithOverlap]),
     ...(carried === null ? [] : [carried]),
+    ...(preload.check === null ? [] : [preload.check]),
   ].filter((c) => c.status === "fail")
   if (fatal.length > 0) {
     return refuse(
@@ -782,6 +809,7 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
     displacement: dispValue,
     peakVonMises: peakValue,
     material: props,
+    separation: preload.separation,
   })
   // The detail is one sentence: where the part is weakest. Everything else that qualifies the
   // verdict has its own field: singularities explain themselves, checks carry their warnings,
@@ -813,6 +841,7 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
     ...tieNotes(solved.ties),
     ...(solved.contact?.notes ?? []),
     ...connectorNotes(connectorRowsOf),
+    ...preload.notes,
     ...verdictSaid.notes,
   ]
   const fix = responseSaid.fix ?? verdictSaid.fix

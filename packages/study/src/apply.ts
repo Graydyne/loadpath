@@ -352,8 +352,7 @@ const setConnection = (
 
 /**
  * connector.add: each of its kind's selectors resolved, and what it solves as worked out once, so
- * holes that do not line up or a bolt larger than its hole are refused now, not at the run. A
- * preload is kept as given; until its build lands, study.check and study.run say so.
+ * holes that do not line up or a bolt larger than its hole are refused now, not at the run.
  */
 const buildConnector = (
   study: Study,

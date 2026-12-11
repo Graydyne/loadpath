@@ -95,6 +95,20 @@ describe("interfaces found on import", () => {
     expect(i).not.toHaveProperty("axis")
   })
 
+  it("a quarter sphere on a quarter block touches at a point, on its curved face and the block's top only", async () => {
+    // The symmetry planes all touch at the axis too, but no force crosses an edge or a plane from
+    // behind; kept, they outranked the true point and the contact never closed.
+    const { index } = await Effect.runPromise(
+      Effect.provide(importGeometry(step("hertz-sphere"), workDir()), ToolsLive),
+    )
+    const [i] = index.interfaces
+    const kinds = new Map(index.faces.map((f) => [f.id, f]))
+    const sides = (i?.faces ?? [[], []]).map((side) => side.map((f) => kinds.get(f)))
+    expect(i).toMatchObject({ shape: "point", distance: 0 })
+    expect(sides.map((side) => side.map((f) => f?.kind))).toEqual([["plane"], ["sphere"]])
+    expect(sides[0]?.[0]).toMatchObject({ normal: [0, 0, 1] })
+  })
+
   it("a ball on a plate touches at a point", async () => {
     const [i] = (await interfacesOf("ball-on-plate")).interfaces
     expect(i).toMatchObject({ shape: "point", distance: 0, area: 0 })

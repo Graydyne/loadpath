@@ -75,6 +75,7 @@ describe("the web mock and the server give the same verdict for the same summary
           "maxDisplacement" in criteria
             ? Result.getOrThrow(parseQuantity(criteria.maxDisplacement, "length"))
             : null,
+        noSeparation: null,
       })
       expect({ outcome: mock.outcome, headline: mock.headline, pass: mock.pass }).toEqual({
         outcome: summary.verdict.outcome,

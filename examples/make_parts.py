@@ -119,6 +119,18 @@ bolted-offset.step
     axis, and "Upper plate" the same at z [11, 21] with its hole 0.3 mm off, at x = 0.3: holes a
     bolt cannot pass through, which Loadpath refuses in words.
 
+preloaded-joint.step
+    A preloaded bolted joint (assemblies spec 09): "Lower plate" and "Upper plate", each
+    30 x 30 x 10 (x, y [-15, 15]; z [0, 10] and [10, 20]), touching over their whole faces at
+    z = 10, each with an 11 mm hole (M10 medium clearance, ISO 273) on the Z axis: a 20 mm grip.
+    The plates are about as wide as the bolt's pressure cone (14.4 mm under the head, 26 mm at
+    mid-grip), so a pull on their outer faces reaches the joint as the textbook joint diagram has it.
+
+preloaded-joint-skew.step
+    The same joint turned 30 degrees about X and then 20 degrees about Z (about the origin), so
+    the bolt's axis lies along no global axis: the cut in its shank must pass shear and rotation
+    through equations that mix every direction.
+
 sprung-blocks.step
     "Lower block" 40 x 40 x 10 (x, y [-20, 20], z [0, 10]) and "Upper block" the same at
     z [20, 30]: a spring between the facing faces carries the upper one (assemblies spec 07).
@@ -302,6 +314,18 @@ def bolted_square() -> None:
 def bolted_offset() -> None:
     drilled_box(-30, -20, 0, 60, 40, 10, [(0, 0)], 9)
     drilled_box(-30, -20, 11, 60, 40, 10, [(0.3, 0)], 9)
+
+
+def preloaded_joint() -> None:
+    drilled_box(-8, -8, 0, 16, 16, 10, [(0, 0)], 11)
+    drilled_box(-8, -8, 10, 16, 16, 10, [(0, 0)], 11)
+
+
+def preloaded_joint_skew() -> None:
+    preloaded_joint()
+    volumes = gmsh.model.occ.getEntities(3)
+    occ.rotate(volumes, 0, 0, 0, 1, 0, 0, math.radians(30))
+    occ.rotate(volumes, 0, 0, 0, 0, 0, 1, math.radians(20))
 
 
 def sprung_blocks() -> None:
@@ -672,6 +696,8 @@ PARTS = {
     "bolted-blocks": bolted_blocks,
     "bolted-square": bolted_square,
     "bolted-offset": bolted_offset,
+    "preloaded-joint": preloaded_joint,
+    "preloaded-joint-skew": preloaded_joint_skew,
     "sprung-blocks": sprung_blocks,
     "twin-cantilevers": twin_cantilevers,
 }
@@ -697,6 +723,8 @@ SOLIDS = {
     "bolted-blocks": 2,
     "bolted-square": 2,
     "bolted-offset": 2,
+    "preloaded-joint": 2,
+    "preloaded-joint-skew": 2,
     "sprung-blocks": 2,
     "twin-cantilevers": 2,
 }
@@ -721,6 +749,8 @@ NAMES = {
     "bolted-blocks": ("Lower block", "Upper block"),
     "bolted-square": ("Base", "Cover"),
     "bolted-offset": ("Lower plate", "Upper plate"),
+    "preloaded-joint": ("Lower plate", "Upper plate"),
+    "preloaded-joint-skew": ("Lower plate", "Upper plate"),
     "sprung-blocks": ("Lower block", "Upper block"),
     "twin-cantilevers": ("Front bar", "Back bar"),
 }

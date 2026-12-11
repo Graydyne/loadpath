@@ -140,7 +140,21 @@ def facing_area(fa: int, fb: int, gap: float, sampler_a: Any, normal_a: np.ndarr
     return float(areas[inside].sum()) if len(areas) > 0 else 0.0
 
 
-def classify_faces(fa: int, fb: int, distance: float, infos: dict[int, dict[str, Any]], samplers: dict[int, Any]) -> FacePair:
+def behind(plane: dict[str, Any], other: dict[str, Any]) -> bool:
+    """Whether `other` lies on the inner side of `plane` (its centroid not in front of the face)."""
+    offset = np.asarray(other["centroid"], dtype=float) - np.asarray(plane["centroid"], dtype=float)
+    return float(np.dot(offset, unit(plane["normal"]))) <= 0.0
+
+
+def classify_faces(fa: int, fb: int, distance: float, infos: dict[int, dict[str, Any]], samplers: dict[int, Any]) -> FacePair | None:
+    """How two faces of different bodies meet; None when they touch but cannot press on each other.
+
+    Two planes that touch without facing (coplanar, or square to each other at a shared edge), and a
+    plane touching a curved face from behind, share only an edge or a point no force can cross: in a
+    symmetry model every symmetry plane touches every other at the axis. Kept, they outranked the
+    curved face's true point of touch and left the contact pair without a face that presses (the
+    Hertz sphere never closed; benchmarks/spikes/assemblies/press-point-contact).
+    """
     ia, ib = infos[fa], infos[fb]
     ka, kb = ia["kind"], ib["kind"]
     if ka == "plane" and kb == "plane":
@@ -149,7 +163,11 @@ def classify_faces(fa: int, fb: int, distance: float, infos: dict[int, dict[str,
             area = facing_area(fa, fb, distance, samplers[fa], na)
             if area > 0:
                 return FacePair("parallelGap", fa, fb, distance, area)
-        return FacePair("line" if distance == 0 else "point", fa, fb, distance, 0.0)
+        if distance == 0:
+            return None
+        return FacePair("point", fa, fb, distance, 0.0)
+    if distance == 0 and ((ka == "plane" and behind(ia, ib)) or (kb == "plane" and behind(ib, ia))):
+        return None
     if ka == "cylinder" and kb == "cylinder" and same_axis(ia["axis"], ib["axis"]):
         bore, shaft = (ia, ib) if ia["concave"] else (ib, ia)
         if bore["concave"] and not shaft["concave"] and bore["radius"] > shaft["radius"]:
@@ -223,7 +241,9 @@ def near(pair: tuple[int, int], faces_of: dict[int, list[int]], infos: dict[int,
                 log(f"warning: could not measure the distance between {face_id(fa)} and {face_id(fb)}")
                 continue
             if d <= max(reach, distance + 1e-9):
-                pairs.append(classify_faces(fa, fb, max(float(d), 0.0), infos, samplers))
+                p = classify_faces(fa, fb, max(float(d), 0.0), infos, samplers)
+                if p is not None:
+                    pairs.append(p)
     if not pairs:
         return None
     best = min(SHAPE_RANK[p.shape] for p in pairs)

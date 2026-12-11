@@ -69,8 +69,8 @@ export interface ConnectorStudy<K extends ConnectorKind> {
         geometry: LoadedGeometry,
       ) => Result.Result<ConnectorPlan, LoadpathError>)
     | null
-  /** Why a set connector cannot run in this build though it was set; null when it can. */
-  readonly blocked: (c: ConnectorOf<K>) => { readonly message: string; readonly fix: string } | null
+  /** Whether it loads the part by itself (a bolt's preload), so a study with it alone has a load. */
+  readonly loadsPart: (c: ConnectorOf<K>) => boolean
 }
 
 /** Area-weighted centroid of faces. */

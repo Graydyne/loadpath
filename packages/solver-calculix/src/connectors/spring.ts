@@ -98,6 +98,7 @@ export const SPRING_WRITER: ConnectorWriter<"spring"> = {
             theta: sub(printedU(printed, to.rot), printedU(printed, from.rot)),
             sizes: { u: largest([from.ref, to.ref]), theta: largest([from.rot, to.rot]) },
           },
+          pretension: null,
         }
       },
     }
