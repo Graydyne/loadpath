@@ -17,6 +17,7 @@ import { FORCE_UI } from "./kinds/loads/force"
 import { GRAVITY_UI } from "./kinds/loads/gravity"
 import { PRESSURE_UI } from "./kinds/loads/pressure"
 import { REMOTE_UI } from "./kinds/loads/remote"
+import { TEMPERATURE_UI } from "./kinds/loads/temperature"
 import { FIXED_UI } from "./kinds/supports/fixed"
 import { PINNED_UI } from "./kinds/supports/pinned"
 import { SLIDING_UI } from "./kinds/supports/sliding"
@@ -52,6 +53,7 @@ export const LOAD_UI: { readonly [K in AvailableLoadKind]: LoadEditor<K> } = {
   gravity: GRAVITY_UI,
   bearing: BEARING_UI,
   remote: REMOTE_UI,
+  temperature: TEMPERATURE_UI,
 }
 
 /**

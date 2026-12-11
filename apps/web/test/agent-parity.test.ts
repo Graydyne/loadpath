@@ -77,6 +77,7 @@ const PARITY: Readonly<Record<CommandId, Parity>> = {
   "load.bearing": LOADS,
   "load.remote": LOADS,
   "load.gravity": LOADS,
+  "load.temperature": LOADS,
   "load.advisor": { cmd: "study.check" },
   ...THERMAL_PARITY,
   ...STUDY_TYPE_PARITY,

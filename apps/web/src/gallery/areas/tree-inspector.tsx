@@ -868,6 +868,16 @@ const pmEntries: GalleryEntry[] = [
     { pick: () => [] },
   ),
   pm(
+    {
+      id: "load-temperature",
+      component: "LoadPanel",
+      state: "temperature: new, the whole part, stress-free at 20 °C",
+    },
+    setup,
+    { kind: "load", target: { new: "temperature" } },
+    { pick: () => [] },
+  ),
+  pm(
     { id: "load-bearing", component: "LoadPanel", state: "bearing: new" },
     setup,
     { kind: "load", target: { new: "bearing" } },
