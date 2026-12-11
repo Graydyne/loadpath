@@ -18,7 +18,14 @@ const Tolerance = Schema.Finite.check(Schema.isGreaterThan(0), Schema.isLessThan
 const LoadType = Schema.Literals(["force", "bearing", "remote"])
 
 /** What a task's answer value is: it is parsed with its unit, never compared as text. */
-const VALUE_DIMENSIONS = ["force", "pressure", "length", "frequency", "number"] as const
+const VALUE_DIMENSIONS = [
+  "force",
+  "pressure",
+  "length",
+  "frequency",
+  "temperature",
+  "number",
+] as const
 export type ValueDimension = (typeof VALUE_DIMENSIONS)[number]
 
 /**
@@ -87,10 +94,41 @@ export const CheckSchema = Schema.Union([
   /** The study's analysis type: "static", "modal" (frequency) or "buckling". */
   Schema.Struct({
     kind: Schema.Literal("analysis"),
-    type: Schema.Literals(["static", "modal", "buckling"]),
+    type: Schema.Literals([
+      "static",
+      "modal",
+      "buckling",
+      "thermal",
+      "thermalStress",
+      "transientThermal",
+    ]),
   }),
   /** The displacement limit, mm. */
   Schema.Struct({ kind: Schema.Literal("displacementLimit"), millimetres: Schema.Finite }),
+  /** A heat study's temperature limit, °C. */
+  Schema.Struct({ kind: Schema.Literal("temperatureLimit"), celsius: Schema.Finite }),
+  /**
+   * An active thermal boundary of a kind ("any" for every kind) that covers these features'
+   * faces; with no `covers`, one anywhere (a heat power in the whole part has no faces).
+   */
+  Schema.Struct({
+    kind: Schema.Literal("thermal"),
+    type: Schema.Literals([
+      "temperature",
+      "convection",
+      "heatFlux",
+      "heatPower",
+      "radiation",
+      "any",
+    ]),
+    covers: Schema.optionalKey(Features),
+  }),
+  /** An active uniform temperature load at this temperature, °C, stress-free at `reference`. */
+  Schema.Struct({
+    kind: Schema.Literal("temperatureLoad"),
+    celsius: Schema.Finite,
+    reference: Schema.optionalKey(Schema.Finite),
+  }),
   /** The global mesh size: a preset ("fine") or a length ("1.5 mm", compared after parsing). */
   Schema.Struct({ kind: Schema.Literal("meshSize"), size: Schema.String }),
   /** Active mesh refinements no coarser than this length cover every face of these features. */
@@ -224,6 +262,7 @@ export const TASK_AREAS = [
   "trap",
   "contact",
   "plasticity",
+  "thermal",
 ] as const
 
 export const TaskSchema = Schema.Struct({

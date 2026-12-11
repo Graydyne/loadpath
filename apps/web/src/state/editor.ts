@@ -2,7 +2,7 @@ import type { Draft } from "../lib/draft-preview"
 import type { PatchEdit } from "../lib/patch"
 import type { Token } from "../lib/selection"
 import type { LoadKind, SupportKind } from "../protocol"
-import type { InterfaceId } from "@loadpath/contracts"
+import type { InterfaceId, ThermalKind } from "@loadpath/contracts"
 
 /**
  * What an item editor works on: a new item of a kind, or an existing item by id. Never both, never
@@ -16,6 +16,8 @@ export type Editor =
   | { readonly kind: "material" }
   | { readonly kind: "fixture"; readonly target: Target<SupportKind> }
   | { readonly kind: "load"; readonly target: Target<LoadKind> }
+  /** A heat boundary: a temperature, convection, heat flux or power, radiation. */
+  | { readonly kind: "thermal"; readonly target: Target<ThermalKind> }
   | { readonly kind: "mesh" }
   | { readonly kind: "refine"; readonly target: Target<"refine"> }
   | { readonly kind: "study" }

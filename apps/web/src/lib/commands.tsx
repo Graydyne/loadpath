@@ -12,7 +12,11 @@ import {
   AVAILABLE_SUPPORT_KINDS,
   type AvailableLoadKind,
   type AvailableSupportKind,
+  type AnalysisType,
   type CommandClient,
+  type ResultField,
+  THERMAL_KINDS,
+  type ThermalKind,
   type CommandJson,
   type PlacedClip,
   RESULT_EXPORT_FILE,
@@ -29,7 +33,8 @@ import type { ClientCapabilities } from "../client/session-client"
 import type { ExecResult } from "../protocol/rpc"
 import type { LoadKind, StudySnapshot, SupportKind } from "../protocol"
 import type { StandardView, UiState } from "../state/ui-store"
-import { LOAD_UI, SUPPORT_UI } from "./item-kinds"
+import { LOAD_UI, SUPPORT_UI, THERMAL_UI } from "./item-kinds"
+import { STUDY_TYPES, hasPlot } from "./analysis-kinds"
 import { NAV_PRESETS, type NavPresetId } from "./navigation"
 import { chordKey, chordsOn, HERE, type Chords, type Where } from "./shortcuts"
 import { pendingProposal } from "./proposal"
@@ -43,7 +48,8 @@ import { upOf } from "./up-frame"
 import { lobbyTab, tabBeside } from "./study-tabs"
 
 /** Which command-bar menu a command lives in (SolidWorks CommandManager tabs). */
-export type CommandMenu = "study" | "fixtures" | "loads" | "mesh" | "run" | "results" | "report"
+export type CommandMenu =
+  "study" | "fixtures" | "loads" | "thermal" | "mesh" | "run" | "results" | "report"
 
 /** The sample the app offers: the server copies it into the study folder and opens it. */
 export const SAMPLE = SAMPLES[DEFAULT_SAMPLE]
@@ -239,6 +245,51 @@ const supportCmd = <K extends AvailableSupportKind>(kind: K) =>
     run: (c) => openFixture(c, kind),
   }) as const satisfies CommandSpec
 
+/** The type whose plots the results show: the run's, else the study's before any run. */
+const plotType = (c: Ctx): AnalysisType =>
+  c.snap?.results?.summary.analysis ?? c.snap?.analysis.type ?? "static"
+
+/** A plot command is listed only where the study's type has that plot (ANALYSIS_FIELDS). */
+const plotOffered = (field: ResultField) => (c: Ctx) => hasPlot(plotType(c), field)
+
+const thermalCmd = <K extends ThermalKind>(kind: K) =>
+  ({
+    id: `thermal.${kind}`,
+    label: THERMAL_UI[kind].title,
+    tab: "thermal",
+    group: "Thermal Loads",
+    icon: THERMAL_UI[kind].icon,
+    tooltip: THERMAL_UI[kind].tooltip,
+    keywords: "thermal heat temperature",
+    disabledReason: needGeometry,
+    run: (c) =>
+      c.ui.openEditor(
+        { kind: "thermal", target: { new: kind } },
+        // Heat power with no faces is made in the whole part: start from none.
+        THERMAL_UI[kind].faces === "optional" ? [] : preselection(c),
+      ),
+  }) as const satisfies CommandSpec
+
+/** The study's type, as the study type menu sets it (study.set analysis). */
+const studyTypeCmd = (t: (typeof STUDY_TYPES)[number]) =>
+  ({
+    id: `study.type.${t.type}`,
+    label: `${t.title} study`,
+    tab: "study",
+    group: "Study type",
+    icon: "targets",
+    tooltip: t.about,
+    keywords: "study type analysis thermal static transient heat",
+    disabledReason: (c) =>
+      needGeometry(c) ?? (t.available ? null : "Not available in this build yet."),
+    active: (c) => c.snap?.analysis.type === t.type,
+    radio: true,
+    run: (c) => {
+      if (c.snap?.analysis.type !== t.type)
+        void c.exec({ cmd: "study.set", analysis: { type: t.type } })
+    },
+  }) as const satisfies CommandSpec
+
 const loadCmd = <K extends AvailableLoadKind>(kind: K) =>
   ({
     id: `load.${kind}`,
@@ -380,11 +431,12 @@ const COMMANDS = [
     tab: "study",
     group: "Setup",
     icon: "targets",
-    tooltip: "Target safety factor and displacement limit.",
+    tooltip: "Study type, targets and the design goal.",
     keywords: "study settings safety factor displacement",
     disabledReason: needGeometry,
     run: (c) => c.ui.openEditor({ kind: "study" }),
   },
+  ...STUDY_TYPES.map(studyTypeCmd),
   {
     id: "study.check",
     label: "Check",
@@ -425,6 +477,9 @@ const COMMANDS = [
     disabledReason: needGeometry,
     run: (c) => c.ui.openEditor({ kind: "load", target: { new: "force" } }, suggested(c, "load")),
   },
+
+  // Thermal loads
+  ...THERMAL_KINDS.map(thermalCmd),
 
   // Mesh
   {
@@ -565,7 +620,34 @@ const COMMANDS = [
 
   // Results
   {
+    id: "plot.temperature",
+    label: "Temperature",
+    tab: "results",
+    group: "Plots",
+    icon: "plot-temperature",
+    tooltip: "Temperature, °C (Thermal1).",
+    keywords: "thermal heat hot",
+    offered: plotOffered("temperature"),
+    disabledReason: needResults,
+    active: (c) => c.ui.plot === "temperature",
+    run: (c) => c.ui.showPlot("temperature"),
+  },
+  {
+    id: "plot.heatFlux",
+    label: "Heat flux",
+    tab: "results",
+    group: "Plots",
+    icon: "plot-heat-flux",
+    tooltip: "How much heat flows through each point, W/m² (Thermal2).",
+    keywords: "thermal heat flow",
+    offered: plotOffered("heatFlux"),
+    disabledReason: needResults,
+    active: (c) => c.ui.plot === "heatFlux",
+    run: (c) => c.ui.showPlot("heatFlux"),
+  },
+  {
     id: "plot.stress",
+    offered: plotOffered("vonMises"),
     label: "Stress",
     tab: "results",
     group: "Plots",
@@ -578,6 +660,7 @@ const COMMANDS = [
   },
   {
     id: "plot.displacement",
+    offered: plotOffered("displacement"),
     label: "Displacement",
     tab: "results",
     group: "Plots",
@@ -590,6 +673,7 @@ const COMMANDS = [
   },
   {
     id: "plot.fos",
+    offered: plotOffered("safetyFactor"),
     label: "Factor of Safety",
     tab: "results",
     group: "Plots",
@@ -602,6 +686,7 @@ const COMMANDS = [
   },
   {
     id: "plot.error",
+    offered: plotOffered("error"),
     label: "Error estimate",
     tab: "results",
     group: "Plots",
@@ -630,6 +715,7 @@ const COMMANDS = [
   },
   {
     id: "plot.stress-element",
+    offered: plotOffered("vonMises"),
     label: "Element stress",
     tab: "results",
     group: "Plots",
@@ -642,6 +728,7 @@ const COMMANDS = [
   },
   {
     id: "plot.p1",
+    offered: plotOffered("principalMax"),
     label: "Principal P1",
     tab: "results",
     group: "Plots",
@@ -654,6 +741,7 @@ const COMMANDS = [
   },
   {
     id: "plot.p3",
+    offered: plotOffered("principalMin"),
     label: "Principal P3",
     tab: "results",
     group: "Plots",
@@ -666,6 +754,7 @@ const COMMANDS = [
   },
   {
     id: "plot.fos-below",
+    offered: plotOffered("safetyFactor"),
     label: "Below target",
     tab: "results",
     group: "Plots",
@@ -681,6 +770,7 @@ const COMMANDS = [
   },
   {
     id: "results.deformed",
+    offered: plotOffered("displacement"),
     label: "Deformed",
     tab: "results",
     group: "Display",
@@ -693,6 +783,7 @@ const COMMANDS = [
   },
   {
     id: "results.animate",
+    offered: plotOffered("displacement"),
     label: "Animate",
     tab: "results",
     group: "Display",
@@ -705,6 +796,7 @@ const COMMANDS = [
   },
   {
     id: "results.deformAuto",
+    offered: plotOffered("displacement"),
     label: "Automatic scale",
     tab: "results",
     group: "Deformation scale",
@@ -718,6 +810,7 @@ const COMMANDS = [
   },
   {
     id: "results.deformTrue",
+    offered: plotOffered("displacement"),
     label: "True scale",
     tab: "results",
     group: "Deformation scale",
@@ -731,6 +824,7 @@ const COMMANDS = [
   },
   {
     id: "results.undeformed",
+    offered: plotOffered("displacement"),
     label: "Undeformed outline",
     tab: "results",
     group: "Display",
@@ -744,6 +838,7 @@ const COMMANDS = [
   },
   {
     id: "results.isolate",
+    offered: plotOffered("vonMises"),
     label: "Isolate sharp corners",
     tab: "results",
     group: "Display",

@@ -53,7 +53,7 @@ const input = (
       between: ["the base", "the block"],
       interface: InterfaceIdSchema.make("i1"),
       item: null,
-      pair: { sides: [[[0, 1]], [[1, 1]]], friction },
+      pair: { sides: [[[0, 1]], [[1, 1]]], friction, touch: "area" },
     },
   ],
   output: {

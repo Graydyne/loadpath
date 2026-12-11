@@ -35,6 +35,12 @@ export interface Material {
    * request with a curve must say how to step its load (`SolveRequest.nonlinear`).
    */
   readonly plastic?: readonly [PlasticPoint, ...PlasticPoint[]]
+  /** Thermal conductivity, mW/(mm·K) (numerically W/(m·K)); a heat step needs it. */
+  readonly conductivity?: number
+  /** Specific heat, mJ/(t·K) (1 J/(kg·K) is 1e6); a transient heat step needs it. */
+  readonly specificHeat?: number
+  /** Linear expansion coefficient, 1/K; a static step with temperatures needs it. */
+  readonly expansion?: number
 }
 
 /**
@@ -49,6 +55,17 @@ export interface NonlinearControls {
   readonly maxIncrement: number
   /** A last step that takes every load off again, for the permanent set and residual stress. */
   readonly unload: boolean
+}
+
+/**
+ * Which property cards beyond the elastic ones a deck writes: only what its step reads, so a
+ * static deck without temperatures stays byte for byte what it always was.
+ */
+export interface MaterialCards {
+  readonly conductivity: boolean
+  readonly specificHeat: boolean
+  /** `*EXPANSION, ZERO=` at this temperature (°C); null writes none. */
+  readonly expansionZero: number | null
 }
 
 /**
@@ -133,7 +150,15 @@ export interface ContactPair {
   readonly sides: readonly [readonly ElementFace[], readonly ElementFace[]]
   /** Coulomb coefficient, > 0; null for frictionless (no `*FRICTION` card is written). */
   readonly friction: number | null
+  /** How the faces meet before loading, as interface detection classified them. */
+  readonly touch: ContactTouch
 }
+
+/**
+ * `area`: faces that meet over an area. `pointOrLine`: a curved face touching at a point or along
+ * a line; a body that only such a pair holds is pressed shut in a first step (contact.ts).
+ */
+export type ContactTouch = "area" | "pointOrLine"
 
 /**
  * How far a solve has got: its step of `steps`, and for a contact solve the increment and the
@@ -254,8 +279,19 @@ export interface FirstStepResult {
  */
 export type LinearSolver = LinearSolverName
 
+/**
+ * Temperatures a static step carries (docs/specs/study-types/06 and 07): stress-free at
+ * `reference` °C, loaded with one uniform temperature or one per node of this mesh (a heat
+ * solve's field), °C. The material needs an expansion coefficient.
+ */
+export type SolveTemperature =
+  | { readonly reference: number; readonly uniform: number }
+  | { readonly reference: number; readonly nodal: Float64Array }
+
 export interface SolveRequest {
   readonly mesh: SolverMesh
+  /** Thermal expansion against the supports; absent: no temperature, a deck as it always was. */
+  readonly temperature?: SolveTemperature
   readonly materials: SolverMaterials
   readonly supports: readonly Support[]
   readonly loads: readonly Load[]

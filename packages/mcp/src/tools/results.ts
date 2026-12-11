@@ -303,6 +303,8 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   principalMax: "largest principal stress P1 (MPa)",
   principalMin: "smallest principal stress P3 (MPa)",
   plasticStrain: "equivalent plastic strain (%)",
+  temperature: "temperature (°C)",
+  heatFlux: "heat flux (W/m^2)",
   mesh: "mesh",
   setup: "setup (supports and loads)",
 }

@@ -38,6 +38,8 @@ import { ConnectorForces } from "./ConnectorForces"
 import { StatusIcon, TrustSteps } from "./Steps"
 import { Candidates } from "./Candidates"
 import { Fold } from "./Fold"
+import { HistoryChart } from "./HistoryChart"
+import { type HeatBudget, temperatureLimitOf } from "../../lib/analysis-kinds"
 import { PartChangedRow, VerdictDiffLine } from "./DesignChange"
 import { cn } from "@/lib/utils"
 
@@ -238,6 +240,35 @@ function Reactions({ snap }: { snap: StudySnapshot }) {
   )
 }
 
+/**
+ * Where the heat goes (docs/specs/study-types/05 §8): one row per thermal boundary, its heat in
+ * watts right-aligned, positive into the part. Folded under the verdict, one click away.
+ */
+function HeatBudgetTable({ budget }: { budget: HeatBudget }) {
+  return (
+    <Fold title="Where the heat goes">
+      <Table className="text-xs">
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            <TableHead className="h-7 pl-0 font-normal">Thermal load</TableHead>
+            <TableHead className="h-7 pr-0 text-right font-normal">Into the part, W</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {budget.rows.map((r) => (
+            <TableRow key={r.key} className="hover:bg-transparent">
+              <TableCell className="max-w-0 truncate py-1.5 pl-0">{r.name}</TableCell>
+              <TableCell numeric className="num py-1.5 pr-0">
+                {r.heat.replace(/ W$/, "")}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </Fold>
+  )
+}
+
 /** How a contact pair ended, as the table says it (assemblies spec 05). */
 const CONTACT_STATE_WORDS: { readonly [S in ContactState]: string } = {
   closed: "Closed",
@@ -428,6 +459,12 @@ export function VerdictPanel({
           {change === null ? null : <p className="tnum text-sm text-pretty">{change}</p>}
           {/* A stress peak left out of the verdict, said once; its numbers behind "Why". */}
           <LeftOut spots={v.singular} canFillet={canFillet} defaultOpen={spotsOpen} />
+          {v.history ? (
+            <Fold title="Temperature over time">
+              <HistoryChart history={v.history} limit={temperatureLimitOf(snap.analysis)} />
+            </Fold>
+          ) : null}
+          {v.heat ? <HeatBudgetTable budget={v.heat} /> : null}
         </div>
         {/* One row: the trust control, then the actions. When the panel is too narrow for all of
             them (a long trust word), the actions move down together, never one alone. */}

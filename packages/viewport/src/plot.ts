@@ -192,8 +192,16 @@ export function summaryExtremes(
   // Stress Max and safety factor Min are both where the part is weakest: one point, read once.
   const g = peaks.governing
   // A signed principal stress has no located extreme in the summary, nor has the mesh before a
-  // solve: their callers locate their own, or the legend says the range.
-  if (field === "principalMax" || field === "principalMin" || field === "meshQuality") return []
+  // solve: their callers locate their own, or the legend says the range. A heat field's extremes
+  // are the heat solve's (heatExtremes), never a stress solve's.
+  if (
+    field === "principalMax" ||
+    field === "principalMin" ||
+    field === "meshQuality" ||
+    field === "temperature" ||
+    field === "heatFlux"
+  )
+    return []
   if (field === "safetyFactor" || field === "belowTarget") {
     const sf = peaks.safetyFactor.min
     return sf === null || g === null ? [] : [{ label: "Min", at: g.at, value: sf }]
@@ -209,6 +217,57 @@ export function summaryExtremes(
       ? []
       : [{ label: "Max" as const, at: maxAt, value: p.value }]),
     ...(p.min === null ? [] : [{ label: "Min" as const, at: p.min.at, value: p.min.value }]),
+  ]
+}
+
+/** The heat fields: what a heat solve publishes on the result skin. */
+export type HeatFieldKey = "temperature" | "heatFlux"
+
+/** A located value, as the result summary states one. */
+interface Located {
+  readonly value: number
+  readonly at: V3
+}
+
+/**
+ * A steady heat solve's located extremes, as its summary states them (thermal, and the heat
+ * half of thermal stress): the temperature's range and the heat flux's peak.
+ */
+export interface HeatPeaks {
+  readonly temperature: { readonly max: Located; readonly min: Located }
+  readonly heatFlux: { readonly max: Located }
+}
+
+/** The summary's located extremes for a heat field. */
+export function heatExtremes(field: HeatFieldKey, peaks: HeatPeaks): SummaryExtreme[] {
+  if (field === "heatFlux") return [{ label: "Max", ...peaks.heatFlux.max }]
+  return [
+    { label: "Max", ...peaks.temperature.max },
+    { label: "Min", ...peaks.temperature.min },
+  ]
+}
+
+/**
+ * The extremes of the values drawn, where no summary locates them (an instant of a transient
+ * run): the largest and smallest finite value and their vertices.
+ */
+export function valueExtremes(values: Float32Array, positions: Float32Array): SummaryExtreme[] {
+  let [lo, hi] = [-1, -1]
+  for (let i = 0; i < values.length; i++) {
+    const v = values[i] ?? Number.NaN
+    if (!Number.isFinite(v)) continue
+    if (lo < 0 || v < (values[lo] ?? 0)) lo = i
+    if (hi < 0 || v > (values[hi] ?? 0)) hi = i
+  }
+  if (hi < 0) return []
+  const at = (i: number): V3 => [
+    positions[i * 3] ?? 0,
+    positions[i * 3 + 1] ?? 0,
+    positions[i * 3 + 2] ?? 0,
+  ]
+  return [
+    { label: "Max", at: at(hi), value: values[hi] ?? 0 },
+    { label: "Min", at: at(lo), value: values[lo] ?? 0 },
   ]
 }
 

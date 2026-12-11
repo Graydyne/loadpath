@@ -180,6 +180,8 @@ export function Glyphs({
   const matrices = useMemo(() => {
     const fx: Matrix4[] = []
     const ld: Matrix4[] = []
+    /** Where a load with no direction (a service temperature) puts its thermometer. */
+    const thermometers: Vec3[] = []
     const fixSize = diagonal * FIXTURE
     const arrowLen = diagonal * ARROW
     const fixGap = { spacing: fixSize * DISC_RADIUS * 2.4, outset: fixSize * DISC_RADIUS * 1.2 }
@@ -194,6 +196,10 @@ export function Glyphs({
       if (l.suppressed) continue
       const c = l.command
       const acts = LOAD_STUDY[c.kind].acts
+      if (acts === "body" && LOAD_STUDY[c.kind].way === "none") {
+        thermometers.push(centroid)
+        continue
+      }
       if (acts === "body") {
         ld.push(glyphMatrix(centroid, forceDir(l), arrowLen * 1.3))
         continue
@@ -206,7 +212,7 @@ export function Glyphs({
         ld.push(glyphMatrix(p.at, loadDir(l, p.normal), arrowLen))
       }
     }
-    return { fx, ld }
+    return { fx, ld, thermometers, size: arrowLen }
   }, [surface, byFace, supports, loads, diagonal, centroid])
 
   // Patches: the part of a face each item acts on, filled in its colour just off the face.
@@ -244,6 +250,24 @@ export function Glyphs({
           raycast={() => null}
           renderOrder={ghost ? 4 : 3}
         />
+      ))}
+      {/* A service temperature: a small thermometer at the part's centre, bulb down. */}
+      {matrices.thermometers.map((at, i) => (
+        <group key={`t${i}`} position={at} renderOrder={ghost ? 4 : 3}>
+          <mesh material={loadMat} raycast={() => null} position={[0, 0, matrices.size * 0.12]}>
+            <sphereGeometry args={[matrices.size * 0.09, 16, 12]} />
+          </mesh>
+          <mesh
+            material={loadMat}
+            raycast={() => null}
+            rotation={[Math.PI / 2, 0, 0]}
+            position={[0, 0, matrices.size * 0.42]}
+          >
+            <cylinderGeometry
+              args={[matrices.size * 0.035, matrices.size * 0.035, matrices.size * 0.5, 12]}
+            />
+          </mesh>
+        </group>
       ))}
       {matrices.ld.map((m, i) => (
         <mesh

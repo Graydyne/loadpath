@@ -13,7 +13,7 @@ import {
   type VolumeMesh,
   autoMesh,
 } from "@loadpath/mesher-gmsh"
-import type { Load, SolveRequest, Support, Tie } from "@loadpath/solver-calculix"
+import type { Load, SolveRequest, SolveTemperature, Support, Tie } from "@loadpath/solver-calculix"
 import {
   type LoadedGeometry,
   type LoadItem,
@@ -66,7 +66,11 @@ const imprintOf = (target: Target | null, geometry: LoadedGeometry): PatchImprin
 
 /** The study's patches, each once: two items on the same patch share its region. */
 const patchesOf = (study: Study, geometry: LoadedGeometry): readonly PatchImprint[] => {
-  const targets = [...itemsOf(study, "support"), ...itemsOf(study, "load")]
+  const targets = [
+    ...itemsOf(study, "support"),
+    ...itemsOf(study, "load"),
+    ...itemsOf(study, "thermal"),
+  ]
     .filter((i) => !i.suppressed)
     .map((i) => imprintOf(i.target, geometry))
   const byKey = new Map(targets.flatMap((p) => (p === null ? [] : [[p.key, p] as const])))
@@ -138,7 +142,7 @@ const loadsOf = (
  * The mesh as an item sees it: for a patch target, its host face's nodes and element faces are
  * the patch's region alone, so supports and loads map onto the patch exactly as onto a face.
  */
-const meshFor = (
+export const meshFor = (
   target: Target | null,
   geometry: LoadedGeometry,
   mesh: VolumeMesh,
@@ -160,6 +164,21 @@ const meshFor = (
     faceNodeSets: { ...mesh.faceNodeSets, [imprint.face]: region.nodes },
     faceElementFaces: { ...mesh.faceElementFaces, [imprint.face]: region.elementFaces },
   })
+}
+
+/** Room temperature: a uniform temperature load's stress-free state when it names none. */
+const ROOM = 20
+
+/**
+ * The study's uniform temperature load as the static step's temperature field: stress-free at
+ * its reference (20 °C unless it says), or at `reference` when given (a thermal stress study's
+ * own). Null when the study has none.
+ */
+export const uniformTemperature = (study: Study, reference?: number): SolveTemperature | null => {
+  const load = itemsOf(study, "load").find((i) => !i.suppressed && i.command.kind === "temperature")
+  if (load === undefined || load.command.kind !== "temperature") return null
+  const c = load.command
+  return { reference: c.reference?.value ?? reference ?? ROOM, uniform: c.value.value }
 }
 
 /** Map the study's active supports and loads onto a mesh of its geometry. */
@@ -213,8 +232,10 @@ export const solveRequest = (
   }
   const connectors = connectorRequest(study, geometry, mesh, patches)
   if (Result.isFailure(connectors)) return Result.fail(connectors.failure)
+  const temperature = uniformTemperature(study)
   return Result.succeed({
     request: {
+      ...(temperature === null ? {} : { temperature }),
       mesh: { nodes: mesh.nodes, elements: mesh.elements },
       materials: solverMaterials(materials.success, nonlinear?.plasticity === true),
       ...(nonlinear === null ? {} : { nonlinear: controlsOf(nonlinear, maxIncrement) }),

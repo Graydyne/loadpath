@@ -20,6 +20,7 @@ const UNITS: Readonly<Record<ValueDimension, string>> = {
   pressure: "MPa",
   length: "mm",
   frequency: "Hz",
+  temperature: "°C",
   number: "",
 }
 

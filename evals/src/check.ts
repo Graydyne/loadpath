@@ -107,6 +107,7 @@ const PARSE_AS: Readonly<Record<Exclude<ValueDimension, "number">, Dimension>> =
   pressure: "pressure",
   length: "length",
   frequency: "frequency",
+  temperature: "temperature",
 }
 
 /** A reported value in internal units: "5 kg" is its weight in N, "2 kN" is 2000. */
@@ -366,6 +367,51 @@ const CHECKS: {
       evidence.reference.permanentSet,
       check.tolerance,
     ),
+  temperatureLimit: (check, { snap, out }) => {
+    const limit = snap.analysis.criteria.maxTemperature?.value ?? null
+    return out(
+      limit !== null && Math.abs(limit - check.celsius) < 1e-6,
+      `temperature limit is ${limit === null ? "not set" : `${round(limit)} °C`}`,
+    )
+  },
+  thermal: (check, { snap, out }) => {
+    const items = active(snap, "thermal").filter(
+      (i) => check.type === "any" || i.type === check.type,
+    )
+    if (items.length === 0) return out(false, `there is no active ${check.type} heat boundary`)
+    if (check.covers === undefined) return out(true, `${items.map((i) => i.id).join(", ")} apply`)
+    const wanted = featureFaces(snap, check.covers)
+    if (Result.isFailure(wanted)) return out(false, wanted.failure)
+    const held = new Set(items.flatMap((i) => i.faces))
+    const missing = [...wanted.success].filter((f) => !held.has(f))
+    return out(
+      missing.length === 0,
+      missing.length === 0
+        ? `${check.type} boundaries cover ${check.covers.join(", ")}`
+        : `faces ${missing.join(", ")} of ${check.covers.join(", ")} have no ${check.type} boundary`,
+    )
+  },
+  temperatureLoad: (check, { snap, out }) => {
+    const loads = active(snap, "load").filter((l) => l.type === "temperature")
+    const celsius = (field: string): number | null => {
+      const text = loads[0]?.command[field]
+      if (typeof text !== "string") return null
+      const q = parseQuantity(text, "temperature")
+      return Result.isSuccess(q) ? q.success.value : null
+    }
+    if (loads.length === 0) return out(false, "there is no active temperature load")
+    const value = celsius("value")
+    // A load that names no reference is stress-free at 20 °C (spec 06).
+    const reference = celsius("reference") ?? 20
+    const ok =
+      value !== null &&
+      Math.abs(value - check.celsius) < 0.01 &&
+      (check.reference === undefined || Math.abs(reference - check.reference) < 0.01)
+    return out(
+      ok,
+      `the temperature load is ${value === null ? "unreadable" : `${round(value)} °C`}, stress-free at ${round(reference)} °C`,
+    )
+  },
   noSeparation: (_check, { snap, out }) => {
     const set = snap.analysis.criteria.noSeparation ?? null
     return out(set === true, `no-separation requirement is ${set === true ? "set" : "not set"}`)

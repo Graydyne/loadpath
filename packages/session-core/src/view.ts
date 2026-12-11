@@ -20,6 +20,11 @@ import {
   type ViewFocused,
   type ViewSet,
   type ViewSettingsSet,
+  ANALYSIS_FIELDS,
+  ANALYSIS_TITLE,
+  RESULT_FIELDS,
+  type ResultField,
+  commandText,
   flatFacesPlane,
   loadpathError,
   VIEW_FOCUS_SPOTS,
@@ -28,7 +33,7 @@ import {
 import { facesPlace, findItem, loadedGeometry, queryGeometry, targetFaces } from "@loadpath/study"
 import { Result } from "effect"
 import { looked } from "./agents.ts"
-import { probeResults, resultSpot, type Spot } from "./results-now.ts"
+import { maxSpot, probeResults, resultSpot, type Spot } from "./results-now.ts"
 import type { Call, Core, Outcome } from "./state.ts"
 
 /*
@@ -178,9 +183,39 @@ const placeClip = (core: Core, clip: Clip): Outcome<PlacedClip> => {
 /** results.render with its section placed. */
 export const placeRender = (core: Core, command: ResultsRender): Outcome<PlacedRender> => {
   const { clip, ...rest } = command
-  return clip === undefined
-    ? Result.succeed(rest)
-    : Result.map(placeClip(core, clip), (placed) => ({ ...rest, clip: placed }))
+  return Result.flatMap(fieldOfStudy(core, command.field), () =>
+    clip === undefined
+      ? Result.succeed(rest)
+      : Result.map(placeClip(core, clip), (placed) => ({ ...rest, clip: placed })),
+  )
+}
+
+const isResultField = (field: string): field is ResultField =>
+  (RESULT_FIELDS as readonly string[]).includes(field)
+
+/** '"temperature" or "heatFlux"'. */
+const quoted = (fields: readonly string[]): string => {
+  const q = fields.map((f) => `"${f}"`)
+  return q.length < 2 ? (q[0] ?? "") : `${q.slice(0, -1).join(", ")} or ${q.at(-1) ?? ""}`
+}
+
+/**
+ * A result field the study's type publishes (ANALYSIS_FIELDS), or InvalidCommand naming the ones
+ * it does: field names are per type, so the schema cannot hold this (study-types README T1).
+ * Drawings that are not result fields (setup, mesh, mesh quality) pass.
+ */
+const fieldOfStudy = (core: Core, field: string): Outcome<void> => {
+  if (!isResultField(field)) return Result.void
+  const type = core.timeline.present.analysis.type
+  const fields = ANALYSIS_FIELDS[type].filter(isResultField)
+  if (fields.some((f) => f === field)) return Result.void
+  return Result.fail(
+    loadpathError(
+      "InvalidCommand",
+      `A ${ANALYSIS_TITLE[type].toLowerCase()} study draws ${quoted(fields)}, not "${field}".`,
+      `Use one of the fields ${commandText({ cmd: "results.summary" })} lists.`,
+    ),
+  )
 }
 
 /** results.list with its section placed. */
@@ -265,6 +300,9 @@ export const setView = (
   call: Call,
 ): Outcome<ViewSettingsSet> => {
   const { cmd: _cmd, clip, ...rest } = command
+  const plot = rest.plot ?? null
+  const drawn = plot === null ? Result.void : fieldOfStudy(core, plot)
+  if (Result.isFailure(drawn)) return Result.fail(drawn.failure)
   // A section through a spot or a face is placed once here, so every app cuts at one point.
   const placed: Outcome<PlacedClip | null | undefined> =
     clip === undefined || clip === null ? Result.succeed(clip) : placeClip(core, clip)
@@ -310,7 +348,7 @@ export const pinProbe = (
   if (pin !== true) return probed
   return Result.map(probed, (p): ProbeResult => {
     if (viewers.camera(nowMs(core)).kind === "no-app") return { ...p, pinned: "no-app" }
-    const at = "at" in p ? p.at : p.vonMises.maxAt
+    const at = "at" in p ? p.at : "vonMises" in p ? p.vonMises.maxAt : p.temperature.maxAt
     core.emit({ type: "probe.pinned", author: call.author, at }, call.events)
     return { ...p, pinned: "shown" }
   })
@@ -320,5 +358,7 @@ export const pinProbe = (
 export const probeSpot = (core: Core, command: ResultsProbe): Outcome<ProbeResult> => {
   const { at } = command
   if (at !== "weakest" && at !== "max") return probeResults(core, { ...command, at })
-  return Result.flatMap(resultSpot(core), (s) => probeResults(core, { ...command, at: s.at }))
+  // "max" on a heat run alone is its hottest point; "weakest" is always the stress peak.
+  const spot = at === "max" ? maxSpot(core) : resultSpot(core)
+  return Result.flatMap(spot, (s) => probeResults(core, { ...command, at: s.at }))
 }

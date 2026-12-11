@@ -1,5 +1,26 @@
-import { A_BASIS, type MaterialRow, READ_OFF, cda, h5j, readAt } from "./material-row-kit"
+import {
+  A_BASIS,
+  type Cited,
+  type MaterialRow,
+  READ_OFF,
+  cda,
+  from70F,
+  h5j,
+  readAt,
+} from "./material-row-kit"
 import { copperNu } from "./material-rows"
+
+/** The CDA alloy page's specific heat capacity, quoted at 68 °F. */
+const copperHeat = (alloy: string, btu: string): Cited => ({
+  value: `${btu} Btu/(lb*F)`,
+  ref: cda(alloy, "Physical Properties, specific heat capacity at 68 °F"),
+})
+
+/** CDA quotes expansion as a mean from 68 °F. */
+const copperReference = (alloy: string): Cited => ({
+  value: "68 °F",
+  ref: cda(alloy, "Physical Properties: expansion is the mean from 68 °F"),
+})
 
 /*
  * Nickel alloy and copper alloy rows added for breadth (spec 50). Nickel alloys are
@@ -40,6 +61,8 @@ export const NICKEL_COPPER_ROWS = {
       value: "6.6 Btu/hr/ft/F",
       ref: h5j(`Figure 6.3.5.0, p. 6-51, ${READ_OFF}`),
     },
+    specificHeat: { value: "0.100 Btu/(lb*F)", ref: h5j(`Figure 6.3.5.0, p. 6-51, C ${READ_OFF}`) },
+    thermalReference: from70F("Figure 6.3.5.0, p. 6-51"),
     notes: [A_BASIS, "Yield is the lower L column (LT is 147 ksi)."],
   },
   "nickel-625": {
@@ -68,6 +91,8 @@ export const NICKEL_COPPER_ROWS = {
       value: "5.7 Btu/hr/ft/F",
       ref: h5j(`Figure 6.3.3.0, p. 6-34, ${READ_OFF}`),
     },
+    specificHeat: { value: "0.097 Btu/(lb*F)", ref: h5j(`Figure 6.3.3.0, p. 6-34, C ${READ_OFF}`) },
+    thermalReference: from70F("Figure 6.3.3.0, p. 6-34"),
     notes: [
       A_BASIS,
       "Annealed sheet is a little lower: A-basis 53-57 ksi yield, depending on gauge (Table 6.3.3.0(b)).",
@@ -100,6 +125,8 @@ export const NICKEL_COPPER_ROWS = {
       value: "6.8 Btu/hr/ft/F",
       ref: h5j(`Figure 6.3.6.0, p. 6-79, ${READ_OFF}`),
     },
+    specificHeat: { value: "0.104 Btu/(lb*F)", ref: h5j(`Figure 6.3.6.0, p. 6-79, C ${READ_OFF}`) },
+    thermalReference: from70F("Figure 6.3.6.0, p. 6-79"),
     notes: [A_BASIS],
   },
   "bronze-c93200": {
@@ -134,6 +161,8 @@ export const NICKEL_COPPER_ROWS = {
       value: "33.6 Btu/hr/ft/F",
       ref: cda("C93200", "Physical Properties, at 68 °F"),
     },
+    specificHeat: copperHeat("C93200", "0.09"),
+    thermalReference: copperReference("C93200"),
     notes: [
       "Strengths are the standard's minimums. Sand castings are lower: 14 ksi yield, 30 ksi ultimate.",
       "Poisson's ratio is the tin bronze C51000's, derived from its moduli.",
@@ -175,6 +204,8 @@ export const NICKEL_COPPER_ROWS = {
       value: "33.9 Btu/hr/ft/F",
       ref: cda("C95400", "Physical Properties, at 68 °F"),
     },
+    specificHeat: copperHeat("C95400", "0.1"),
+    thermalReference: copperReference("C95400"),
     notes: [
       "Strengths are the standard's minimums. Heat treated (TQ50) castings have a 90 ksi minimum ultimate.",
       "Poisson's ratio is the wrought aluminium bronze C63000's, derived from its moduli.",
@@ -210,6 +241,8 @@ export const NICKEL_COPPER_ROWS = {
       value: "40 Btu/hr/ft/F",
       ref: cda("C51000", "Physical Properties, at 68 °F"),
     },
+    specificHeat: copperHeat("C51000", "0.09"),
+    thermalReference: copperReference("C51000"),
     notes: [TYPICAL, "Annealed strip yields at about 20 ksi."],
   },
   "bronze-c63000-hr50": {
@@ -241,6 +274,8 @@ export const NICKEL_COPPER_ROWS = {
       value: "22.6 Btu/hr/ft/F",
       ref: cda("C63000", "Physical Properties, at 68 °F"),
     },
+    specificHeat: copperHeat("C63000", "0.09"),
+    thermalReference: copperReference("C63000"),
     notes: [TYPICAL, "Larger rod is weaker: 3 in. HR50 rod yields at about 62 ksi."],
   },
   "bronze-c65500-h04": {
@@ -269,6 +304,8 @@ export const NICKEL_COPPER_ROWS = {
       value: "21 Btu/hr/ft/F",
       ref: cda("C65500", "Physical Properties, at 68 °F"),
     },
+    specificHeat: copperHeat("C65500", "0.09"),
+    thermalReference: copperReference("C65500"),
     notes: [TYPICAL, "Annealed rod yields at about 22 ksi."],
   },
 } as const satisfies Record<string, MaterialRow>

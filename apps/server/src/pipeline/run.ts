@@ -10,6 +10,9 @@ import {
   type BucklingSummary,
   type ModalSummary,
   type StaticSummary,
+  type ThermalStressSummary,
+  type ThermalSummary,
+  type TransientThermalSummary,
   type Version,
   loadpathError,
   nonlinearOf,
@@ -28,6 +31,7 @@ import {
   type IncrementProgress,
   type LinearSolver,
   type SolveResult,
+  type SolveTemperature,
   type SolverError,
   ccxVersion,
   solveLinearStatic,
@@ -53,7 +57,7 @@ import {
   nodeDensity,
   planCheck,
   trustedMask,
-  trustedPeakSpot,
+  trustedPeakSpots,
   withoutWeakest,
 } from "./singularity.ts"
 import { type MeshCache, meshCacheKey, meshingError } from "./mesh-preview.ts"
@@ -62,6 +66,7 @@ import { type BodyFields, stressOf } from "./body-stress.ts"
 import { elementVonMises, errorEstimate } from "./stress-recovery.ts"
 import { type PeakBefore, type Solved, buildSummary, judgedBy, refusedSummary } from "./summary.ts"
 import { LOADPATH_VERSION } from "../version.ts"
+import type { HeatSolution } from "./heat-core.ts"
 import { preloadTotal } from "./connectors/preload.ts"
 import {
   type IncrementCheckRun,
@@ -155,11 +160,27 @@ export type Analysis =
       readonly summary: StaticSummary
       /** Null when the summary is refused before any numbers exist (e.g. rigid-body motion). */
       readonly solution: Solution | null
+      readonly heat?: null
     }
   | {
       readonly ready: ReadyStudy
       readonly summary: ModalSummary | BucklingSummary
       readonly solution: null
+      readonly heat?: null
+    }
+  | {
+      readonly ready: ReadyStudy
+      readonly summary: ThermalSummary | TransientThermalSummary
+      readonly solution: null
+      /** The temperatures and heat flux; null when the run was refused. */
+      readonly heat: HeatSolution | null
+    }
+  | {
+      readonly ready: ReadyStudy
+      readonly summary: ThermalStressSummary
+      readonly solution: Solution | null
+      /** The heat solve's field; null for a uniform temperature or a refused run. */
+      readonly heat: HeatSolution | null
     }
 
 /** A solution's own fields, from which its skin and extremes follow. */
@@ -277,6 +298,17 @@ interface ContactPass {
   readonly penaltyScale: number
 }
 
+/**
+ * Where a static solve's temperatures come from when a heat solve gives them (thermal stress):
+ * called for every mesh the static pipeline solves on, the singularity check's refined one
+ * included, so each stress solve has temperatures solved on its own mesh, node for node.
+ */
+export type TemperatureSource = (
+  mesh: VolumeMesh,
+  meshed: Meshed,
+  dir: string,
+) => Promise<Result.Result<SolveTemperature, LoadpathError>>
+
 const solveMeshed = async (
   input: AnalysisInput,
   ccx: Version | null,
@@ -287,8 +319,21 @@ const solveMeshed = async (
   progress: [RunStage, number],
   pass: ContactPass = { coarser: null, penaltyScale: 1 },
   maxIncrement = MAX_INCREMENT,
+  temperatures?: TemperatureSource,
 ): Promise<Step<Solved>> => {
-  const mapped = solveRequest(input.ready, meshed.mesh, dir, meshed.patches, maxIncrement)
+  const unheated = solveRequest(input.ready, meshed.mesh, dir, meshed.patches, maxIncrement)
+  if (Result.isFailure(unheated)) return Result.fail(unheated.failure)
+  const temperature =
+    temperatures === undefined ? null : await temperatures(unheated.success.mesh, meshed, dir)
+  if (temperature !== null && Result.isFailure(temperature)) return Result.fail(temperature.failure)
+  const mapped = Result.succeed(
+    temperature === null
+      ? unheated.success
+      : {
+          ...unheated.success,
+          request: { ...unheated.success.request, temperature: temperature.success },
+        },
+  )
   if (Result.isFailure(mapped)) return Result.fail(mapped.failure)
   input.onProgress(...progress)
   const [stage, from] = progress
@@ -486,6 +531,7 @@ const incrementCheck = async (
   analysis: AnalysisOf<"static">,
   final: { plan: MeshPlan; meshed: Meshed; solved: Solved },
   trusted: Uint8Array,
+  temperatures: TemperatureSource | undefined,
 ): Promise<IncrementCheckRun | null> => {
   const halved = MAX_INCREMENT / 2
   const second = await solveMeshed(
@@ -498,6 +544,7 @@ const incrementCheck = async (
     ["post", 0.1],
     { coarser: final.solved.contact, penaltyScale: final.solved.penaltyScale },
     halved,
+    temperatures,
   )
   // A check that could not run leaves the answer unchecked, not refused: the summary says so.
   if ("refused" in second || Result.isFailure(second)) return null
@@ -519,6 +566,7 @@ const incrementCheck = async (
 export const runStatic = async (
   input: AnalysisInput,
   analysis: AnalysisOf<"static">,
+  temperatures?: TemperatureSource,
 ): Promise<Result.Result<Analysis, LoadpathError>> => {
   const plan = meshPlan(input.ready)
   const ccx = await run(ccxVersion, input)
@@ -534,6 +582,9 @@ export const runStatic = async (
     firstMeshed.success,
     firstDir,
     ["solving", 0],
+    undefined,
+    MAX_INCREMENT,
+    temperatures,
   )
   if ("refused" in first)
     return Result.succeed({ ready: input.ready, summary: first.refused, solution: null })
@@ -552,12 +603,12 @@ export const runStatic = async (
     input.ready.geometry,
     exclusionOf,
   )
-  // The place the verdict will be read is refined too, so the check compares that number.
-  const peakSpot =
+  // Every place the verdict may be read is refined too, so the check compares that number.
+  const peakSpots =
     hot.length === 0
-      ? null
-      : trustedPeakSpot(first.success.mesh, firstField, hot, anchors, exclusionOf, plan.globalSize)
-  const spots = peakSpot === null ? hot : [...hot, peakSpot]
+      ? []
+      : trustedPeakSpots(first.success.mesh, firstField, hot, anchors, exclusionOf, plan.globalSize)
+  const spots = [...hot, ...peakSpots]
   let final = first.success
   let finalOf = { plan, meshed: firstMeshed.success, solved: first.success }
   let finalBasis: MeshBasis = basisOf(plan, first.success.curvatureFloor)
@@ -583,7 +634,9 @@ export const runStatic = async (
     )
     if (Result.isFailure(planned)) return Result.fail(planned.failure)
     const { check, meshed } = planned.success
-    unchecked = check.unchecked
+    // Only hot spots: a place the verdict is read that the budget left coarse is the convergence
+    // check's to say ("not checked where it is read"), once, not once per ball.
+    unchecked = check.unchecked.filter((s) => s.ball === undefined)
     if (meshed !== null) {
       const second = await solveMeshed(
         input,
@@ -594,6 +647,8 @@ export const runStatic = async (
         dir,
         ["checking-singularities", 0.5],
         { coarser: first.success.contact, penaltyScale: first.success.penaltyScale },
+        MAX_INCREMENT,
+        temperatures,
       )
       if ("refused" in second)
         return Result.succeed({ ready: input.ready, summary: second.refused, solution: null })
@@ -641,7 +696,9 @@ export const runStatic = async (
   // The answer must hold with half the largest increment (PRD H10): one more solve on the final
   // model, only for a nonlinear study.
   const increments =
-    options === null ? null : await incrementCheck(input, ccx.success, analysis, finalOf, trusted)
+    options === null
+      ? null
+      : await incrementCheck(input, ccx.success, analysis, finalOf, trusted, temperatures)
   // A linear run that turned past small-deflection theory's limit is flagged (PRD H10).
   const rotation = options === null ? largestRotation(final.mesh, final.result.displacement) : null
   input.onProgress("post", 0.5)

@@ -29,6 +29,7 @@ import {
 import { listWords } from "@loadpath/text"
 import { Result } from "effect"
 import { analysisProblems, requiresItems } from "./analysis-kinds"
+import { thermalChecks } from "./thermal-checks"
 import type { LoadedGeometry } from "./features"
 import { type FreeMotion, type HeldFace, freeMotions } from "./kinematics"
 import { itemRefusal } from "./kinds/available"
@@ -591,6 +592,7 @@ export const checkStudy = (study: Study): readonly Problem[] => {
   for (const x of partSizeChecks(study)) problems.push(x)
   for (const x of materialChecks(study)) problems.push(x)
   for (const x of plasticChecks(study)) problems.push(x)
+  for (const x of thermalChecks(study)) problems.push(x)
   if (requiresItems(study.analysis, "support") && active(itemsOf(study, "support")).length === 0) {
     const targets = advised(study, "support")
     problems.push({

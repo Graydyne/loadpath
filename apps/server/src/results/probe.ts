@@ -1,7 +1,10 @@
 import {
   type FaceId,
   type LoadpathError,
+  type HeatPointProbe,
+  type HeatRegionProbe,
   type PointProbe,
+  type ProbeResult,
   type RegionProbe,
   type PlacedProbe,
   type Selector,
@@ -16,6 +19,7 @@ import { Result } from "effect"
 import type { VolumeMesh } from "@loadpath/mesher-gmsh"
 import { locatePoint, sampleAt } from "../pipeline/fields.ts"
 import type { Solution } from "../pipeline/run.ts"
+import type { HeatSolution } from "../pipeline/heat-core.ts"
 import { nodeAt, regionAt } from "../pipeline/regions.ts"
 import { trustedNamingTolerance } from "../pipeline/singularity.ts"
 import { type RunResults, nearestNodeOf, noSolution } from "../results.ts"
@@ -81,10 +85,26 @@ const withTrust = <A extends object>(
 export const probe = (
   results: RunResults,
   command: PlacedProbe,
-): Result.Result<PointProbe | RegionProbe, LoadpathError> => {
+): Result.Result<ProbeResult, LoadpathError> => {
   const solution = results.analysis.solution
-  if (solution === null) return Result.fail(noSolution(results.analysis.summary))
-  if (isPoint(command.at)) return Result.succeed(pointProbe(results, solution, command.at))
+  // A heat run alone has temperatures and no stress: its own probe.
+  if (solution === null)
+    return results.heat === null
+      ? Result.fail(noSolution(results.analysis.summary))
+      : heatProbe(results, results.heat.solution, command)
+  const heat = results.heat?.solution ?? null
+  if (isPoint(command.at))
+    return Result.succeed(withHeatAt(pointProbe(results, solution, command.at), heat))
+  return Result.flatMap(facesOf(results, command.at), (faces) =>
+    Result.map(regionProbe(results, solution, faces), (p) => withHeatOver(p, heat, faces)),
+  )
+}
+
+/** The faces a selector names on the solved study's part. */
+const facesOf = (
+  results: RunResults,
+  selector: Selector,
+): Result.Result<FaceId[], LoadpathError> => {
   const geometry = loadedGeometry(results.study)
   if (geometry === null) {
     return Result.fail(
@@ -95,12 +115,53 @@ export const probe = (
       ),
     )
   }
-  const selector: Selector = command.at
-  return Result.flatMap(
+  return Result.map(
     resolveSelector(selector, { geometry, selections: results.study.selections }),
-    (members) =>
-      regionProbe(results, solution, [...targetFaces({ selector, members, status: "ok" })]),
+    (members) => [...targetFaces({ selector, members, status: "ok" })],
   )
+}
+
+/** The mesh nodes on some faces; null when the mesh has none there. */
+const faceNodes = (mesh: VolumeMesh, faces: readonly FaceId[]): number[] | null => {
+  const nodes = [...new Set(faces.flatMap((f) => mesh.faceNodeSets[f] ?? []))]
+  return nodes.length === 0 ? null : nodes
+}
+
+const meshFaceMissing = (faces: readonly FaceId[]): LoadpathError =>
+  loadpathError(
+    "MeshFaceMissing",
+    `The solved mesh has no nodes on ${faces.join(", ")}.`,
+    "Run the study again after re-importing the geometry.",
+  )
+
+/** Thermal stress: the heat solve's values at the point, on the same mesh as the stress. */
+const withHeatAt = (p: PointProbe, heat: HeatSolution | null): PointProbe => {
+  if (heat === null) return p
+  const location = locatePoint(heat.mesh, p.at)
+  return {
+    ...p,
+    temperature: sampleAt(heat.mesh, location, heat.temperature)[0] ?? 0,
+    heatFlux: sampleAt(heat.mesh, location, heat.heatFlux)[0] ?? 0,
+    units: { ...p.units, temperature: "°C", heatFlux: "W/m^2" },
+  }
+}
+
+/** Thermal stress: the heat solve's values over the faces. */
+const withHeatOver = (
+  p: RegionProbe,
+  heat: HeatSolution | null,
+  faces: readonly FaceId[],
+): RegionProbe => {
+  const nodes = heat === null ? null : faceNodes(heat.mesh, faces)
+  if (heat === null || nodes === null) return p
+  const t = nodeStats(heat.mesh, heat.temperature, nodes)
+  const q = nodeStats(heat.mesh, heat.heatFlux, nodes)
+  return {
+    ...p,
+    temperature: { min: t.min, max: t.max, mean: t.mean, maxAt: t.maxAt },
+    heatFlux: { min: q.min, max: q.max, mean: q.mean, maxAt: q.maxAt },
+    units: { ...p.units, temperature: "°C", heatFlux: "W/m^2" },
+  }
 }
 
 const pointProbe = (results: RunResults, solution: Solution, at: Vec3): PointProbe => {
@@ -203,4 +264,58 @@ const regionProbe = (
       vm.maxAt,
     ),
   )
+}
+
+// ---------------------------------------------------------------------------------------------
+// Heat: a thermal or transient thermal run alone, and the heat half of thermal stress.
+
+const HEAT_UNITS = { length: "mm", temperature: "°C", heatFlux: "W/m^2" } as const
+
+/** A heat run's values at a point or over faces: temperatures are always real values. */
+const heatProbe = (
+  results: RunResults,
+  heat: HeatSolution,
+  command: PlacedProbe,
+): Result.Result<HeatPointProbe | HeatRegionProbe, LoadpathError> => {
+  const { mesh } = heat
+  if (isPoint(command.at)) {
+    const at = command.at
+    const location = locatePoint(mesh, at)
+    const geometry = loadedGeometry(results.study)
+    return Result.succeed({
+      at,
+      method: location.kind === "inside" ? "interpolated" : "nearest-node",
+      ...(location.kind === "nearest-node"
+        ? {
+            distance: location.distance,
+            note: `The point is outside the part; values are from the nearest node, ${formatNumber(location.distance, 3)} mm away.`,
+          }
+        : {}),
+      region:
+        geometry === null
+          ? "unknown"
+          : regionAt(geometry, mesh, at, results.analysis.summary.mesh.size).name,
+      temperature: sampleAt(mesh, location, heat.temperature)[0] ?? 0,
+      heatFlux: sampleAt(mesh, location, heat.heatFlux)[0] ?? 0,
+      time: heat.time,
+      units: HEAT_UNITS,
+      trusted: true,
+    })
+  }
+  return Result.flatMap(facesOf(results, command.at), (faces) => {
+    const nodes = faceNodes(mesh, faces)
+    if (nodes === null) return Result.fail(meshFaceMissing(faces))
+    const t = nodeStats(mesh, heat.temperature, nodes)
+    const q = nodeStats(mesh, heat.heatFlux, nodes)
+    return Result.succeed({
+      faces,
+      nodes: nodes.length,
+      temperature: { min: t.min, max: t.max, mean: t.mean, maxAt: t.maxAt },
+      heatFlux: { min: q.min, max: q.max, mean: q.mean, maxAt: q.maxAt },
+      time: heat.time,
+      note: "Mean is the plain average over the face nodes (not area-weighted).",
+      units: HEAT_UNITS,
+      trusted: true,
+    })
+  })
 }

@@ -313,11 +313,12 @@ function loadScenes(c: SessionClient, snap: StudySnapshot) {
   )
   const skin = snap.results?.skin ?? null
   const fields = snap.results?.fields ?? null
+  const heat = snap.results?.heat ?? null
   wantScene(
     "resultLoad",
-    skin === null || fields === null
+    skin === null || (fields === null && heat === null)
       ? null
-      : { key: skin.positions, fetch: (s) => loadResultScene(c, skin, fields, s) },
+      : { key: skin.positions, fetch: (s) => loadResultScene(c, skin, fields, heat, s) },
     useSession.getState().results,
     (results) => useSession.setState({ results }),
   )
@@ -339,7 +340,8 @@ function loadScenes(c: SessionClient, snap: StudySnapshot) {
       ? null
       : {
           key: beforeSkin.positions,
-          fetch: (s) => loadResultScene(c, beforeSkin, beforeFields, s),
+          // Comparing two runs compares their stress; the previous run's heat is not kept.
+          fetch: (s) => loadResultScene(c, beforeSkin, beforeFields, null, s),
         },
     useSession.getState().previous,
     (previous) => useSession.setState({ previous }),

@@ -1,7 +1,7 @@
 import { type LoadpathError, loadpathError } from "@loadpath/contracts"
 import type { MeshBodies } from "@loadpath/mesher-gmsh"
 import { type ReadyStudy, readyMaterials } from "@loadpath/session-core"
-import type { SolverMaterials } from "@loadpath/solver-calculix"
+import type { Material as SolverMaterial, SolverMaterials } from "@loadpath/solver-calculix"
 import type { Material } from "@loadpath/study"
 import { Result } from "effect"
 
@@ -41,13 +41,25 @@ export const meshMaterials = (
   return Result.succeed({ table, ofBody, elementBody: bodies.elementBody })
 }
 
-/** The solver's material: elastic, and with plasticity on its cited curve (study.check refuses one without). */
+/**
+ * A material as the solver takes it: elastic values, the thermal ones it has, and with plasticity
+ * its cited true stress-strain curve (study.check refuses a plastic study without one).
+ */
 const solverMaterialOf =
   (plastic: boolean) =>
-  ({ properties: p }: Material) => ({
+  ({ properties: p }: Material): SolverMaterial => ({
     E: p.E,
     nu: p.nu,
     density: p.density,
+    ...(p.thermalConductivity === null || p.thermalConductivity === undefined
+      ? {}
+      : { conductivity: p.thermalConductivity }),
+    ...(p.specificHeat === null || p.specificHeat === undefined
+      ? {}
+      : { specificHeat: p.specificHeat }),
+    ...(p.thermalExpansion === null || p.thermalExpansion === undefined
+      ? {}
+      : { expansion: p.thermalExpansion }),
     ...(plastic && p.plastic !== undefined ? { plastic: p.plastic.points } : {}),
   })
 

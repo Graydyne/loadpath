@@ -94,11 +94,17 @@ export interface Callout {
 interface ResultMesh {
   readonly key: string
   readonly positions: Float32Array
-  readonly displacement: Float32Array
+  /** Null for a heat run alone: nothing moves. */
+  readonly displacement: Float32Array | null
 }
 
 /** The displacement at the skin vertex nearest a point. */
-export function vertexShift(positions: Float32Array, displacement: Float32Array, at: Vec3): Vec3 {
+export function vertexShift(
+  positions: Float32Array,
+  displacement: Float32Array | null,
+  at: Vec3,
+): Vec3 {
+  if (displacement === null) return [0, 0, 0]
   const n = nearestVertex(positions, at)
   return [displacement[n * 3] ?? 0, displacement[n * 3 + 1] ?? 0, displacement[n * 3 + 2] ?? 0]
 }
@@ -129,9 +135,9 @@ export function plotCallouts(
     label: m.label,
     at: m.at,
     shift: [
-      mesh.displacement[m.vertex * 3] ?? 0,
-      mesh.displacement[m.vertex * 3 + 1] ?? 0,
-      mesh.displacement[m.vertex * 3 + 2] ?? 0,
+      mesh.displacement?.[m.vertex * 3] ?? 0,
+      mesh.displacement?.[m.vertex * 3 + 1] ?? 0,
+      mesh.displacement?.[m.vertex * 3 + 2] ?? 0,
     ],
     text: m.text,
     tone: "normal",

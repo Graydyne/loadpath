@@ -148,6 +148,20 @@ export const MATERIAL_SOURCES = {
       "Rolled Alloys, 2205 duplex stainless data sheet (UNS S31803, S32205): Physical Properties panel, and Mechanical Properties panel quoting the ASTM A240 minimums",
     url: "https://www.rolledalloys.com/wp-content/uploads/2022/07/2205_Duplex_Stainless_DataSheet_RolledAlloys.pdf",
   },
+  "upmet-410": {
+    kind: "producer-datasheet",
+    short: "United Performance Metals 410 datasheet",
+    title:
+      "United Performance Metals, Alloy 410 datasheet (AMS 5504, UNS S41000): Physical Properties of 410 table",
+    url: "https://www.upmet.com/sites/default/files/datasheets/410.pdf",
+  },
+  "alleima-saf-2205": {
+    kind: "producer-datasheet",
+    short: "Alleima SAF 2205 datasheet",
+    title:
+      "Alleima (formerly Sandvik Materials Technology), SAF 2205 seamless tube and pipe datasheet (UNS S31803, S32205): Physical properties, specific heat capacity table",
+    url: "https://www.alleima.com/en/technical-center/material-datasheets/tube-and-pipe-seamless/saf-2205/",
+  },
 } as const satisfies Record<string, MaterialSource>
 
 export type MaterialSourceId = keyof typeof MATERIAL_SOURCES

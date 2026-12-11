@@ -7,9 +7,10 @@ import {
   type ResultsRender,
   type Vec3,
   loadpathError,
+  matchSummary,
   singularName,
   staticResultsOf,
-  staticSummaryOf,
+  type SummaryTable,
   prerequisiteError,
 } from "@loadpath/contracts"
 import {
@@ -26,15 +27,19 @@ import {
 } from "@loadpath/study"
 import { Result } from "effect"
 import { type PackedTessellation, staleError } from "@loadpath/session-core"
-import { faceTag } from "../pipeline/fields.ts"
+import { type Skin, faceTag } from "../pipeline/fields.ts"
 import {
   boxDiagonal,
   deformationOf,
+  type HeatFieldKey,
+  type HeatPeaks,
+  heatExtremes,
   hiddenFrom,
   type PlotModel,
   plotModel,
   type ResultFieldKey,
   summaryExtremes,
+  valueExtremes,
 } from "@loadpath/viewport"
 import {
   type RenderOptions,
@@ -183,15 +188,21 @@ const renderWith = (
     return Result.fail(prerequisiteError("results", "there is nothing to draw"))
   }
   if (results.study !== study) return Result.fail(staleError())
+  if (command.field === "temperature" || command.field === "heatFlux")
+    return renderHeat(command, command.field, results, tessellation, base)
   const skin = results.skin
   const solution = results.analysis.solution
+  // A heat run alone has its own skin and no stress: its mesh is drawn on that skin.
+  if (command.field === "mesh" && skin === null && results.heat !== null)
+    return Result.succeed({ ...base, surface: surfaceOf(results.heat.skin), plot: null })
   if (skin === null || solution === null) return Result.fail(noSolution(results.analysis.summary))
   const surface = {
     positions: skin.skin.positions,
     indices: skin.skin.indices,
     faceIds: skin.skin.faceIds,
   }
-  const summary = results.analysis.summary
+  const summary = staticResultsOf(results.analysis.summary)
+  if (summary === null) return Result.fail(noSolution(results.analysis.summary))
   // "auto" reads the part's size from its CAD tessellation, as the app's automatic scale does.
   const deformation =
     command.deformed === "auto"
@@ -221,7 +232,7 @@ const renderWith = (
       surface,
       plot: null,
     })
-  const plasticPeak = staticSummaryOf(summary)?.nonlinear?.plasticStrain?.peak ?? null
+  const plasticPeak = summary.nonlinear?.plasticStrain?.peak ?? null
   const common = {
     positions: skin.skin.positions,
     // The yield the run was solved with, not the study's material now.
@@ -328,13 +339,88 @@ const renderWith = (
   }
 }
 
+const surfaceOf = (skin: Skin) => ({
+  positions: skin.positions,
+  indices: skin.indices,
+  faceIds: skin.faceIds,
+})
+
+/**
+ * Where a heat field's Max and Min are, as the summary locates them: a steady solve's own peaks
+ * (thermal, and thermal stress with a heat solve); null where the summary locates none for the
+ * drawn instant (a transient run, a uniform temperature), so the drawn values are searched.
+ */
+const HEAT_PEAKS: SummaryTable<HeatPeaks | null> = {
+  static: () => null,
+  modal: () => null,
+  buckling: () => null,
+  thermal: (s) => s,
+  thermalStress: (s) => s.heat,
+  transientThermal: () => null,
+  fatigue: () => null,
+}
+
+/**
+ * A heat field drawn on the skin it was published on: a heat run's own skin, undeformed, or a
+ * thermal stress run's stress skin, deformed when asked (the part's thermal growth is the point).
+ */
+const renderHeat = (
+  command: PlacedRender,
+  field: HeatFieldKey,
+  results: RunResults,
+  tessellation: PackedTessellation | null,
+  base: RenderBase,
+): Result.Result<RenderOptions, LoadpathError> => {
+  const heat = results.heat
+  if (heat === null) return Result.fail(noSolution(results.analysis.summary))
+  if (command.clip !== undefined)
+    return Result.fail(
+      loadpathError(
+        "InvalidCommand",
+        `A section is not drawn for ${field === "temperature" ? "temperatures" : "heat flux"} yet.`,
+        `Draw it without clip: ${commandText({ cmd: "results.render", field })}.`,
+      ),
+    )
+  const values = heat[field]
+  const positions = heat.skin.positions
+  const peaks = matchSummary(results.analysis.summary, HEAT_PEAKS)
+  const stress = results.skin
+  const disp = staticResultsOf(results.analysis.summary)?.peaks.displacement.value ?? null
+  // Only a run that solved stress moved the part; a heat run alone is drawn as it stands.
+  const deformation =
+    stress === null || disp === null
+      ? null
+      : command.deformed === "auto"
+        ? deformationOf("auto", disp, boxDiagonal(tessellation?.positions ?? positions))
+        : command.deformed !== undefined && command.deformed > 0
+          ? deformationOf(command.deformed, 0, 1)
+          : null
+  return Result.succeed({
+    ...base,
+    ...(deformation === null || stress === null ? {} : { displacement: stress.displacement }),
+    surface: surfaceOf(heat.skin),
+    plot: plotModel({
+      field,
+      values,
+      positions,
+      yieldStrength: null,
+      targetSafetyFactor: null,
+      extremes: peaks === null ? valueExtremes(values, positions) : heatExtremes(field, peaks),
+      deformation,
+      undeformed: command.undeformed === true,
+      range: command.range ?? "auto",
+      trusted: null,
+    }),
+  })
+}
+
 /** Component `k` of a field with three values per node. */
 const component = (xyz: Float32Array, k: number): Float32Array =>
   Float32Array.from({ length: xyz.length / 3 }, (_, i) => xyz[i * 3 + k] ?? 0)
 
 /** The plot a render draws: von Mises as element values, a safety factor split at the target. */
 const drawnField = (
-  field: Exclude<PlacedRender["field"], "mesh" | "setup">,
+  field: Exclude<PlacedRender["field"], "mesh" | "setup" | HeatFieldKey>,
   options: Pick<PlacedRender, "stress" | "fos">,
 ): ResultFieldKey =>
   field === "vonMises" && options.stress === "element"

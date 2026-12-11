@@ -1,3 +1,4 @@
+import { temperatureCards, temperaturePart, temperatureProblem } from "./parts/temperature.ts"
 import { writeFile } from "node:fs/promises"
 import { totalmem } from "node:os"
 import { join } from "node:path"
@@ -219,6 +220,8 @@ export const validate = (req: SolveRequest): SolverError | undefined => {
       "The largest increment must be a share of the load above 0 and at most 1.",
       "Pass 0.1, or 0.05 to check the answer against smaller increments.",
     )
+  if (req.temperature !== undefined)
+    return temperatureProblem(req.temperature, req.materials, nodeCount)
   return undefined
 }
 
@@ -402,7 +405,8 @@ export const solveLinearStatic = (
       ...ties.map((t) => t.part),
       ...connectors.map((c) => c.part),
       ...contacts.map((c) => c.part),
-      ...(stabilised.length === 0 ? [] : [stabiliserPart(stabilised, extra)]),
+      ...(stabilised.length === 0 ? [] : [stabiliserPart(stabilised, req.mesh, extra)]),
+      ...(req.temperature === undefined ? [] : [temperaturePart(req.temperature)]),
     ]
     const stepping: Stepping = {
       contact: contacts.length > 0,
@@ -456,6 +460,9 @@ export const solveLinearStatic = (
           solver: with_,
           parts,
           stepping,
+          ...(req.temperature === undefined
+            ? {}
+            : { materialCards: temperatureCards(req.temperature) }),
         })
         formatMs += performance.now() - formatStart
         return solveDeck({

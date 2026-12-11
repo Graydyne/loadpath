@@ -47,6 +47,11 @@ export interface LoadEditor<K extends AvailableLoadKind> extends LoadUi {
   readonly patch: boolean
   /** Its default is a physical constant (standard gravity), so the value field offers it back. */
   readonly resets: boolean
+  /**
+   * A second temperature the kind is measured from (a temperature load's stress-free
+   * temperature): its row's label, its meaning on hover and where it starts. Absent for others.
+   */
+  readonly reference?: { readonly label: string; readonly help: string; readonly start: string }
   /** The panel's fields as this kind's draft; null until they say enough. */
   readonly draft: (fields: LoadFields) => LoadDraftOf<K> | null
   /** The load.add a draft makes (without its name). */

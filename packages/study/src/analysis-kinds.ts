@@ -259,7 +259,7 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
   },
   thermal: {
     title: ANALYSIS_TITLE.thermal,
-    available: false,
+    available: true,
     // Thermal boundaries are their own item kind; supports and loads do not apply.
     items: {
       support: "ignored",
@@ -283,7 +283,7 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
   },
   thermalStress: {
     title: ANALYSIS_TITLE.thermalStress,
-    available: false,
+    available: true,
     items: {
       support: "required",
       load: "used",
@@ -310,7 +310,7 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
   },
   transientThermal: {
     title: ANALYSIS_TITLE.transientThermal,
-    available: false,
+    available: true,
     // As steady thermal: thermal boundaries, no supports or loads.
     items: {
       support: "ignored",
