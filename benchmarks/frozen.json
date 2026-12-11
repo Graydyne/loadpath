@@ -324,6 +324,31 @@
             "bending-stress": 297.0668999834833
           }
         },
+        "elastica-cantilever": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "spooles",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "tip-deflection": 30.145308066659712,
+            "tip-shortening": 5.63513743995984
+          }
+        },
+        "elastica-linear-flagged": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "flagged": 1
+          }
+        },
         "elliptic-shaft-torsion": {
           "frozen": "2026-12-11",
           "tools": {
@@ -672,6 +697,47 @@
             "heat-through": 4,
             "temperature-quarter": 80,
             "temperature-middle": 60
+          }
+        },
+        "plastic-bar-limit": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": null,
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "limit-load": 0.909079,
+            "refused": 1
+          }
+        },
+        "plastic-bar-tension": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "spooles",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "elongation": 4.135,
+            "plastic-strain": 0.0399996,
+            "permanent-set": 4.009987531152684,
+            "yields-locally": 1
+          }
+        },
+        "plastic-cylinder-limit": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": null,
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "limit-pressure": 0.909595,
+            "refused": 1
           }
         },
         "plate-hole-kt": {
@@ -2682,6 +2748,111 @@
           "check": "fatigue-factor",
           "from": null,
           "to": 1.1232722901894934
+        }
+      ]
+    },
+    {
+      "at": "2026-12-11",
+      "platform": "darwin-arm64",
+      "reason": "First frozen values for the nonlinear static cases (PRD H10)",
+      "tools": {
+        "ccx": "2.24",
+        "linearSolver": null,
+        "gmsh": "4.15.2",
+        "occ": "8.0.2"
+      },
+      "changes": [
+        {
+          "id": "plastic-bar-limit",
+          "check": "limit-load",
+          "from": null,
+          "to": 0.909079
+        },
+        {
+          "id": "plastic-bar-limit",
+          "check": "refused",
+          "from": null,
+          "to": 1
+        },
+        {
+          "id": "plastic-cylinder-limit",
+          "check": "limit-pressure",
+          "from": null,
+          "to": 0.909595
+        },
+        {
+          "id": "plastic-cylinder-limit",
+          "check": "refused",
+          "from": null,
+          "to": 1
+        }
+      ]
+    },
+    {
+      "at": "2026-12-11",
+      "platform": "darwin-arm64",
+      "reason": "First frozen values for the nonlinear static cases (PRD H10)",
+      "tools": {
+        "ccx": "2.24",
+        "linearSolver": "spooles",
+        "gmsh": "4.15.2",
+        "occ": "8.0.2"
+      },
+      "changes": [
+        {
+          "id": "elastica-cantilever",
+          "check": "tip-deflection",
+          "from": null,
+          "to": 30.145308066659712
+        },
+        {
+          "id": "elastica-cantilever",
+          "check": "tip-shortening",
+          "from": null,
+          "to": 5.63513743995984
+        },
+        {
+          "id": "plastic-bar-tension",
+          "check": "elongation",
+          "from": null,
+          "to": 4.135
+        },
+        {
+          "id": "plastic-bar-tension",
+          "check": "plastic-strain",
+          "from": null,
+          "to": 0.0399996
+        },
+        {
+          "id": "plastic-bar-tension",
+          "check": "permanent-set",
+          "from": null,
+          "to": 4.009987531152684
+        },
+        {
+          "id": "plastic-bar-tension",
+          "check": "yields-locally",
+          "from": null,
+          "to": 1
+        }
+      ]
+    },
+    {
+      "at": "2026-12-11",
+      "platform": "darwin-arm64",
+      "reason": "First frozen values for the nonlinear static cases (PRD H10)",
+      "tools": {
+        "ccx": "2.24",
+        "linearSolver": "pastix",
+        "gmsh": "4.15.2",
+        "occ": "8.0.2"
+      },
+      "changes": [
+        {
+          "id": "elastica-linear-flagged",
+          "check": "flagged",
+          "from": null,
+          "to": 1
         }
       ]
     }
