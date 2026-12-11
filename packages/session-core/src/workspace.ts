@@ -260,6 +260,30 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
 
   let list = Tabs.singleTab(add(options.first).id)
 
+  /**
+   * The only way a tab leaves the map: unhooked from the workspace, no connection pinned to it, and
+   * its session ended (no watcher, standards check, autosave or recovery copy of it runs on). The
+   * map changes now; the caller updates the list in the same step, then awaits the end.
+   */
+  const retire = (tab: Tab): Promise<void> => {
+    tab.stop()
+    tabs.delete(tab.id)
+    for (const a of attachments) if (a.pinned === tab.id) a.pinned = null
+    return tab.session.end()
+  }
+
+  /**
+   * Tab and project commands run one at a time, in the order they came, as reconnectAgents does:
+   * each checks the tabs, awaits, then changes them, so two at once would act on a list that is no
+   * longer there (a tab closed twice is parked twice and reopens twice).
+   */
+  let turn: Promise<unknown> = Promise.resolve()
+  const oneAtATime = <A>(work: () => Promise<A>): Promise<A> => {
+    const next = turn.then(work)
+    turn = next.catch(() => undefined)
+    return next
+  }
+
   const tabOf = (id: TabId): Tab => {
     const tab = tabs.get(id)
     // The list and the map change together; an id in one is in the other.
@@ -329,15 +353,14 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
       const reply = await tab.session.execute(first, author)
       if (!reply.ok) {
         // As if nothing had happened: the tab goes, and the one shown before stays.
-        tab.stop()
-        tabs.delete(tab.id)
+        await retire(tab)
         return Result.fail(errorFromReply(reply.error))
       }
     }
     const before = list.shown
     setList(Tabs.open(list, tab.id))
     // Opened with a study (not a blank tab of its own, which ⌘T asks for).
-    if (first !== null) dropIfBlank(before)
+    if (first !== null) await dropIfBlank(before)
     return Result.succeed(tab)
   }
 
@@ -345,7 +368,7 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
    * The tab a study was opened from goes when it holds nothing (never saved, no part, nothing to
    * lose, idle): the lobby's blank tab becomes the project instead of staying behind it.
    */
-  const dropIfBlank = (id: TabId) => {
+  const dropIfBlank = async (id: TabId): Promise<void> => {
     const tab = tabs.get(id)
     if (tab === undefined) return
     const snap = tab.session.snapshot()
@@ -357,10 +380,9 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
     if (!blank) return
     const result = Tabs.close(list, id)
     if (result.kind !== "closed") return
-    tab.stop()
-    tabs.delete(id)
-    for (const a of attachments) if (a.pinned === id) a.pinned = null
+    const retiring = retire(tab)
     setList(result.list)
+    await retiring
   }
 
   /** Answer one tab command; `pin` is the connection that sent it, which then stays on its tab. */
@@ -443,12 +465,10 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
             )
         }
         await tab.session.recovery.discard("own")
-        await tab.session.recovery.stop()
-        tab.stop()
-        tabs.delete(tab.id)
-        for (const a of attachments) if (a.pinned === tab.id) a.pinned = null
+        const retiring = retire(tab)
         if (fresh !== null) setList(Tabs.singleTab(add(fresh).id))
         else if (result.kind === "closed") setList(result.list)
+        await retiring
         return Result.succeed(view())
       }
       case "tab.reopen": {
@@ -464,8 +484,7 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
         if (parked.file !== null || parked.unsaved) {
           const reply = await tab.session.unpark(parked, author)
           if (!reply.ok) {
-            tab.stop()
-            tabs.delete(tab.id)
+            await retire(tab)
             return Result.fail(errorFromReply(reply.error))
           }
         }
@@ -516,7 +535,10 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
       if (paused !== null && author.success.kind === "agent") return refused(agentsPaused())
       const command = decodeTab(input)
       if (Result.isFailure(command)) return refused(command.failure)
-      const answer = await tabCommand(command.success, author.success, pin)
+      const tab = command.success
+      const answer = await (tab.cmd === "tab.list"
+        ? tabCommand(tab, author.success, pin)
+        : oneAtATime(() => tabCommand(tab, author.success, pin)))
       return Result.isSuccess(answer)
         ? { ok: true, value: answer.success, events: [] }
         : refused(answer.failure)
@@ -533,7 +555,10 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
       if (Result.isFailure(command)) return refused(command.failure)
       const host = projectTabs(pin)
       if (host === null) return refused(Tabs.noTabs(String(cmd)))
-      const answer = await projectCommand(host, command.success, author.success)
+      const project = command.success
+      const answer = await (project.cmd === "project.list"
+        ? projectCommand(host, project, author.success)
+        : oneAtATime(() => projectCommand(host, project, author.success)))
       return Result.isSuccess(answer)
         ? { ok: true, value: answer.success, events: [] }
         : refused(answer.failure)

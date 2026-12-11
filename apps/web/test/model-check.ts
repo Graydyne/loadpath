@@ -4,9 +4,11 @@ import {
   type SessionEvent,
   type StudyApplied,
   type StudySnapshot,
+  type TabId,
   hasUnsavedChanges,
+  tabsInOrder,
 } from "@loadpath/contracts"
-import { type Session, makeSession } from "@loadpath/session-core"
+import { type Session, type Workspace, makeSession, makeWorkspace } from "@loadpath/session-core"
 import { Arbitrary, Effect, FileSystem, Layer, PlatformError, Schema } from "effect"
 import { DEMO_CONFIG, MockSessionClient } from "../src/client/mock/mock-session"
 import { demoLayer } from "../src/client/mock/demo-layers"
@@ -21,6 +23,8 @@ import { useUi } from "../src/state/ui-store"
  * core (on the demo's canned mesher and solver) and the web store, checking after every step that
  * the two sources of truth agree. Each live bug the state-machine audit found was a disagreement
  * between two owners, so the invariants compare the store with the session, never a reducer alone.
+ * The session is the first tab of a workspace; the tab steps open, close and switch other tabs
+ * around it, and the invariants check that every session no tab shows has ended.
  */
 
 const STEPS = [
@@ -42,6 +46,10 @@ const STEPS = [
   "personDrafts",
   "personCancels",
   "personPicksDirection",
+  "agentOpensTab",
+  "closeTwice",
+  "closeWhileOpening",
+  "switchWhileClosing",
 ] as const
 export type Step = (typeof STEPS)[number]
 
@@ -52,6 +60,7 @@ export const stepsArbitrary = Arbitrary.array(Arbitrary.schema(Schema.Literals(S
 
 const PATH = "/demo/model.loadpath.json"
 const claude: Author = { kind: "agent", name: "Claude" }
+const maya: Author = { kind: "human", name: "Maya" }
 const SETUP: readonly CommandJson[] = [
   { cmd: "geometry.import", path: "l-bracket.step" },
   { cmd: "material.assign", material: "al-6061-t6" },
@@ -91,14 +100,41 @@ const slowDisk = (files: Map<string, string>) =>
     }),
   )
 
-const newServer = (files: Map<string, string>): { session: Session; client: MockSessionClient } => {
-  // oxlint-disable-next-line no-restricted-properties -- the demo's layers are in memory
-  const session = Effect.runSync(
-    makeSession(DEMO_CONFIG).pipe(
-      Effect.provide(Layer.merge(demoLayer({ runDurationMs: 30 }), slowDisk(files))),
-    ),
-  )
-  return { session, client: new MockSessionClient({ session, agentLatencyMs: 0 }) }
+interface Server {
+  /** The first tab's session, which the web store follows. */
+  readonly session: Session
+  readonly client: MockSessionClient
+  readonly workspace: Workspace
+  /** The first tab's id: the tab steps never close it. */
+  readonly first: TabId
+  /** Every session the workspace was given, open or closed. */
+  readonly made: Session[]
+}
+
+const newServer = (files: Map<string, string>): Server => {
+  const made: Session[] = []
+  const open = () => {
+    // oxlint-disable-next-line no-restricted-properties -- the demo's layers are in memory
+    const session = Effect.runSync(
+      makeSession(DEMO_CONFIG).pipe(
+        Effect.provide(Layer.merge(demoLayer({ runDurationMs: 30 }), slowDisk(files))),
+      ),
+    )
+    made.push(session)
+    return session
+  }
+  const session = open()
+  const workspace = makeWorkspace({
+    first: session,
+    tabs: { open: async () => open(), closedDir: "/demo/closed" },
+  })
+  return {
+    session,
+    client: new MockSessionClient({ session, agentLatencyMs: 0 }),
+    workspace,
+    first: workspace.tabs().shown.id,
+    made,
+  }
 }
 
 /** A violated invariant, with the steps that led to it. */
@@ -187,6 +223,24 @@ export async function modelCheck(steps: readonly Step[]): Promise<void> {
 
   const check = (quiet: boolean) => {
     if (wentBack !== null) fail(wentBack)
+    // The tab list and the sessions behind it change together: reading the tabs never fails.
+    let tabs: readonly TabId[] = []
+    try {
+      tabs = tabsInOrder(server.workspace.tabs()).map((t) => t.id)
+    } catch (error) {
+      fail(`the tab list names a tab with no session: ${String(error)}`)
+    }
+    if (new Set(tabs).size !== tabs.length) fail(`a tab is listed twice: ${tabs.join(", ")}`)
+    if (quiet) {
+      // Once quiet, a session is live exactly while a tab shows it.
+      const shown = new Set(server.workspace.sessions())
+      if (!shown.has(server.session)) fail("the first tab, which the store follows, was closed")
+      for (const session of server.made) {
+        const live = session.life() === "live"
+        if (live && !shown.has(session)) fail("a session no tab shows is still live")
+        if (!live && shown.has(session)) fail("a tab shows a session that has ended")
+      }
+    }
     const snap: StudySnapshot = server.session.snapshot()
     const store = useSession.getState()
     // A waiting proposal belongs to the study shown: had proposing (or anything since) changed the
@@ -245,6 +299,21 @@ export async function modelCheck(steps: readonly Step[]): Promise<void> {
         )
     }
   }
+
+  /** A tab besides the first, opened now if there is none. */
+  const otherTab = async (): Promise<TabId> => {
+    const others = () =>
+      tabsInOrder(server.workspace.tabs())
+        .map((t) => t.id)
+        .filter((id) => id !== server.first)
+    const there = others().at(-1)
+    if (there !== undefined) return there
+    replied(await server.workspace.execute({ cmd: "tab.open" }, claude))
+    const opened = others().at(-1)
+    return opened ?? fail("tab.open opened no tab")
+  }
+  const closeTab = (tab: TabId, author: Author) =>
+    server.workspace.execute({ cmd: "tab.close", tab, discard: true }, author)
 
   const setUp = async () => {
     for (const cmd of SETUP) replied(await exec(cmd, { quiet: true }))
@@ -311,6 +380,7 @@ export async function modelCheck(steps: readonly Step[]): Promise<void> {
           await settle()
           offEvents()
           server.client.close()
+          await Promise.all(server.workspace.sessions().map((s) => s.end()))
           server = newServer(files)
           offEvents = server.client.subscribe((e) => listeners.forEach((l) => l(e)))
           for (const l of statusListeners)
@@ -397,6 +467,33 @@ export async function modelCheck(steps: readonly Step[]): Promise<void> {
           if (face !== undefined) useUi.getState().pickReference(face, [0, 0, 0])
           break
         }
+        case "agentOpensTab":
+          track(server.workspace.execute({ cmd: "tab.open" }, claude))
+          break
+        case "closeTwice": {
+          // ⌘W twice, or the person and an agent at once: the tab closes, and is parked, once.
+          const tab = await otherTab()
+          const both = Promise.all([closeTab(tab, maya), closeTab(tab, claude)])
+          track(
+            both.then(([a, b]) => {
+              if (a.ok && b.ok) fail(`${tab} was closed twice`)
+              return a.ok ? b : a
+            }),
+          )
+          break
+        }
+        case "closeWhileOpening": {
+          const tab = await otherTab()
+          track(server.workspace.execute({ cmd: "tab.open" }, claude))
+          track(closeTab(tab, maya))
+          break
+        }
+        case "switchWhileClosing": {
+          const tab = await otherTab()
+          track(closeTab(tab, maya))
+          track(server.workspace.execute({ cmd: "tab.switch", tab }, claude))
+          break
+        }
       }
       // Microtasks only: a step's slow work (a file write, a run's next stage) is still in flight
       // when the next step lands, as it would be when a person and an agent act together.
@@ -410,5 +507,6 @@ export async function modelCheck(steps: readonly Step[]): Promise<void> {
     offStore()
     offEvents()
     server.client.close()
+    await Promise.all(server.made.map((s) => s.end()))
   }
 }

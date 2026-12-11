@@ -265,6 +265,8 @@ export class NothingToCancel extends Schema.TaggedError<NothingToCancel>()(
   "NothingToCancel",
   ErrorFields,
 ) {}
+/** A command sent to a session after its tab closed (or its host stopped). */
+export class SessionEnded extends Schema.TaggedError<SessionEnded>()("SessionEnded", ErrorFields) {}
 // Study tabs (session-core workspace)
 export class NoTabs extends Schema.TaggedError<NoTabs>()("NoTabs", ErrorFields) {}
 export class TabNotFound extends Schema.TaggedError<TabNotFound>()("TabNotFound", ErrorFields) {}
@@ -458,6 +460,7 @@ export const LOADPATH_ERRORS = {
   FileNotFound,
   AgentsPaused,
   NothingToCancel,
+  SessionEnded,
   NoTabs,
   TabNotFound,
   TabUnsaved,
@@ -594,6 +597,7 @@ export const ERROR_RETRY: { readonly [C in LoadpathErrorCode]: RetryDisposition 
   FileNotFound: "after-fix",
   AgentsPaused: "never",
   NothingToCancel: "never",
+  SessionEnded: "never",
   NoTabs: "never",
   TabNotFound: "after-fix",
   TabUnsaved: "after-fix",

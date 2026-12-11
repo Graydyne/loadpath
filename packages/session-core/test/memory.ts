@@ -39,6 +39,8 @@ export const memoryDisk = (opts: { readonly slowWrites?: boolean } = {}): Memory
       FileSystem.FileSystem,
       FileSystem.makeNoop({
         makeDirectory: () => Effect.void,
+        exists: (path) => Effect.succeed(files.has(path)),
+        remove: (path) => Effect.sync(() => void files.delete(path)),
         writeFile: (path, bytes) => {
           const write = land(path, new TextDecoder().decode(bytes))
           return opts.slowWrites === true ? later.pipe(Effect.andThen(write)) : write

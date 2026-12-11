@@ -64,6 +64,11 @@ describe("the session and the web store agree", () => {
       "settle",
     ])
   })
+  it("a tab closed twice, closed while another opens, and switched to while it closes", async () => {
+    await modelCheck(["agentOpensTab", "closeTwice", "settle", "closeTwice", "settle"])
+    await modelCheck(["closeWhileOpening", "closeWhileOpening", "personEdit", "settle"])
+    await modelCheck(["switchWhileClosing", "agentRun", "switchWhileClosing", "settle"])
+  })
   it("a cancel racing the end of a run", async () => {
     await modelCheck(["personRun", "cancel", "settle", "agentEdit", "personRun", "cancel"])
     expect(true).toBe(true)
