@@ -49,6 +49,7 @@ const ctxWith = (snap: StudySnapshot, ui: Partial<Ctx["ui"]>): Ctx => ({
     playAgentDemo: () => undefined,
     openViewMenu: () => undefined,
     closeTab: () => undefined,
+    checkForUpdates: null,
   },
 })
 

@@ -94,6 +94,9 @@ const mount = async (listed: AgentClients | null) => {
             dismiss: noop,
             download: noop,
             skip: noop,
+            check: () => Promise.resolve(null),
+            onCheckRequested: () => noop,
+            checkHere: noop,
           },
         }
   useDesktop.setState({

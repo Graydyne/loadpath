@@ -19,6 +19,7 @@ import {
   jobOf,
   useSession,
 } from "../../state/session-store"
+import { checkForUpdatesNotice, useDesktop } from "../../state/desktop-store"
 import { closeTab } from "../../state/tab-close"
 import { useTabs } from "../../state/tabs-store"
 import { useUi, type UiState } from "../../state/ui-store"
@@ -62,6 +63,10 @@ const actions: AppActions = {
   playAgentDemo: () => void startAgentDemo(),
   openViewMenu: () => openViewMenu(),
   closeTab: (tab) => void closeTab(tab),
+  // Read when asked: the desktop bridge is known only once the app has started.
+  get checkForUpdates() {
+    return useDesktop.getState().bridge === null ? null : () => void checkForUpdatesNotice()
+  },
 }
 const toast = (message: string) => pushToast({ tone: "info", message })
 const run: Ctx["exec"] = (command) => exec(command)
