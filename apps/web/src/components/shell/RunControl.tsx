@@ -28,6 +28,7 @@ import { dismissRunError, exec, useSession } from "@/state/session-store"
 import { useUi } from "@/state/ui-store"
 import { editorOf } from "@/state/editor"
 import { COMPACT_BAR, rightPanel } from "@/lib/panels"
+import { useCompact } from "@/lib/compact"
 import { Icon } from "../icon"
 import { MeshFailure } from "./MeshFailure"
 import { studyJob } from "@/lib/study-jobs"
@@ -276,8 +277,10 @@ export function RunControlView({
         <Shimmer data-never-truncate className="shrink-0 font-medium whitespace-nowrap">
           {label}
         </Shimmer>
-        {/* Time left gives way first. */}
-        {left ? <span className="tnum min-w-0 flex-1 truncate">· {left}</span> : null}
+        {/* Time left gives way first: the compact bar has no room for it. */}
+        {left ? (
+          <span className={cn("tnum min-w-0 flex-1 truncate", COMPACT_BAR.hidden)}>· {left}</span>
+        ) : null}
         <span
           data-stable-part="percent"
           className="tnum ml-auto w-[4ch] shrink-0 text-right"
@@ -362,21 +365,12 @@ export function RunControlView({
   return (
     <div {...slot} className={SLOT}>
       {runError !== null ? (
-        <Popover open onOpenChange={(o) => !o && dismissRunError()}>
-          <PopoverTrigger
-            render={<Button variant="ghost" size="icon" className="rounded-full text-fail" />}
-            aria-label={runError.retry === "safe" ? "Run refused, try again" : "Run refused"}
-          >
-            <Icon name="circle-alert" size="md" />
-          </PopoverTrigger>
-          <PopoverContent align="center" sideOffset={10} className="w-[320px] gap-1">
-            <PopoverHeader>
-              <PopoverTitle>{runError.message}</PopoverTitle>
-            </PopoverHeader>
-            <p className="text-xs">{runError.fix}</p>
-            <MeshFailure error={runError} />
-          </PopoverContent>
-        </Popover>
+        <RunRefusal
+          // A new refusal opens afresh.
+          key={runError.message}
+          error={runError}
+          saidByVerdict={results?.staleReason?.includes(runError.message) === true}
+        />
       ) : null}
       <Popover open={problemsOpen} onOpenChange={openChange}>
         <Tip label={blocked ? "Fix these before running" : "Setup check"}>
@@ -438,6 +432,36 @@ export function RunControlView({
         </Button>
       </Tip>
     </div>
+  )
+}
+
+/**
+ * Why the run was refused or failed, open from its icon until closed. In a compact window it would
+ * open over the verdict, which already says why the last run failed: there it waits for a press.
+ */
+function RunRefusal({ error, saidByVerdict }: { error: ExecError; saidByVerdict: boolean }) {
+  const waits = useCompact() && saidByVerdict
+  const [asked, setAsked] = useState(false)
+  const openChange = (open: boolean) => {
+    if (waits) setAsked(open)
+    else if (!open) dismissRunError()
+  }
+  return (
+    <Popover open={!waits || asked} onOpenChange={openChange}>
+      <PopoverTrigger
+        render={<Button variant="ghost" size="icon" className="rounded-full text-fail" />}
+        aria-label={error.retry === "safe" ? "Run refused, try again" : "Run refused"}
+      >
+        <Icon name="circle-alert" size="md" />
+      </PopoverTrigger>
+      <PopoverContent align="center" sideOffset={10} className="w-[320px] gap-1">
+        <PopoverHeader>
+          <PopoverTitle>{error.message}</PopoverTitle>
+        </PopoverHeader>
+        <p className="text-xs">{error.fix}</p>
+        <MeshFailure error={error} />
+      </PopoverContent>
+    </Popover>
   )
 }
 

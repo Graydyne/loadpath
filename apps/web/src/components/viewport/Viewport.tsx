@@ -1,9 +1,17 @@
 import { OrbitControls } from "@react-three/drei"
 import { Canvas } from "@react-three/fiber"
-import { useMemo, useRef, type ReactNode } from "react"
+import { useCallback, useMemo, useRef, type ReactNode } from "react"
 import { staticResultsOf } from "@loadpath/contracts"
 import { clipPlane, deformationOf, floorBelow, plotColormap, removedBy } from "@loadpath/viewport"
-import { type OverlayLayout, type RightPanel, viewCubeMargin } from "../../lib/panels"
+import {
+  isCompact,
+  type OverlayLayout,
+  overlayRects,
+  type RightPanel,
+  viewCubeMargin,
+} from "../../lib/panels"
+import { viewRoom } from "../../lib/view-room"
+import { coveredRects } from "./panel-rects"
 import { OverlayColumn } from "./OverlayColumn"
 import { drawnPlot, meshQualityField, plotField } from "../../lib/plot"
 import { agentPhrase } from "../../lib/agent-phrase"
@@ -275,6 +283,13 @@ export function Viewport({
     const before = probes.filter((p) => p.resultKey === result?.key).length
     return [...kept, ...sectionCallouts(sectionProbes, field, volume.volume, plane, before)]
   }, [field, probes, sectionProbes, result, results, plane, volume, markups])
+  /** Where a compact canvas has room for the part, between its panels and the view cube. */
+  const room = useCallback(() => {
+    const canvas = root.current?.querySelector("canvas") ?? null
+    if (canvas === null || !isCompact(canvas.clientWidth)) return null
+    const size = { width: canvas.clientWidth, height: canvas.clientHeight }
+    return viewRoom(size, [...overlayRects(size, null), ...coveredRects(canvas)])
+  }, [])
   const calloutEls = useRef(new Map<string, HTMLDivElement>())
   const agentMark = useRef<HTMLDivElement>(null)
 
@@ -468,7 +483,15 @@ export function Viewport({
           <OrbitControls makeDefault enableDamping={false} zoomToCursor />
           {/* Which drag orbits, pans or zooms: the chosen CAD preset (lib/navigation). */}
           <ViewNavigation />
-          <CameraRig center={geo.center} radius={geo.radius} part={surface} up={up} />
+          <CameraRig
+            center={geo.center}
+            radius={geo.radius}
+            part={surface}
+            up={up}
+            room={room}
+            panel={`${right ?? "none"}${field === null ? "" : " with a legend"}`}
+            proposing={proposal !== null}
+          />
           <TriadDriver svg={triad} up={up} />
           <FacePicker apiRef={picker} />
           <FrameDemand active={looping || agentWorking} />

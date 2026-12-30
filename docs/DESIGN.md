@@ -157,6 +157,22 @@ build shows too much at once. Rules for the redesign:
   until looked at. Only the running word shimmers. Quantity fields are one row (label, field),
   scrub by dragging the handle (Shift ×10, Alt ×0.1), and explain themselves in a tooltip.
 
+## Half a laptop screen (decided 2026-12-30)
+
+People run Loadpath beside a terminal on one screen, about 735 to 865 px wide. It is the same
+window showing less, never a second layout:
+
+- The smallest window is `MIN_WINDOW` (`@loadpath/contracts/desktop`), 700 x 600: the least width
+  where the right dock still fits beside the tree. A browser tab may be narrower; it stacks.
+- On a canvas under 960 px (`isCompact`, `lib/panels.ts`) the study tree starts folded to its
+  header, and the part is framed in the room the panels leave (`lib/view-room.ts`). It is framed
+  again when the window or the open panel changes, until the person moves the view themselves; a
+  new proposal frames it too, after the same grace an agent's `view.focus` gives them.
+- A failed run's notice waits behind its icon there when the verdict already says why the run
+  failed, because it would open over the verdict.
+- `test/ui/half-screen.test.tsx` holds this at four sizes: the proposal, its answers and where it
+  acts are visible at each.
+
 ## Outside references (decided 2026-12-03)
 
 Taken from vercel.com/design.md (+ design.dark.md), clerk.com/design.md, design.interfere.com and

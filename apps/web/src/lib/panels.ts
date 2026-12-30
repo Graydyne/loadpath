@@ -65,6 +65,13 @@ export const overlayLayout = (canvasWidth: number): OverlayLayout =>
   canvasWidth < BESIDE_MIN_WIDTH ? "stacked" : "beside"
 
 /**
+ * Whether a canvas is compact: a window on half a laptop screen, where the docks cover much of the
+ * part. There the study tree starts folded and the part is framed in the room the panels leave
+ * (lib/view-room).
+ */
+export const isCompact = (canvasWidth: number): boolean => canvasWidth < 960
+
+/**
  * The cube's centre from the canvas's top-right corner, px: below the command bar's row and left
  * of the right dock at every width, so neither covers or clips it.
  */

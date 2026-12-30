@@ -1,7 +1,17 @@
 import { useFrame, useThree } from "@react-three/fiber"
 import { useEffect, useRef } from "react"
 import { spotFrame, type Triangles } from "@loadpath/viewport"
-import { focusOrbit, poseAt, startMove, type Move, type Orbit } from "../../lib/camera-focus"
+import {
+  alongAt,
+  focusOrbit,
+  poseAt,
+  startMove,
+  type Move,
+  type Orbit,
+} from "../../lib/camera-focus"
+import { framing } from "../../lib/view-room"
+import type { Rect } from "../../lib/label-layout"
+import { CAMERA_GRACE_MS } from "@loadpath/session-core"
 import { Vector3, type OrthographicCamera } from "three"
 import type { Vec3 } from "@loadpath/viewport/three"
 
@@ -12,6 +22,7 @@ import { nearestStandardDir, normalToDir } from "../../lib/normal-to"
 import { useViewHistory } from "../../lib/view-history"
 import { modelToWorldUp, worldToModelUp } from "../../lib/up-frame"
 import { reducedMotion } from "./frame"
+import { isCompact } from "../../lib/panels"
 
 /** The fit view shows the part's bounding sphere at 1 / FIT_MARGIN of the screen's half. */
 const FIT_MARGIN = 1.18
@@ -105,18 +116,37 @@ function setOrbit(
   }
 }
 
+/** Where the picture sits, px right and down of the canvas's centre. */
+type Shift = readonly [number, number]
+
+/** Move the picture without moving the camera, so it still turns about the part. */
+function setShift(
+  camera: OrthographicCamera,
+  size: { readonly width: number; readonly height: number },
+  [x, y]: Shift,
+) {
+  if (x === 0 && y === 0) camera.clearViewOffset()
+  else camera.setViewOffset(size.width, size.height, -x, -y, size.width, size.height)
+}
+
 /**
  * Standard views, fit (F) and "show me this spot" requests from the UI store ("Show weakest
  * spot", an agent's view.focus). A spot is shown from a direction that sees it (`focusOrbit`),
  * easing there (`startMove`: gently from rest, at speed when it replaces a move under way), or
  * cutting under reduced motion. Any camera gesture stops the move
  * and is reported (`touchCamera`), so agents leave the camera to the user for a while.
+ *
+ * `room` says where a compact canvas has room for the part (null: all of it). There the fitted view
+ * is fitted again when the window or the open panel changes, until the person moves the camera.
  */
 export function CameraRig({
   center,
   radius,
   part,
   up,
+  room,
+  panel,
+  proposing,
 }: {
   center: Vec3
   radius: number
@@ -124,6 +154,12 @@ export function CameraRig({
   part: Triangles | null
   /** Which model axis the view treats as up (the study's; `up-frame.ts`). */
   up: UpAxis
+  /** The box the panels leave clear, measured now; null to use the whole canvas. */
+  room: () => Rect | null
+  /** What is open over the canvas: a change of it changes the room. */
+  panel: string
+  /** An agent's proposal is drawn on the part, waiting for the person. */
+  proposing: boolean
 }) {
   const camera = useThree((s) => s.camera) as OrthographicCamera
   const controls = useThree((s) => s.controls) as unknown as Controls | null
@@ -132,6 +168,14 @@ export function CameraRig({
   const move = useRef<Move | null>(null)
   /** False until the rig has placed the camera: the canvas's own pose is no view to keep. */
   const placed = useRef(false)
+  /** The view is the one the rig fitted: nobody has moved it or asked for a spot since. */
+  const fitted = useRef(false)
+  const shift = useRef<{ from: Shift; to: Shift; now: Shift }>({
+    from: [0, 0],
+    to: [0, 0],
+    now: [0, 0],
+  })
+  const refit = useRef<((by: "cut" | "glide") => void) | null>(null)
   const partRef = useRef(part)
   useEffect(() => {
     partRef.current = part
@@ -140,7 +184,12 @@ export function CameraRig({
   useFrame((state) => {
     const m = move.current
     if (m === null) return
-    const { pose, done } = poseAt(m, performance.now())
+    const now = performance.now()
+    const { pose, done } = poseAt(m, now)
+    const { from, to } = shift.current
+    const k = alongAt(m, now)
+    shift.current.now = [from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k]
+    setShift(state.camera as OrthographicCamera, state.size, shift.current.now)
     setOrbit({ camera: state.camera as OrthographicCamera, controls }, radius * 6, pose, up)
     if (done) move.current = null
     // Rendering is on demand: keep asking for frames until the camera lands.
@@ -166,12 +215,17 @@ export function CameraRig({
     if (controls === null) return
     const c = new Vector3(...modelToWorldUp(up, center))
     const toModel = (w: Vector3) => toModelUp(up, w)
-    const fitZoom = () => {
-      const size = get().size
-      return Math.min(size.width, size.height) / (2 * radius * FIT_MARGIN)
+    /** The px the part may fill; the next move takes the picture to where they are. */
+    const place = () => {
+      const frame = framing(get().size, room())
+      shift.current = { from: shift.current.now, to: frame.shift, now: shift.current.now }
+      return frame.side
     }
+    const fitZoom = () => place() / (2 * radius * FIT_MARGIN)
     const cut = (o: Orbit) => {
       move.current = null
+      shift.current.now = shift.current.to
+      setShift(camera, get().size, shift.current.now)
       setOrbit({ camera, controls }, radius * 6, o, up)
       // The camera moved outside React; the canvas renders on demand.
       invalidate()
@@ -195,8 +249,16 @@ export function CameraRig({
       const held = placed.current ? { position: camera.position, target: controls.target } : null
       placeBy({ target: toModel(c), dir: toModel(placementDir(view, held)), zoom: fitZoom() })
       placed.current = true
+      fitted.current = true
+    }
+    refit.current = (by) => {
+      const to = { target: toModel(c), dir: now().dir, zoom: fitZoom() }
+      if (by === "cut") cut(to)
+      else glide(to, false)
+      fitted.current = true
     }
     const ask = (a: ViewAsk) => {
+      fitted.current = false
       if (a.kind === "previous") {
         const back = useViewHistory.getState().pop()
         if (back !== null) glide(back, false)
@@ -204,12 +266,7 @@ export function CameraRig({
       }
       const from = now()
       if (a.kind === "frame") {
-        const size = get().size
-        glide({
-          target: a.at,
-          dir: from.dir,
-          zoom: Math.min(size.width, size.height) / (2 * a.radius * FIT_MARGIN),
-        })
+        glide({ target: a.at, dir: from.dir, zoom: place() / (2 * a.radius * FIT_MARGIN) })
         return
       }
       // Normal To: straight at the faces, the other side if already there; with none, the
@@ -223,6 +280,7 @@ export function CameraRig({
       })
     }
     const focus = (at: Vec3) => {
+      fitted.current = false
       const target = controls.target
       const from: Orbit = {
         target: toModel(target),
@@ -243,12 +301,39 @@ export function CameraRig({
     useViewHistory.getState().clear()
     placeBy = (o) => glide(o)
     return useUi.subscribe((s, p) => {
+      if (s.cameraTouchedAt !== p.cameraTouchedAt) fitted.current = false
       if (s.viewRequest.seq !== p.viewRequest.seq) apply(s.viewRequest.view)
       if (s.focusRequest && s.focusRequest.seq !== p.focusRequest?.seq) focus(s.focusRequest.at)
       if (s.viewAsk && s.viewAsk.seq !== p.viewAsk?.seq) ask(s.viewAsk.ask)
     })
     // Re-fits when the part changes (center is memoised per tessellation), not on every resize.
-  }, [camera, controls, get, invalidate, center, radius, up])
+  }, [camera, controls, get, invalidate, center, radius, up, room])
+
+  // A compact canvas: the room for the part changed with the window or the open panel.
+  const width = useThree((s) => s.size.width)
+  const height = useThree((s) => s.size.height)
+  const last = useRef({ width, height, panel, proposing: false, compact: false })
+  useEffect(() => {
+    if (controls === null) return
+    // The panels are laid out by the frame after the change.
+    const frame = requestAnimationFrame(() => {
+      const was = last.current
+      const compact = isCompact(width)
+      const resized = was.width !== width || was.height !== height
+      last.current = { width, height, panel, proposing, compact }
+      if (!compact && !was.compact) return
+      const reopened = was.panel !== panel || was.proposing !== proposing
+      if (!resized && !reopened && was.compact === compact) return
+      // A proposal is shown where it acts, unless the person has just moved the camera: the grace
+      // an agent's view.focus gives them.
+      const shown =
+        proposing &&
+        !was.proposing &&
+        Date.now() - useUi.getState().cameraTouchedAt >= CAMERA_GRACE_MS
+      if (fitted.current || shown) refit.current?.(resized || !was.compact ? "cut" : "glide")
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [controls, width, height, panel, proposing])
 
   return null
 }

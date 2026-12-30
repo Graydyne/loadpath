@@ -100,7 +100,14 @@ type Overlay = keyof typeof OVERLAY
 
 /** Display switches that only flip. */
 type DisplayFlag =
-  "banded" | "meshView" | "edges" | "treeCollapsed" | "zoomAboutCentre" | "undeformed" | "isolate"
+  | "banded"
+  | "meshView"
+  | "edges"
+  | "treeCollapsed"
+  | "treeOpenCompact"
+  | "zoomAboutCentre"
+  | "undeformed"
+  | "isolate"
 
 /** How a result's shape is drawn. Animating loops the deformation, so it is deformed too. */
 export type Deformation = "undeformed" | "deformed" | "animating"
@@ -184,6 +191,8 @@ interface UiData {
   openPart: { readonly path: string } | null
   /** The study tree is folded to its title (persists). */
   treeCollapsed: boolean
+  /** The tree in a compact window (lib/compact): folded until opened, and not remembered. */
+  treeOpenCompact: boolean
   /** Tree rows whose run work finished and that the user has not looked at yet (a check icon). */
   unseenDone: readonly RunRow[]
   viewRequest: { view: StandardView | "fit"; seq: number }
@@ -356,6 +365,7 @@ export const useUi = create<UiState>()(
       verdictOpen: false,
       openPart: null,
       treeCollapsed: false,
+      treeOpenCompact: false,
       unseenDone: [],
       viewRequest: { view: "iso", seq: 0 },
       focusRequest: null,

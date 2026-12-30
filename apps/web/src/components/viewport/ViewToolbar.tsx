@@ -109,6 +109,7 @@ export function ViewToolbar() {
         // toolbar without arrow-key navigation would promise and break.
         role="group"
         aria-label="View"
+        data-canvas-bar
         data-side="bottom"
         className="float corner-smooth panel-enter pointer-events-auto flex h-10 max-w-full min-w-0 items-center gap-0.5 overflow-x-auto overflow-y-hidden rounded-full px-1 [scrollbar-width:none]"
       >

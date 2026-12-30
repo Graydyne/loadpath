@@ -13,6 +13,13 @@ import { CheckAnswerSchema, RestartAnswerSchema, UpdateViewSchema } from "./upda
 export const AGENT_PORT = 7878
 
 /**
+ * The smallest window the desktop app allows, px: narrower, the right dock no longer fits beside
+ * the study tree and a proposal's words cover the part it is about. Half of a 13-inch MacBook's
+ * screen is 735, or 723 with macOS's gaps between tiled windows.
+ */
+export const MIN_WINDOW = { width: 700, height: 600 } as const
+
+/**
  * The agent server the desktop app opens at launch, always, on 127.0.0.1:AGENT_PORT behind a
  * per-launch token. Bootstrap carries it as it was when the window opened; `agentServerChanged`
  * pushes every change after (a token file that cannot be kept, Reconnect Agents).

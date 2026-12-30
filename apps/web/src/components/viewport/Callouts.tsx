@@ -10,6 +10,7 @@ import { useAgentGlide } from "./AgentCursor"
 import { cn } from "@/lib/utils"
 import { hiddenFrom, type Triangles } from "@loadpath/viewport"
 import { deformAt, facingFrom, projectToScreen } from "./frame"
+import { panelRects } from "./panel-rects"
 
 /** Overlay elements are moved imperatively each frame, so motion never re-renders React. */
 const moveTo = (el: HTMLElement, x: number, y: number) => {
@@ -19,28 +20,6 @@ const moveTo = (el: HTMLElement, x: number, y: number) => {
 const sideTo = (el: HTMLElement, side: { readonly x: string; readonly y: string }) => {
   el.dataset.x = side.x
   el.dataset.y = side.y
-}
-
-/** The left column's panels on screen, in canvas pixels: labels keep off them. */
-function panelRects(canvas: HTMLElement): Rect[] {
-  let scope = canvas.parentElement
-  while (scope !== null && scope.querySelector("[data-overlay-panels]") === null)
-    scope = scope.parentElement
-  if (scope === null) return []
-  const origin = canvas.getBoundingClientRect()
-  return [...scope.querySelectorAll<HTMLElement>("[data-overlay-panels] > *")].flatMap((el) => {
-    const b = el.getBoundingClientRect()
-    return b.width === 0 || b.height === 0
-      ? []
-      : [
-          {
-            l: b.left - origin.left,
-            t: b.top - origin.top,
-            r: b.right - origin.left,
-            b: b.bottom - origin.top,
-          },
-        ]
-  })
 }
 
 /** Callout elements by key: the DOM layer registers them, the projector moves them. */

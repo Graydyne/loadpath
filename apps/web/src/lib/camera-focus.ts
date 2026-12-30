@@ -132,13 +132,17 @@ const easeFrom = (v: number, t: number): number =>
 export type MoveCurve =
   { readonly kind: "fromRest" } | { readonly kind: "underWay"; readonly v: number }
 
+/** How far along the way a move is (0 to 1) at the fraction `t` of its time. */
+const eased = (curve: MoveCurve, t: number): number =>
+  t <= 0 ? 0 : t >= 1 ? 1 : curve.kind === "fromRest" ? easeInOut(t) : easeFrom(curve.v, t)
+
 const FROM_REST: MoveCurve = { kind: "fromRest" }
 
 /** The pose at `t` (0 to 1) of the eased move from one orbit to another. */
 export function orbitAt(from: Orbit, to: Orbit, t: number, curve: MoveCurve = FROM_REST): Orbit {
   if (t <= 0) return from
   if (t >= 1) return to
-  const k = curve.kind === "fromRest" ? easeInOut(t) : easeFrom(curve.v, t)
+  const k = eased(curve, t)
   const lerp = (a: V3, b: V3): V3 => [
     a[0] + (b[0] - a[0]) * k,
     a[1] + (b[1] - a[1]) * k,
@@ -189,3 +193,6 @@ export function poseAt(m: Move, now: number): { readonly pose: Orbit; readonly d
   const t = (now - m.start) / m.ms
   return { pose: orbitAt(m.from, m.to, t, m.curve), done: t >= 1 }
 }
+
+/** How far along its way the move is at `now`, 0 to 1, for whatever moves with the camera. */
+export const alongAt = (m: Move, now: number): number => eased(m.curve, (now - m.start) / m.ms)

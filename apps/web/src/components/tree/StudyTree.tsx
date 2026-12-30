@@ -19,6 +19,7 @@ import { type Plot, useUi } from "../../state/ui-store"
 import { Icon, type IconName } from "../icon"
 import { FADE_EDGES, fadeEdges } from "@/lib/fade-edges"
 import { TREE_WIDTH } from "@/lib/panels"
+import { useCompact } from "@/lib/compact"
 import { Button } from "@/components/ui/button"
 import { TreeRow, type TreeRowSpec } from "./TreeRow"
 import { renameStep, type TreeKeyRow } from "./tree-keys"
@@ -498,7 +499,9 @@ function StudyTreeRows({ snap }: { snap: StudySnapshot }) {
  * and scrolls only once the legend is at its smallest. Its factor is 1, never a fraction: flexbox
  * gives the last item still shrinking only its factor's share of the overflow. */
 function TreeFrame({ title, children }: { title: string; children?: ReactNode }) {
-  const collapsed = useUi((s) => s.treeCollapsed)
+  // A compact window folds the tree on its own, so the part shows, and leaves the wide choice be.
+  const compact = useCompact()
+  const collapsed = useUi((s) => (compact ? !s.treeOpenCompact : s.treeCollapsed))
   const toggle = useUi((s) => s.toggle)
   return (
     <section
@@ -516,7 +519,7 @@ function TreeFrame({ title, children }: { title: string; children?: ReactNode })
           aria-expanded={!collapsed}
           aria-label={collapsed ? "Show study tree" : "Hide study tree"}
           className="text-dim"
-          onClick={() => toggle("treeCollapsed")}
+          onClick={() => toggle(compact ? "treeOpenCompact" : "treeCollapsed")}
         >
           <Icon name="chevron-down" size="md" className={collapsed ? "-rotate-90" : ""} />
         </Button>

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState, type DragEvent, type ReactNode } from "react"
 import { openFile } from "@/lib/open-part"
+import { CompactCanvas } from "@/lib/compact"
 import {
   ACTIVITY_ABOVE_VIEW_BAR,
+  isCompact,
   overlayLayout,
   type OverlayLayout,
   RIGHT_PANEL_WIDTH,
@@ -54,7 +56,7 @@ export function Workspace() {
   const dismissedProposal = useUi((s) => s.dismissedProposal)
   const notesOpen = useUi((s) => s.notesOpen)
   const right = rightPanel(snap, editorKind !== "none", dismissedProposal, notesOpen)
-  const [measure, layout] = useOverlayLayout()
+  const [measure, { layout, compact }] = useCanvasLayout()
   const [dragging, setDragging] = useState(false)
   const dock =
     right !== null ? (
@@ -93,44 +95,46 @@ export function Workspace() {
   }
 
   return (
-    <div
-      className="flex h-dvh flex-col overflow-hidden bg-background text-foreground"
-      onDragOver={(e) => {
-        if (!e.dataTransfer.types.includes("Files")) return
-        e.preventDefault()
-        if (!dragging) setDragging(true)
-      }}
-      onDragLeave={(e) => {
-        if (e.currentTarget === e.target || !e.relatedTarget) setDragging(false)
-      }}
-      onDrop={onDrop}
-    >
-      <TitleBar />
-      <main ref={measure} aria-label="Study" className="relative min-h-0 flex-1 overflow-hidden">
-        <PanelBoundary name="3D view">
-          {comparing ? (
-            <CompareView layout={layout} sidebar={sidebar} />
+    <CompactCanvas value={compact}>
+      <div
+        className="flex h-dvh flex-col overflow-hidden bg-background text-foreground"
+        onDragOver={(e) => {
+          if (!e.dataTransfer.types.includes("Files")) return
+          e.preventDefault()
+          if (!dragging) setDragging(true)
+        }}
+        onDragLeave={(e) => {
+          if (e.currentTarget === e.target || !e.relatedTarget) setDragging(false)
+        }}
+        onDrop={onDrop}
+      >
+        <TitleBar />
+        <main ref={measure} aria-label="Study" className="relative min-h-0 flex-1 overflow-hidden">
+          <PanelBoundary name="3D view">
+            {comparing ? (
+              <CompareView layout={layout} sidebar={sidebar} />
+            ) : (
+              <Viewport layout={layout} sidebar={sidebar} right={right} />
+            )}
+          </PanelBoundary>
+          {hasGeometry ? (
+            layout === "beside" ? (
+              <Overlays right={dock} />
+            ) : (
+              <StackedOverlays />
+            )
           ) : (
-            <Viewport layout={layout} sidebar={sidebar} right={right} />
+            <Lobby dragging={dragging} />
           )}
-        </PanelBoundary>
-        {hasGeometry ? (
-          layout === "beside" ? (
-            <Overlays right={dock} />
-          ) : (
-            <StackedOverlays />
-          )
-        ) : (
-          <Lobby dragging={dragging} />
-        )}
-      </main>
-      <CommandPalette />
-      <OpenPartDialog />
-      <ListDialog />
-      <CopyStudyDialog />
-      <ShortcutSheet />
-      <SettingsDialog />
-    </div>
+        </main>
+        <CommandPalette />
+        <OpenPartDialog />
+        <ListDialog />
+        <CopyStudyDialog />
+        <ShortcutSheet />
+        <SettingsDialog />
+      </div>
+    </CompactCanvas>
   )
 }
 
@@ -194,16 +198,21 @@ const atLeast = (px: number) => `calc-size(max-content, min(size, ${px}px))`
  * The canvas's layout from its width, measured where it is drawn: a gallery frame or a test can be
  * narrower than the window. Measured on attach as well as on resize, so the first paint is right.
  */
-function useOverlayLayout() {
+function useCanvasLayout() {
   const [layout, setLayout] = useState<OverlayLayout>("beside")
+  const [compact, setCompact] = useState(false)
   const measure = useCallback((el: HTMLElement | null) => {
     if (el === null) return
-    setLayout(overlayLayout(el.getBoundingClientRect().width))
+    const read = (width: number) => {
+      setLayout(overlayLayout(width))
+      setCompact(isCompact(width))
+    }
+    read(el.getBoundingClientRect().width)
     const watch = new ResizeObserver(([entry]) => {
-      if (entry) setLayout(overlayLayout(entry.contentRect.width))
+      if (entry) read(entry.contentRect.width)
     })
     watch.observe(el)
     return () => watch.disconnect()
   }, [])
-  return [measure, layout] as const
+  return [measure, { layout, compact }] as const
 }

@@ -109,6 +109,7 @@ export function CommandBar() {
   return (
     <nav
       aria-label="Commands"
+      data-canvas-bar
       className="float corner-smooth flex max-w-full items-center gap-0.5 rounded-full px-1.5"
       // The overlay's first row: the view cube sits below it (lib/panels).
       style={{ height: COMMAND_BAR_HEIGHT }}
