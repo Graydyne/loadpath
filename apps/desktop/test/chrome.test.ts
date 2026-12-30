@@ -21,9 +21,8 @@ describe("window chrome", () => {
     expect(c.titleBarOverlay).toMatchObject({ height: 44, color: "#00000000" })
   })
 
-  it("shows a test copy's title in the system's own title bar", () => {
-    const c = testCopyChrome("dark")
-    expect(c).toEqual({ backgroundColor: THEME_BACKGROUND.dark, title: "Loadpath test copy" })
+  it("keeps the system's title bar on a test copy, to show its title", () => {
+    expect(testCopyChrome("dark")).toEqual({ backgroundColor: THEME_BACKGROUND.dark })
   })
 
   it("keeps the native frame on Linux, where there is no overlay", () => {

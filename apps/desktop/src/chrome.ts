@@ -10,7 +10,7 @@ const SYMBOL_COLOR: Record<Theme, string> = { dark: "#d4d4d8", light: "#3f3f46" 
 
 type Chrome = Pick<
   BrowserWindowConstructorOptions,
-  "backgroundColor" | "title" | "titleBarStyle" | "trafficLightPosition" | "titleBarOverlay"
+  "backgroundColor" | "titleBarStyle" | "trafficLightPosition" | "titleBarOverlay"
 >
 
 /**
@@ -31,10 +31,9 @@ export const windowChrome = (platform: NodeJS.Platform, theme: Theme): Chrome =>
   return { backgroundColor }
 }
 
-/** A test copy keeps the system's title bar, which says what it is: nobody takes it for their app. */
+/** A test copy keeps the system's title bar, which says what it is (test-copy.ts). */
 export const testCopyChrome = (theme: Theme): Chrome => ({
   backgroundColor: THEME_BACKGROUND[theme],
-  title: "Loadpath test copy",
 })
 
 export const overlay = (theme: Theme) => ({

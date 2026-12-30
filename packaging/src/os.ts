@@ -5,7 +5,7 @@
  */
 import { execFileSync, spawn } from "node:child_process"
 import { createHash } from "node:crypto"
-import { chmodSync, statSync } from "node:fs"
+import { chmodSync, lstatSync, statSync } from "node:fs"
 import { freemem, totalmem } from "node:os"
 import { posix, win32 } from "node:path"
 
@@ -32,6 +32,8 @@ export interface RunResult {
 export type AgentEndpoint =
   | { readonly kind: "socket"; readonly dir: string; readonly path: string }
   | { readonly kind: "pipe"; readonly path: string }
+  /** No folder has a path short enough for a socket: clients read the token file alone. */
+  | { readonly kind: "none"; readonly why: string }
 
 /** A process with a listening socket. */
 export interface ListeningProcess {
@@ -57,6 +59,10 @@ export interface OsEffects {
   readonly chmod: (path: string, mode: number) => void
   /** Permission bits of a file (POSIX). */
   readonly mode: (path: string) => number
+  /** This user's numeric id; null on Windows. */
+  readonly uid: () => number | null
+  /** Whether `path` is a folder (no link) that this user owns and no other may enter. */
+  readonly ownedPrivately: (path: string) => boolean
   /** Bytes of physical memory. */
   readonly totalmem: () => number
   /** Bytes of physical memory the OS calls free. */
@@ -140,6 +146,15 @@ const realEffects = (): OsEffects => ({
   kill: (pid, signal) => process.kill(pid, signal),
   chmod: chmodSync,
   mode: (path) => statSync(path).mode & 0o777,
+  uid: () => process.getuid?.() ?? null,
+  ownedPrivately: (path) => {
+    try {
+      const info = lstatSync(path)
+      return info.isDirectory() && info.uid === process.getuid?.() && (info.mode & 0o077) === 0
+    } catch {
+      return false
+    }
+  },
   totalmem,
   freemem,
   startDetached: (file, env) =>
@@ -242,6 +257,49 @@ const linuxFootprint = (pid: number): FootprintProbe => ({
   parse: procStatusBytes,
 })
 
+/** The bytes a Unix socket's path may have: sockaddr_un's sun_path, less its closing NUL. */
+const SOCKET_PATH_MAX = { darwin: 103, linux: 107 } as const
+
+const folderId = (dir: string) => createHash("sha256").update(dir).digest("hex").slice(0, 16)
+
+/**
+ * The short folder the OS makes for this user alone: macOS's per-user cache (from the system, not
+ * $TMPDIR, which an agent's environment may lack or change), Linux's /run/user/<uid>. Null when
+ * it is not there or anyone else may enter it: never /tmp.
+ */
+const userFolder = (name: "darwin" | "linux", fx: OsEffects): string | null => {
+  const asked = name === "darwin" ? fx.run("getconf", ["DARWIN_USER_CACHE_DIR"]) : null
+  const dir = asked === null ? `/run/user/${String(fx.uid())}` : asked.output.trim()
+  return (asked === null || asked.status === 0) && dir.startsWith("/") && fx.ownedPrivately(dir)
+    ? dir
+    : null
+}
+
+/** The socket beside the token file, or in the user's short folder when its path would not fit. */
+const socketFor = (
+  name: "darwin" | "linux",
+  fx: OsEffects,
+  dir: string,
+  port: number,
+): AgentEndpoint => {
+  const most = SOCKET_PATH_MAX[name]
+  const socketIn = (folder: string) => {
+    const path = posix.join(folder, `${port}.sock`)
+    return Buffer.byteLength(path) <= most ? ({ kind: "socket", dir: folder, path } as const) : null
+  }
+  const beside = socketIn(posix.join(dir, "ipc"))
+  if (beside !== null) return beside
+  const own = userFolder(name, fx)
+  return (
+    (own === null
+      ? null
+      : socketIn(posix.join(own, `loadpath-${folderId(posix.resolve(dir))}`))) ?? {
+      kind: "none",
+      why: `a socket under ${dir} would have a path over ${most} bytes, and this user has no private short folder`,
+    }
+  )
+}
+
 const posixOs = (name: "darwin" | "linux", fx: OsEffects): Os => ({
   name,
   windows: false,
@@ -262,11 +320,7 @@ const posixOs = (name: "darwin" | "linux", fx: OsEffects): Os => ({
   },
   bareEnv: () => ({}),
   needsExecBit: true,
-  agentEndpoint: (dir, port) => ({
-    kind: "socket",
-    dir: posix.join(dir, "ipc"),
-    path: posix.join(dir, "ipc", `${port}.sock`),
-  }),
+  agentEndpoint: (dir, port) => socketFor(name, fx, dir, port),
   listeningProcess: (port) => {
     const r = fx.run("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-Fpc"])
     return r.status === 0 ? lsofProcess(r.output) : null
@@ -324,8 +378,7 @@ const windowsOs = (fx: OsEffects): Os => {
     needsExecBit: false,
     // Pipes share one machine-wide namespace: the folder's hash keeps users and folders apart.
     agentEndpoint: (dir, port) => {
-      const id = createHash("sha256").update(dir.toLowerCase()).digest("hex").slice(0, 16)
-      return { kind: "pipe", path: `\\\\.\\pipe\\loadpath-${id}-${port}` }
+      return { kind: "pipe", path: `\\\\.\\pipe\\loadpath-${folderId(dir.toLowerCase())}-${port}` }
     },
     listeningProcess: (port) => {
       const listed = fx.run("netstat", ["-ano", "-p", "TCP"])

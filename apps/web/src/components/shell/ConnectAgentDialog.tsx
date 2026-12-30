@@ -53,14 +53,11 @@ const LABEL: Readonly<Record<AgentClient, string>> = {
   gemini: "Gemini CLI",
 }
 
-/** A path under the home folder as people write it: ~/.cursor/mcp.json. */
-const tilde = (path: string): string => path.replace(/^\/(Users|home)\/[^/]+/, "~")
-
 /** What the row says about the agent, after its name. */
 const stateWords = (s: AgentClientStatus): { readonly text: string; readonly fail: boolean } => {
   if (s.state === "unreadable")
     return {
-      text: `${tilde(s.problem ?? `${s.path} cannot be read`)}. Fix it or move it aside to connect.`,
+      text: `${s.problem ?? "Its settings file cannot be read"}. Fix it or move it aside to connect.`,
       fail: true,
     }
   if (s.state === "broken") return { text: "Its Loadpath connector is gone", fail: true }

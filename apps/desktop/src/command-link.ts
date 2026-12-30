@@ -1,5 +1,5 @@
 import { lstatSync, mkdirSync, readlinkSync, realpathSync, renameSync, symlinkSync } from "node:fs"
-import { dirname, join, resolve } from "node:path"
+import { basename, dirname, join, resolve } from "node:path"
 import { errnoCode } from "@loadpath/tools"
 
 /*
@@ -53,7 +53,7 @@ export const linkState = (link: string, launcher: string): LinkState => {
     return { kind: "current" }
   return LAUNCHER_PATH.test(target)
     ? { kind: "stale", target }
-    : { kind: "taken", what: `a link to ${target}` }
+    : { kind: "taken", what: `a link to ${basename(target)}` }
 }
 
 /**
@@ -167,7 +167,6 @@ const tilde = (path: string, home: string) =>
 export const outcomeMessage = (
   outcome: LinkOutcome,
   context: {
-    readonly app: string
     readonly home: string
     /** Whether the link's folder is on the login shell's PATH; null when that is unknown. */
     readonly onPath: boolean | null
@@ -178,15 +177,15 @@ export const outcomeMessage = (
     return {
       type: "warning",
       message: "The loadpath command was not installed.",
-      detail: outcome.why,
+      detail: outcome.why.replaceAll(outcome.link, link),
     }
   const dir = tilde(dirname(outcome.link), context.home)
   const what =
     outcome.kind === "created"
-      ? `${link} now runs the command inside ${context.app}.`
+      ? `${link} now runs the command inside Loadpath.`
       : outcome.kind === "repointed"
-        ? `${link} pointed at ${outcome.previous}; it now runs the command inside ${context.app}.`
-        : `${link} already runs the command inside ${context.app}; nothing changed.`
+        ? `${link} pointed at another copy of Loadpath; it now runs the command inside this one.`
+        : `${link} already runs the command inside Loadpath; nothing changed.`
   const exportLine =
     dir === "~/.local/bin"
       ? 'export PATH="$HOME/.local/bin:$PATH"'

@@ -36,7 +36,7 @@ Take versions from the nearest `package.json` when they differ from this table.
 
 Drive the built app the way an agent would, through the accessibility tree, with [`agent-desktop`](https://github.com/vercel-labs/agent-desktop) (run `agent-desktop skills get desktop` and `agent-desktop skills get platform` once first).
 
-- Run your own instance (`LOADPATH_USER_DATA` and `LOADPATH_STUDY_DIR` in a scratch folder, and `--test-copy=<port>`, so it never asks port 7878), never the person's app. An unpackaged app is listed as `Electron`: find its window with `agent-desktop list-windows` and pass `--window-id`; a packaged one is `--app Loadpath`.
+- Run your own instance (`LOADPATH_USER_DATA` and `LOADPATH_STUDY_DIR` in a scratch folder), never the person's app, and always with `--test-copy=<port>`: it keeps off port 7878 and off the screen. Only when you must look at the window, `--test-copy=<port>,shown`, which marks it as a test copy. An unpackaged app is listed as `Electron`: find its window with `agent-desktop list-windows` and pass `--window-id`; a packaged one is `--app Loadpath`.
 - `agent-desktop snapshot --app Loadpath -i` lists the controls with refs; `agent-desktop click <ref>` presses one. Every web button should offer Click. If one offers only RightClick, ScrollTo and SetFocus, that is a bug (`apps/desktop/src/accessibility.ts`), not a reason to change how you click.
 - `agent-desktop screenshot --app Loadpath <path>` writes into the session scratchpad. Screenshots can hold private content: look, then delete them.
 - Never use `--headed`: it moves the person's real pointer and takes focus.

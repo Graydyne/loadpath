@@ -3,7 +3,7 @@ import { AGENT_PORT } from "@loadpath/contracts/desktop"
 import { freePort, testCopy } from "@loadpath/packaging/isolated-cli"
 import { tempDir } from "@loadpath/temp/testing"
 import { describe, expect, it } from "vitest"
-import { type LaunchInput, parseLaunch } from "../src/launch.ts"
+import { type LaunchInput, agentPortOf, parseLaunch } from "../src/launch.ts"
 
 const fromRepo: LaunchInput = {
   env: {},
@@ -33,21 +33,11 @@ describe("parseLaunch", () => {
           command: "node",
           args: [join("/repo", "apps", "cli", "bin", "loadpath.js"), "mcp"],
         },
-        agentPort: 7878,
-        testCopy: false,
+        testCopy: null,
         screenshot: null,
         fakeUpdate: null,
       },
     })
-  })
-
-  it("listens for agents on a port of its own from source, and never in an installed app", () => {
-    const env = { LOADPATH_AGENT_PORT: "7990" }
-    const dev = parseLaunch({ ...fromRepo, env })
-    expect(dev.ok && dev.config.agentPort).toBe(7990)
-    const installed = parseLaunch({ ...fromRepo, isPackaged: true, env })
-    expect(installed.ok && installed.config.agentPort).toBe(7878)
-    expect(parseLaunch({ ...fromRepo, env: { LOADPATH_AGENT_PORT: "x" } }).ok).toBe(false)
   })
 
   // The release checks open packaged apps while the person's own Loadpath holds AGENT_PORT.
@@ -67,20 +57,39 @@ describe("parseLaunch", () => {
           argv: [copy.file, ...copy.args],
           env: copy.env,
         })
-        expect(launch).toMatchObject({ ok: true, config: { agentPort: port, testCopy: true } })
+        expect(launch).toMatchObject({ ok: true, config: { testCopy: { port, shown: false } } })
+        expect(launch.ok && agentPortOf(launch.config)).toBe(port)
       }
     })
 
-    it("is never made by the environment: an installed app keeps the port agents look on", () => {
-      const env = { ...own, LOADPATH_AGENT_PORT: "7990", LOADPATH_TEST_COPY: "7990" }
-      expect(open([], env)).toMatchObject({
+    it("shows a window only when asked, still marked", () => {
+      expect(open(["--test-copy=7990,shown"])).toMatchObject({
         ok: true,
-        config: { agentPort: AGENT_PORT, testCopy: false },
+        config: { testCopy: { port: 7990, shown: true } },
       })
     })
 
+    it("is never made by the environment: any other app has the port agents look on", () => {
+      const env = { ...own, LOADPATH_AGENT_PORT: "7990", LOADPATH_TEST_COPY: "7990" }
+      for (const isPackaged of [true, false]) {
+        const launch = parseLaunch({ ...fromRepo, isPackaged, env })
+        expect(launch).toMatchObject({ ok: true, config: { testCopy: null } })
+        expect(launch.ok && agentPortOf(launch.config)).toBe(AGENT_PORT)
+      }
+    })
+
     it("does not start on the person's port, on no port, or in the person's folders", () => {
-      for (const port of [`=${AGENT_PORT}`, "", "=", "=0", "=x", "=70000", "=7990.5"])
+      for (const port of [
+        `=${AGENT_PORT}`,
+        "",
+        "=",
+        "=0",
+        "=x",
+        "=70000",
+        "=7990.5",
+        "=7990,",
+        "=7990,x",
+      ])
         expect(open([`--test-copy${port}`]), port).toMatchObject({ ok: false })
       for (const missing of Object.keys(own))
         expect(open(["--test-copy=7990"], { ...own, [missing]: "" })).toMatchObject({

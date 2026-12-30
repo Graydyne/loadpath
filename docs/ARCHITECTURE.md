@@ -1586,12 +1586,17 @@ app opens its agent server at every launch and closes it at quit (there is no se
 always on costs no safety: only processes on this computer can reach the port, only one that can
 read your token gets in, and web pages are turned away by the Origin check. If the desktop's port
 7878 is taken, the app still opens and its title bar says agents can't connect and why; it does
-not move to another port, because `--connect 127.0.0.1:7878` and the docs name that one. An app run from source takes
-`LOADPATH_AGENT_PORT`, to run beside the installed one. A packaged app ignores that variable, since
-one left in a shell would move the port and agents would no longer find the app. The release checks
-start one with the argument `--test-copy=<port>` instead (`testCopy` in
-`packaging/src/isolated-cli.ts`): it must be given folders of its own and a port other than 7878,
-and its window has the system's title bar, reading "Loadpath test copy".
+not move to another port, because `--connect 127.0.0.1:7878` and the docs name that one.
+
+**Test copies.** `--test-copy=<port>` runs any build, packaged or from source, beside a person's own
+Loadpath: agents reach it on that port, never 7878, and nothing of it is on the screen (no window, no
+dialog, no Dock icon, never the focus; `apps/desktop/src/test-copy.ts`), though its page draws and
+its buttons can be pressed through Chromium's `--remote-debugging-port`. `--test-copy=<port>,shown`
+opens a window behind the others, named "Loadpath test copy" in the system's title bar and in every
+dialog. It is one switch, so no launch has its own port without that, and an argument, since a
+variable left in a shell would move a person's app silently. It needs `LOADPATH_USER_DATA` and
+`LOADPATH_STUDY_DIR`. The packaging scripts start apps only this way (`testCopy` in
+`packaging/src/isolated-cli.ts`, held by its test).
 
 Each agent server keeps its token in two places for as long as it runs
 (`publishAgentToken`, `agent-token-keeper.ts` in the server), so one missing file never locks
@@ -1606,13 +1611,17 @@ agents out:
   by the server whose token it holds.
 - **The endpoint** (`agent-endpoint.ts`, named by `Os.agentEndpoint`). On macOS and Linux, a Unix
   socket at `<folder>/ipc/<port>.sock` inside an `ipc` folder the server makes mode 0700, owned by
-  the user, and refuses to use otherwise; on Windows, the named pipe
+  the user, and refuses to use otherwise. A socket's path must fit in 103 bytes (107 on Linux);
+  where the folder's is longer (a home on a network drive), it is `loadpath-<hash of the folder>`
+  in the short folder the OS keeps for this user alone (`getconf DARWIN_USER_CACHE_DIR`,
+  `/run/user/<uid>`), never /tmp, and none at all if others may enter that. On Windows, the named pipe
   `\\.\pipe\loadpath-<hash of the folder>-<port>`. A client writes `{"port": <port>}` and a newline;
   the server answers with the same `{ port, token, pid }` and closes. A request for another port,
   or no request, gets nothing.
 
-Problems keeping either are logged and shown, never swallowed: the app's title bar says what is
-wrong (`AgentServer.problem`), and `loadpath serve` prints it. Reconnect Agents (the app menu,
+Problems keeping either are logged, never swallowed, and `loadpath serve` prints them. Agents need
+only one of the two, so the app's title bar speaks (`AgentServer.problem`) only when both are gone,
+in plain words; `loadpath doctor` warns when one is. Reconnect Agents (the app menu,
 and the title bar's agent menu) closes every agent connection with WebSocket code 1012 and a
 reason that says to call again, then listens on the same port with a new token, written afresh;
 the MCP bridge passes that reason on and connects again on the next call.

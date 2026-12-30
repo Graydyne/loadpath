@@ -14,26 +14,35 @@ interface AppCheck {
   readonly detail: string
 }
 
+/** GET /health of a desktop app (apps/server/src/server.ts). */
+interface Health {
+  readonly update?: { readonly running: string }
+}
+
 const POLL_MS = 100
 /** How long an app asked to stop has before it is killed. */
 const STOP_MS = 5_000
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms))
 
-/** What an agent gets from the copy's own server now: null when it let the agent in, else why not. */
-const agentProblem = async (copy: TestCopy): Promise<string | null> => {
-  try {
-    const kept = readFileSync(join(copy.userData, `agent-token-${copy.port}`), "utf8")
-    const { token } = JSON.parse(kept) as { token: string }
-    const reply = await fetch(`http://127.0.0.1:${copy.port}/health`, {
-      headers: { Authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(2_000),
-    })
-    return reply.status === 200 ? null : `its server answered ${reply.status}`
-  } catch (error) {
-    return error instanceof Error ? error.message : String(error)
-  }
+/** What the copy's own server says to an agent holding its token; throws why it says nothing. */
+export const agentAnswer = async (copy: TestCopy): Promise<Health> => {
+  const kept = readFileSync(join(copy.userData, `agent-token-${copy.port}`), "utf8")
+  const { token } = JSON.parse(kept) as { token: string }
+  const reply = await fetch(`http://127.0.0.1:${copy.port}/health`, {
+    headers: { Authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(2_000),
+  })
+  if (reply.status !== 200) throw new Error(`its server answered ${reply.status}`)
+  return (await reply.json()) as Health
 }
+
+/** Null when an agent gets in, else why not. */
+const agentProblem = (copy: TestCopy): Promise<string | null> =>
+  agentAnswer(copy).then(
+    () => null,
+    (error: unknown) => (error instanceof Error ? error.message : String(error)),
+  )
 
 export const openApp = async (
   copy: TestCopy,

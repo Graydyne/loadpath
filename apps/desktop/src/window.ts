@@ -90,7 +90,7 @@ export const createMainWindow = (
     minHeight: 600,
     show: false,
     title: "Loadpath",
-    ...(testCopy ? testCopyChrome(theme) : windowChrome(currentOs().name, theme)),
+    ...(testCopy !== null ? testCopyChrome(theme) : windowChrome(currentOs().name, theme)),
     webPreferences: {
       preload: join(import.meta.dirname, "..", "preload", "preload.cjs"),
       contextIsolation: true,
@@ -101,7 +101,6 @@ export const createMainWindow = (
       spellcheck: false,
     },
   })
-  if (testCopy) window.on("page-title-updated", (event) => event.preventDefault())
   window.once("ready-to-show", () => window.show())
   void window.loadURL(rendererEntry(renderer))
   return window

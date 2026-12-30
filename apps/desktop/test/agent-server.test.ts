@@ -49,6 +49,7 @@ const launch = async (
   const userData = tempDir("loadpath-ud-")
   prepare?.(userData)
   const statuses: AgentServer[] = []
+  const logged: string[] = []
   const core = await startCore({
     workDir,
     samplesDir: workDir,
@@ -62,11 +63,11 @@ const launch = async (
     printPdf: () => Promise.reject(new Error("No PDF printing in this test.")),
     paper: "A4",
     onAgentServer: (status) => statuses.push(status),
-    log: () => undefined,
+    log: (line) => logged.push(line),
     ...(app === undefined ? {} : { app }),
   })
   closeCore = core.close
-  return { core, userData, statuses, tokenFile: join(userData, `agent-token-${port}`) }
+  return { core, userData, logged, statuses, tokenFile: join(userData, `agent-token-${port}`) }
 }
 
 /** The token `loadpath mcp` reads from the app's token file. */
@@ -223,7 +224,7 @@ describe("agent server redundancy", () => {
 
   it("hands agents the token through the socket when there is no file", async () => {
     const port = await freePort()
-    const { core, userData } = await launch(port, (at) => {
+    const { core, userData, logged } = await launch(port, (at) => {
       // A folder the app cannot write a file in, but whose socket folder already exists.
       mkdirSync(join(at, "ipc"), { mode: 0o700 })
       chmodSync(at, 0o500)
@@ -231,9 +232,9 @@ describe("agent server redundancy", () => {
     try {
       const status = core.agentServer()
       expect(status).toMatchObject({ state: "listening", port })
-      expect(status.state === "listening" && status.problem).toMatch(
-        /^Could not write the agent token file .*Agents still get the token from /,
-      )
+      // Agents connect as ever, so nobody is alarmed; the log has the detail.
+      expect(status).toMatchObject({ problem: null })
+      expect(logged.join("\n")).toMatch(/Could not write the agent token file .*EACCES/)
       const found = await findAgentToken([userData], port)
       expect(found?.from).toBe(join(userData, "ipc", `${port}.sock`))
       const agent = await connectAgent(port, found?.entry.token ?? "")

@@ -66,6 +66,7 @@ const healthy = (overrides: Partial<DoctorEnv> = {}): DoctorEnv => {
     hello: async () =>
       Result.succeed({ version: "0.1.3", protocol: RPC_PROTOCOL, connector: null }),
     agentPort: 7878,
+    backupProblem: async () => null,
     lookUpToken: async () =>
       Result.succeed({ token: "t", from: join(tokenDir, "agent-token-7878"), via: "file" }),
     ...overrides,
@@ -329,6 +330,17 @@ describe("loadpath doctor", () => {
     // Not also "No Loadpath server is running": one is, and the check above says what is wrong.
     expect(checks.map((c) => c.id)).not.toContain("server")
     expect(doctorExit(checks)).toBe(1)
+  })
+
+  it("warns, and does not fail, when only the way without a file is closed", async () => {
+    const checks = await runDoctor(
+      healthy({ backupProblem: async () => "/u/.loadpath/ipc/7878.sock does not answer" }),
+    )
+    expect(byId(checks, "agent-port:7878")).toMatchObject({
+      status: "warn",
+      message: expect.stringContaining("/u/.loadpath/ipc/7878.sock does not answer"),
+    })
+    expect(doctorExit(checks)).toBe(0)
   })
 
   it("warns when agents get the token from the socket only, the file being gone", async () => {

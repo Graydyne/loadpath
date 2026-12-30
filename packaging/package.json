@@ -32,7 +32,8 @@
   "devDependencies": {
     "@loadpath/contracts": "workspace:*",
     "@types/js-yaml": "^4.0.9",
-    "js-yaml": "^4.3.2"
+    "js-yaml": "^4.3.2",
+    "playwright-core": "catalog:"
   },
   "license": "MIT OR Apache-2.0"
 }

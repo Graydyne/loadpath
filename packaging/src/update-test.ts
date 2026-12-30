@@ -7,15 +7,16 @@
  * build  checks out each commit in <folder> and makes its signed app (heavy: run it under
  *        scripts/heavy.sh), with another name and id than Loadpath's, updating from a port of its
  *        own on this computer. Nothing is notarised: Squirrel.Mac checks only the signature.
- * run    serves the newer app and starts the older one. Press Install, then Restart to update, in
- *        its title bar. Once the newer app is in its place, run starts that with the same folders,
- *        so its tabs come back, and says "updated". Ctrl-C (or SIGTERM to the PID it prints, which
- *        is the server's own) stops everything it started and removes what it made outside
- *        <folder>, with the launchd job Squirrel made for the test app.
+ * run    serves the newer app and starts the older one, opens studies in tabs, presses Install and
+ *        then Restart, and once the newer app is in its place starts that with the same folders:
+ *        it must be the new version, let an agent in, and show the same tabs. Exits 0 when all of
+ *        that held. It stops everything it started, however it ends, and removes what it made
+ *        outside <folder>, with the launchd job Squirrel made for the test app.
  *
- * No app here reaches the person's Loadpath. Each starts as a test copy on a port of its own
- * (isolated-cli.ts). Versions before 0.1.16 do not know --test-copy, and Squirrel passes no
- * argument, so every version is also built with another port in place of AGENT_PORT.
+ * Nothing shows on the person's screen, and nothing here reaches their Loadpath: each app is a
+ * hidden test copy on a port of its own (isolated-cli.ts), and its real buttons are pressed through
+ * Chromium's debugging port. Versions before 0.1.16 do not know --test-copy, and Squirrel passes no
+ * argument, so every version is also built apart (buildApart): the only changes to its code.
  *
  * Squirrel opens the new version itself, with the person's real HOME: it would find their agents'
  * configs and projects. Two guards stop that. A sentinel, a copy of the newer app, holds the
@@ -24,6 +25,7 @@
  */
 import { type ChildProcess, execFileSync, spawn } from "node:child_process"
 import {
+  copyFileSync,
   createReadStream,
   existsSync,
   mkdirSync,
@@ -39,7 +41,9 @@ import { homedir } from "node:os"
 import { basename, dirname, join, resolve } from "node:path"
 import { parseArgs } from "node:util"
 import { fileURLToPath } from "node:url"
+import { type Page, chromium } from "playwright-core"
 import { type TestCopy, freePort, ownPort, testCopy } from "./isolated-cli.ts"
+import { agentAnswer } from "./open-app.ts"
 import { IDENTITY_ENV, chooseSigning } from "./signing.ts"
 import { processesIn } from "./smoke.ts"
 
@@ -53,6 +57,13 @@ const BUNDLE = `${NAME}.app`
 const WATCH_MS = 300
 /** How long Squirrel has to open the new version, before run does. */
 const RELAUNCH_MS = 20_000
+
+/** How long the app has for one thing a person would wait for. */
+const STEP_MS = 30_000
+/** How long the update has to download, be checked by Squirrel and be offered. */
+const DOWNLOAD_MS = 120_000
+/** How long Squirrel has to put the new version in place once the app has quit. */
+const INSTALL_MS = 120_000
 
 const executable = (app: string) => join(app, "Contents", "MacOS", NAME)
 
@@ -95,6 +106,28 @@ export const withAgentPort = (contracts: string, port: number): string => {
   return contracts.replace(line, `export const AGENT_PORT = ${port}`)
 }
 
+/** The app's main module, off the screen however it is started (apps/desktop/src/test-copy.ts). */
+export const withHiddenStart = (main: string): string => `import "./hidden-start.ts"\n${main}`
+
+const HIDDEN_START = `import { BrowserWindow, app, dialog } from "electron"
+import { keepApart } from "./test-copy.ts"
+keepApart({ app, BrowserWindow, dialog }, { shown: false }, console.warn)
+`
+
+const edit = (file: string, change: (text: string) => string) =>
+  writeFileSync(file, change(readFileSync(file, "utf8")))
+
+/** Change a version's checkout so its app takes `agentPort` and stays off the screen by itself. */
+const buildApart = (source: string, agentPort: number) => {
+  edit(join(source, "packages", "contracts", "src", "desktop.ts"), (text) =>
+    withAgentPort(text, agentPort),
+  )
+  const desktop = join(source, "apps", "desktop", "src")
+  edit(join(desktop, "main.ts"), withHiddenStart)
+  writeFileSync(join(desktop, "hidden-start.ts"), HIDDEN_START)
+  copyFileSync(join(REPO, "apps", "desktop", "src", "test-copy.ts"), join(desktop, "test-copy.ts"))
+}
+
 const build = async (dir: string, commits: { readonly old: string; readonly new: string }) => {
   mkdirSync(dir, { recursive: true })
   const signing = chooseSigning(true, process.env)
@@ -113,8 +146,7 @@ const build = async (dir: string, commits: { readonly old: string; readonly new:
       })
     // A checkout of its own has no signing.local.json, so nothing here is notarised.
     run("git", ["worktree", "add", "--detach", source, commit], REPO)
-    const contracts = join(source, "packages", "contracts", "src", "desktop.ts")
-    writeFileSync(contracts, withAgentPort(readFileSync(contracts, "utf8"), agentPort))
+    buildApart(source, agentPort)
     run("bun", ["install", "--frozen-lockfile"])
     run("cp", ["-cR", join(REPO, "packaging", "build"), join(source, "packaging", "build")])
     run("node", [
@@ -126,6 +158,8 @@ const build = async (dir: string, commits: { readonly old: string; readonly new:
       `-c.appId=${APP_ID}`,
       `-c.productName=${NAME}`,
       `-c.extraMetadata.productName=${NAME}`,
+      // Never in the Dock, not even while Squirrel's own launch of it starts and quits.
+      "-c.mac.extendInfo.LSUIElement=true",
     ])
     run("git", ["worktree", "remove", "--force", source], REPO)
   }
@@ -169,6 +203,77 @@ const versionOf = (app: string): string | null => {
 
 const isRunning = (child: ChildProcess) => child.exitCode === null && child.signalCode === null
 
+/** The page of the hidden app whose debugging port is `port`. */
+const pageOf = async (port: number): Promise<Page> => {
+  const deadline = Date.now() + STEP_MS
+  for (;;) {
+    try {
+      const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`)
+      const page = browser.contexts()[0]?.pages()[0]
+      if (page === undefined) throw new Error("The app opened no page.")
+      page.setDefaultTimeout(STEP_MS)
+      // The app offers to connect agents once, over whatever is open: close it, as a person would.
+      const offer = page.getByRole("dialog", { name: "Connect your agent" })
+      await page.addLocatorHandler(offer, () =>
+        offer.getByRole("button", { name: "Close" }).click(),
+      )
+      return page
+    } catch (error) {
+      if (Date.now() > deadline) throw error
+      await sleep(WATCH_MS)
+    }
+  }
+}
+
+/** The study tabs as a person sees them, left to right, the one shown in brackets. */
+const tabsOf = async (page: Page): Promise<string> => {
+  const tabs = await page.getByRole("tablist", { name: "Study tabs" }).getByRole("tab").all()
+  const names = await Promise.all(
+    tabs.map(async (tab) => {
+      const name = (await tab.getAttribute("aria-label")) ?? ""
+      return (await tab.getAttribute("aria-selected")) === "true" ? `[${name}]` : name
+    }),
+  )
+  return names.join(", ")
+}
+
+/** Wait until the tabs are `wanted`; throws what they are instead. */
+const waitForTabs = async (page: Page, wanted: string) => {
+  const deadline = Date.now() + STEP_MS
+  for (;;) {
+    const now = await tabsOf(page)
+    if (now === wanted) return
+    if (Date.now() > deadline) throw new Error(`The tabs are ${now}, not ${wanted}.`)
+    await sleep(WATCH_MS)
+  }
+}
+
+const TABS = "l-bracket, [robot-arm-link], Projects"
+
+/** Two studies and an empty tab, the middle one shown. */
+const openTabs = async (page: Page) => {
+  await page.getByRole("button", { name: "L-bracket" }).click()
+  await waitForTabs(page, "[l-bracket]")
+  await page.getByRole("button", { name: "New tab" }).click()
+  await page.getByRole("button", { name: "Open a sample" }).click()
+  await page.getByRole("menuitem", { name: /robot arm/i }).click()
+  await waitForTabs(page, "l-bracket, [robot-arm-link]")
+  await page.getByRole("button", { name: "New tab" }).click()
+  await waitForTabs(page, "l-bracket, robot-arm-link, [Projects]")
+  await page.getByRole("tab", { name: "robot-arm-link" }).click()
+  await waitForTabs(page, TABS)
+}
+
+const installUpdate = async (page: Page) => {
+  await page.getByRole("button", { name: "Update available" }).click()
+  await page.getByRole("button", { name: "Install", exact: true }).click()
+  const ready = page.getByRole("button", { name: "Restart to update" })
+  await ready.waitFor({ timeout: DOWNLOAD_MS })
+  const restart = page.getByRole("button", { name: "Restart", exact: true })
+  if (!(await restart.isVisible())) await ready.click()
+  await restart.click()
+}
+
 const run = async (dir: string) => {
   const port = await ownPort(Number(readFileSync(join(dir, "port"), "utf8")))
   if (port === null) throw new Error("The port the apps were built for is in use: build again.")
@@ -197,9 +302,13 @@ const run = async (dir: string) => {
 
   const children: ChildProcess[] = []
   const ours = new Set<number>()
-  const start = (name: string, copy: TestCopy) => {
+  const start = (name: string, copy: TestCopy, debugPort?: number) => {
+    const debug = debugPort === undefined ? [] : [`--remote-debugging-port=${debugPort}`]
     const log = openSync(join(work, `${name}.log`), "w")
-    const child = spawn(copy.file, copy.args, { env: copy.env, stdio: ["ignore", log, log] })
+    const child = spawn(copy.file, [...copy.args, ...debug], {
+      env: copy.env,
+      stdio: ["ignore", log, log],
+    })
     children.push(child)
     if (child.pid !== undefined) ours.add(child.pid)
     console.warn(
@@ -210,49 +319,59 @@ const run = async (dir: string) => {
 
   const stop = new AbortController()
   for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => stop.abort())
+  const stopped = new Promise<never>((_, fail) =>
+    stop.signal.addEventListener("abort", () => fail(new Error("Stopped."))),
+  )
+  const relaunched = new Set<number>()
+  const watch = setInterval(() => {
+    const listing = execFileSync("ps", ["-axo", "pid=,args="], { encoding: "utf8" })
+    for (const pid of strayCopies(listing, executable(installed), ours)) {
+      process.kill(pid, "SIGKILL")
+      relaunched.add(pid)
+      console.warn(`killed PID ${pid}: Squirrel opened the new version`)
+    }
+  }, WATCH_MS)
   const server = await serve(join(dir, "new"), port)
   console.warn(`server: PID ${process.pid}, port ${port}`)
-  try {
+
+  const update = async () => {
     // The folder a launch without our variables uses: this copy holds its lock.
     const [unnamed] = testAppFolders(homedir())
-    const sentinel = join(work, "sentinel-folders")
+    const sentinel = join(work, "s")
     start("sentinel", testCopy(executable(guard), sentinel, await freePort(), process.env, unnamed))
     // Both versions, one after the other, with the same folders.
-    const app = testCopy(
-      executable(installed),
-      join(work, "folders"),
-      await freePort(),
-      process.env,
-    )
-    const old = start("old", app)
+    const app = testCopy(executable(installed), join(work, "a"), await freePort(), process.env)
+    const before = await freePort()
+    const old = start("old", app, before)
     console.warn(`old app: version ${String(versionOf(installed))}, to become ${String(wanted)}`)
-    console.warn(`a version before 0.1.16 listens for agents on ${builtPort} instead`)
-    let replacedAt: number | null = null
-    let updated: ChildProcess | null = null
-    let relaunched = false
-    while (!stop.signal.aborted) {
-      const listing = execFileSync("ps", ["-axo", "pid=,args="], { encoding: "utf8" })
-      for (const pid of strayCopies(listing, executable(installed), ours)) {
-        process.kill(pid, "SIGKILL")
-        relaunched = true
-        console.warn(`killed PID ${pid}: Squirrel opened the new version`)
-      }
-      if (replacedAt === null && !isRunning(old) && versionOf(installed) === wanted) {
-        replacedAt = Date.now()
-        console.warn(`replaced: ${String(wanted)} is installed`)
-      }
-      if (
-        updated === null &&
-        replacedAt !== null &&
-        (relaunched || Date.now() - replacedAt > RELAUNCH_MS)
-      ) {
-        execFileSync("codesign", ["--verify", "--deep", "--strict", installed])
-        updated = start("updated", app)
-        console.warn("updated: check its window, then stop this with Ctrl-C")
-      }
+    const page = await pageOf(before)
+    await openTabs(page)
+    console.warn(`old app: tabs ${TABS}`)
+    await installUpdate(page)
+
+    const deadline = Date.now() + INSTALL_MS
+    while (isRunning(old) || versionOf(installed) !== wanted) {
+      if (Date.now() > deadline) throw new Error("Squirrel did not replace the app.")
       await sleep(WATCH_MS)
     }
+    console.warn(`replaced: ${String(wanted)} is installed`)
+    const replacedAt = Date.now()
+    while (relaunched.size === 0 && Date.now() - replacedAt < RELAUNCH_MS) await sleep(WATCH_MS)
+    execFileSync("codesign", ["--verify", "--deep", "--strict", installed])
+
+    const after = await freePort()
+    start("updated", app, after)
+    await waitForTabs(await pageOf(after), TABS)
+    const { update: running } = await agentAnswer(app)
+    if (running?.running !== wanted)
+      throw new Error(`The updated app says it is ${String(running?.running)}.`)
+    console.warn(`pass: ${wanted} runs, lets an agent in on port ${app.port}, and shows ${TABS}`)
+  }
+
+  try {
+    await Promise.race([update(), stopped])
   } finally {
+    clearInterval(watch)
     for (const child of children) if (isRunning(child)) child.kill("SIGTERM")
     for (let i = 0; i < 50 && children.some(isRunning); i++) await sleep(200)
     for (const child of children) if (isRunning(child)) child.kill("SIGKILL")
@@ -280,4 +399,8 @@ const main = async () => {
   )
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) await main()
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  await main()
+  // A page whose app has gone keeps its connection open.
+  process.exit()
+}

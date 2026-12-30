@@ -6,6 +6,7 @@ import {
   type Paper,
   type PrintPdf,
   type RunningServer,
+  type TokenProblem,
   type ToolPaths,
   type Trash,
   type Workspace,
@@ -85,7 +86,7 @@ const listenError = (error: unknown, port: number): string => {
   const code = error instanceof Error && "code" in error ? error.code : undefined
   if (code === "EADDRINUSE") return `Port ${port} is in use by another app.`
   if (code === "EACCES") return `Not allowed to listen on port ${port}.`
-  return `Could not listen on port ${port}: ${error instanceof Error ? error.message : String(error)}`
+  return `Loadpath could not use port ${port}.`
 }
 
 /** How long the program holding the port has to answer: it is on this computer, and launch waits. */
@@ -102,6 +103,16 @@ const portProblem = async (error: unknown, port: number): Promise<string> => {
 
 /** What agents connected when Reconnect Agents is chosen are told (at most 123 bytes). */
 const RECONNECT_GOODBYE = "Loadpath restarted its agent server. Call the tool again to reconnect."
+
+/**
+ * What a person is told of a token problem. The token is kept in two places, a file and a socket,
+ * and agents need one: with one gone they connect as ever, so only the log and `loadpath doctor`
+ * say so.
+ */
+const LOCKED_OUT =
+  "Agents can't connect, because Loadpath can't write in its settings folder. Check that the disk isn't full and that you may change that folder."
+const told = (problem: TokenProblem | null): string | null =>
+  problem?.lockedOut === true ? LOCKED_OUT : null
 
 interface OpenAgentServer {
   readonly status: AgentServer
@@ -124,6 +135,7 @@ const openAgentServer = async (
   try {
     agents = await startServer({ ...served, port, host: "127.0.0.1", token })
   } catch (error) {
+    log(`agent server: ${error instanceof Error ? error.message : String(error)}`)
     return {
       status: { state: "failed", port, error: await portProblem(error, port) },
       close: () => Promise.resolve(),
@@ -135,7 +147,8 @@ const openAgentServer = async (
     port: agents.port,
     token,
     onProblem: (next) => {
-      if (opened) onProblem(next?.message ?? null)
+      log(`agent token: ${next?.message ?? "agents find it in both places again."}`)
+      if (opened) onProblem(told(next))
     },
     onRepair: log,
   })
@@ -144,7 +157,7 @@ const openAgentServer = async (
     status: {
       state: "listening",
       port: agents.port,
-      problem: published.problem()?.message ?? null,
+      problem: told(published.problem()),
     },
     close: async (goodbye) => {
       await published.close()
@@ -202,7 +215,7 @@ export const startCore = async (options: CoreOptions): Promise<Core> => {
       options.agentPort,
       options.tokenDir,
       (problem) => {
-        if (status.state !== "listening") return
+        if (status.state !== "listening" || status.problem === problem) return
         set({ ...status, problem })
         options.onAgentServer(status)
       },

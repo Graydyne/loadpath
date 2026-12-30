@@ -25,7 +25,6 @@ const status = (
   label,
   found: true,
   state: "none",
-  path: `/Users/maya/.${client}/config`,
   problem: null,
   ...over,
 })
@@ -38,8 +37,7 @@ const LISTED: AgentClients = {
     status("codex", "Codex", { found: false }),
     status("gemini", "Gemini CLI", {
       state: "unreadable",
-      path: "/Users/maya/.gemini/settings.json",
-      problem: "/Users/maya/.gemini/settings.json is not valid JSON",
+      problem: "settings.json is not valid JSON",
     }),
   ],
   repaired: [],
@@ -133,7 +131,7 @@ describe("Connect your agent in the desktop app", () => {
     await expect
       .element(
         row("Gemini CLI").getByText(
-          "~/.gemini/settings.json is not valid JSON. Fix it or move it aside to connect.",
+          "settings.json is not valid JSON. Fix it or move it aside to connect.",
           { exact: true },
         ),
       )

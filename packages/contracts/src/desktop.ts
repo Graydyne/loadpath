@@ -21,7 +21,7 @@ export const AgentServerSchema = Schema.Union([
   Schema.Struct({
     state: Schema.Literal("listening"),
     port: Schema.Int,
-    /** What keeps agents from the token, in a sentence ("Could not write …"); null when nothing. */
+    /** Why no agent can get the token, in a sentence to show as it is; null while they can. */
     problem: Schema.NullOr(Schema.String),
   }),
   /** It could not listen; `error` says why and what to do, in whole sentences to show as they are. */
@@ -50,8 +50,6 @@ export const AgentClientStatusSchema = Schema.Struct({
    * is gone. `none`: no Loadpath entry. `unreadable`: the file is not valid, and is left alone.
    */
   state: Schema.Literals(["connected", "broken", "none", "unreadable"]),
-  /** Its config file. */
-  path: Schema.String,
   /** Why the file is unreadable, in a sentence; null otherwise. */
   problem: Schema.NullOr(Schema.String),
 })

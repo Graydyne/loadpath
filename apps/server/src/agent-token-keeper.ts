@@ -70,7 +70,8 @@ export const publishAgentToken = async (options: PublishOptions): Promise<Publis
   const { dir, port, token } = options
   const os = options.os ?? currentOs()
   const file = join(dir, agentTokenFile(port))
-  const where = os.agentEndpoint(dir, port).path
+  const at = os.agentEndpoint(dir, port)
+  const where = at.kind === "none" ? "a socket" : at.path
   let endpoint: TokenEndpoint | null = null
   let fileError: string | null = null
   let endpointError: string | null = null

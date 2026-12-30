@@ -1,6 +1,6 @@
-import { chmodSync, existsSync, mkdirSync, statSync, writeFileSync } from "node:fs"
+import { chmodSync, existsSync, mkdirSync, statSync, symlinkSync, writeFileSync } from "node:fs"
 import { connect } from "node:net"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { tempDir } from "@loadpath/temp/testing"
 import { currentOs } from "@loadpath/tools"
 import { afterEach, describe, expect, it } from "vitest"
@@ -75,6 +75,25 @@ describe("the agent token endpoint", () => {
     writeFileSync(join(at, "ipc", "7878.sock"), "stale")
     await serve(at, 7878)
     expect(await askAgentToken(at, 7878, os)).toEqual(entry(7878))
+  })
+
+  it("answers for a folder whose path is too long for a socket", async () => {
+    const at = join(dir(), "a home folder on a network drive".repeat(4))
+    const served = await serve(at, 7878)
+    expect(Buffer.byteLength(served.where)).toBeLessThanOrEqual(103)
+    expect(statSync(dirname(served.where)).mode & 0o777).toBe(0o700)
+    expect(await askAgentToken(at, 7878, os)).toEqual(entry(7878))
+    await served.close()
+    closers.length = 0
+    expect(existsSync(dirname(served.where))).toBe(false)
+  })
+
+  it("refuses a socket folder that is a link to somewhere else", async () => {
+    const at = dir()
+    const elsewhere = dir()
+    symlinkSync(elsewhere, join(at, "ipc"))
+    await expect(serve(at, 7878)).rejects.toThrow(/not a folder/)
+    expect(existsSync(join(elsewhere, "7878.sock"))).toBe(false)
   })
 
   it("is gone when the server closes, and asking then finds nothing", async () => {

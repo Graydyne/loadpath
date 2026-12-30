@@ -3,7 +3,7 @@ import { writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import { basename, join } from "node:path"
 import { applicationsOf } from "@loadpath/cli/mcp-clients"
-import { loadpathError, releaseNotesUrl } from "@loadpath/contracts"
+import { loadpathError, personWords, releaseNotesUrl } from "@loadpath/contracts"
 import type { Bootstrap } from "@loadpath/contracts/desktop"
 import { envFolderLimits, mergeFolderLimits, paperFor, tabTitle } from "@loadpath/server"
 import {
@@ -26,7 +26,7 @@ import {
 } from "./agent-connections.ts"
 import { followPaused, pauseAgents } from "./agent-pause.ts"
 import { ipcMainSide, push } from "./ipc.ts"
-import { type LaunchConfig, parseLaunch } from "./launch.ts"
+import { type LaunchConfig, agentPortOf, parseLaunch } from "./launch.ts"
 import { commandLineTool } from "./command-line-tool.ts"
 import { transientLocation } from "./command-link.ts"
 import { buildMenu } from "./menu.ts"
@@ -35,6 +35,7 @@ import { isRendererUrl, serverAllowedOrigins } from "./protocol.ts"
 import { electronPrinter } from "./pdf.ts"
 import { startCore } from "./server.ts"
 import { followSolves, solving } from "./solves.ts"
+import { keepApart } from "./test-copy.ts"
 import { type UnsavedPrompt, createUnsavedGuard } from "./unsaved.ts"
 import { createMainWindow, hardenSessions, registerAppScheme } from "./window.ts"
 import { electronUpdater, systemClock } from "./updates/electron.ts"
@@ -109,7 +110,7 @@ const electronPrompt = (parent: () => BrowserWindow | null): UnsavedPrompt => {
       const options = {
         type: "error" as const,
         message: "The study was not saved.",
-        detail: message,
+        detail: personWords(message),
       }
       await on(
         (w) => dialog.showMessageBox(w, options),
@@ -194,7 +195,7 @@ const run = async (config: LaunchConfig, host: Host) => {
     connector: config.connector,
     tools,
     allowedOrigins: serverAllowedOrigins(config.renderer),
-    agentPort: config.agentPort,
+    agentPort: agentPortOf(config),
     tokenDir: app.getPath("userData"),
     recoveryDir: join(app.getPath("userData"), "recovery"),
     printPdf: electronPrinter,
@@ -210,7 +211,7 @@ const run = async (config: LaunchConfig, host: Host) => {
         return Result.fail(
           loadpathError(
             "WriteFailed",
-            `Could not move ${basename(path)} to the Trash: ${error instanceof Error ? error.message : String(error)}.`,
+            `Could not move ${basename(path)} to the Trash: ${personWords(error instanceof Error ? error.message : String(error))}.`,
             "Move it to the Trash in Finder; nothing was deleted.",
           ),
         )
@@ -255,7 +256,7 @@ const run = async (config: LaunchConfig, host: Host) => {
     const ask = {
       type: "question" as const,
       message: "Restart Loadpath to use the new projects folder?",
-      detail: `Projects are kept in ${folder} from the next launch. The ones in ${projectsFolder} stay there.`,
+      detail: `Projects are kept in “${basename(folder)}” from the next launch. The ones in “${basename(projectsFolder)}” stay there.`,
       buttons: ["Restart Now", "Later"],
       defaultId: 0,
       cancelId: 1,
@@ -378,7 +379,7 @@ const run = async (config: LaunchConfig, host: Host) => {
   let repaired: readonly string[] = []
   if (app.isPackaged) {
     try {
-      repaired = repairClients(connections)
+      repaired = repairClients(connections, (line) => log(`agent configs: ${line}`))
     } catch (error) {
       log(`agent configs: ${error instanceof Error ? error.message : String(error)}`)
     }
@@ -440,7 +441,7 @@ const run = async (config: LaunchConfig, host: Host) => {
     nativeTheme.themeSource = theme
     for (const w of BrowserWindow.getAllWindows()) {
       w.setBackgroundColor(THEME_BACKGROUND[theme])
-      if (os.windows && !config.testCopy) w.setTitleBarOverlay(overlay(theme))
+      if (os.windows && config.testCopy === null) w.setTitleBarOverlay(overlay(theme))
     }
     if (prefs.theme !== theme) {
       prefs = { ...prefs, theme }
@@ -569,6 +570,8 @@ const main = (host: Host): Promise<number> => {
     exitApp(2)
     return running
   }
+  if (launch.config.testCopy !== null)
+    keepApart({ app, BrowserWindow, dialog }, launch.config.testCopy, log)
   if (!app.requestSingleInstanceLock()) {
     app.quit()
     return running
@@ -587,7 +590,10 @@ const main = (host: Host): Promise<number> => {
     .then(() => run(launch.config, host))
     .catch((error: unknown) => {
       console.error("Loadpath failed to start:", error)
-      dialog.showErrorBox("Loadpath failed to start", String(error))
+      dialog.showErrorBox(
+        "Loadpath failed to start",
+        `${personWords(error instanceof Error ? error.message : String(error))}\n\nOpen Loadpath again. If it still fails, install it again.`,
+      )
       exitApp(1)
     })
   return running

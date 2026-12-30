@@ -326,13 +326,12 @@ const verifyMac = async (p: MacPlatform, host: Platform, signed: boolean): Promi
       )
       // The app from the DMG, in a home of its own: starting, an installed app repairs the
       // agents' configs it finds there.
-      const copy = testCopy(
-        join(mounted, "Contents", "MacOS", "Loadpath"),
-        join(scratch, "launch"),
-        await freePort(),
-        process.env,
+      checks.push(
+        ...(await withTempDir("loadpath-app-", async (root) => {
+          const app = join(mounted, "Contents", "MacOS", "Loadpath")
+          return openApp(testCopy(app, root, await freePort(), process.env), { timeoutMs: 180_000 })
+        })),
       )
-      checks.push(...(await openApp(copy, { timeoutMs: 180_000 })))
     } finally {
       spawnSync("hdiutil", ["detach", mount], { stdio: "ignore" })
     }

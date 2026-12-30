@@ -3,7 +3,13 @@ import { statSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { tempDir } from "@loadpath/temp/testing"
 import { describe, expect, it } from "vitest"
-import { type RunResult, currentOs, icaclsPrincipals, osFor } from "../src/os.ts"
+import {
+  type AgentEndpoint,
+  type RunResult,
+  currentOs,
+  icaclsPrincipals,
+  osFor,
+} from "../src/os.ts"
 
 /** A Windows whose programs are recorded, not run, answering with `reply`. */
 const fakeWindows = (reply: (file: string, args: readonly string[]) => RunResult) => {
@@ -115,7 +121,64 @@ describe("osFor('darwin')", () => {
   })
 })
 
+const bytes = (endpoint: AgentEndpoint) =>
+  endpoint.kind === "none" ? 0 : Buffer.byteLength(endpoint.path)
+
 describe("the agent token endpoint", () => {
+  // A socket's path must fit sockaddr_un: 103 bytes on macOS, 107 on Linux. A longer one fails to
+  // open with "EINVAL: invalid argument", which a person was once shown.
+  describe("where the folder's path is too long for a socket", () => {
+    const CACHE = "/var/folders/34/z1z70rdn7f78skw26wq0z6fh0000gn/C/"
+    const SUPPORT = "Library/Application Support/Loadpath"
+    const mac = (isPrivate = true) =>
+      osFor("darwin", {
+        run: () => ({ status: 0, output: `${CACHE}\n` }),
+        uid: () => 501,
+        ownedPrivately: () => isPrivate,
+      })
+
+    const at = (length: number) =>
+      mac().agentEndpoint(`/${"u".repeat(length - 1)}/${SUPPORT}`, 65535)
+
+    it("keeps the socket beside the token for a home path of up to 51 bytes", () => {
+      expect(at(51)).toMatchObject({ dir: expect.stringMatching(/\/Loadpath\/ipc$/) })
+      expect(bytes(at(51))).toBeLessThanOrEqual(103)
+      expect(at(52)).toMatchObject({ dir: expect.not.stringMatching(/\/Loadpath\/ipc$/) })
+    })
+
+    it("uses the folder the OS keeps for this user alone, one per token folder", () => {
+      const network = `/Network/Servers/files.example-university.edu/Volumes/Homes/maya/${SUPPORT}`
+      const accents = `/Users/${"é".repeat(40)}/${SUPPORT}`
+      const [a, b] = [network, accents].map((dir) => mac().agentEndpoint(dir, 65535))
+      for (const endpoint of [a, b]) {
+        expect(endpoint).toMatchObject({
+          kind: "socket",
+          dir: expect.stringMatching(new RegExp(`^${CACHE}loadpath-[0-9a-f]{16}$`)),
+        })
+        expect(bytes(endpoint as AgentEndpoint)).toBeLessThanOrEqual(103)
+      }
+      expect(a).not.toEqual(b)
+      expect(mac().agentEndpoint(`${network}/`, 65535)).toEqual(a)
+      const linux = osFor("linux", {
+        uid: () => 1000,
+        ownedPrivately: (d) => d === "/run/user/1000",
+      })
+      expect(linux.agentEndpoint(network, 65535)).toMatchObject({
+        dir: expect.stringMatching(/^\/run\/user\/1000\/loadpath-[0-9a-f]{16}$/),
+      })
+    })
+
+    it("opens none where that folder is missing or others may enter it", () => {
+      const long = `/${"u".repeat(120)}`
+      expect(mac(false).agentEndpoint(long, 7878)).toMatchObject({ kind: "none" })
+      const none = osFor("darwin", {
+        run: () => ({ status: 1, output: "" }),
+        ownedPrivately: () => true,
+      })
+      expect(none.agentEndpoint(long, 7878)).toMatchObject({ kind: "none" })
+    })
+  })
+
   it("is a socket in a folder of its own beside the token file on macOS and Linux", () => {
     for (const name of ["darwin", "linux"] as const) {
       expect(osFor(name).agentEndpoint("/home/ada/.loadpath", 7878)).toEqual({
