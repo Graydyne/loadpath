@@ -1,11 +1,11 @@
 import { type Server, createServer } from "node:http"
 import { join } from "node:path"
 import { tempDir } from "@loadpath/temp/testing"
-import { createSession, publishAgentToken, startServer } from "@loadpath/server"
+import { createSession, probeHealth, publishAgentToken, startServer } from "@loadpath/server"
 import { currentOs, osFor } from "@loadpath/tools"
 import { Result } from "effect"
 import { afterEach, describe, expect, it } from "vitest"
-import { type AgentPortEnv, type TokenLookup, lookUpToken, realHealth } from "../src/agent-port.ts"
+import { type AgentPortEnv, type TokenLookup, lookUpToken } from "../src/agent-port.ts"
 
 const failure = (lookup: TokenLookup) => {
   if (Result.isSuccess(lookup)) throw new Error(`found a token at ${lookup.success.from}`)
@@ -30,7 +30,7 @@ const namedOs = (command: string) =>
 const envFor = (dirs: readonly string[], command = "Loadpath"): AgentPortEnv => ({
   dirs,
   os: { ...currentOs(), listeningProcess: namedOs(command).listeningProcess },
-  health: realHealth,
+  health: probeHealth,
 })
 
 /** A Loadpath agent server (token required) on a free port; its token is published nowhere. */

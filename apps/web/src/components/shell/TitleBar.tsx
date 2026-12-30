@@ -162,7 +162,7 @@ function AgentStatus({ stopOpen = false }: { stopOpen?: boolean }) {
       : agentServer.state === "failed"
         ? {
             label: "Agents can’t connect",
-            detail: `${agentServer.error} Quit the app that uses it, then restart Loadpath.`,
+            detail: agentServer.error,
           }
         : agentServer.problem === null
           ? null

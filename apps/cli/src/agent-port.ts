@@ -1,7 +1,13 @@
 import { AgentTokenMissing, AppNotRunning } from "@loadpath/contracts"
 import { type Os, currentOs } from "@loadpath/tools"
 import { Result } from "effect"
-import { agentTokenPlaces, findAgentToken } from "@loadpath/server"
+import {
+  type HealthProbe,
+  agentTokenPlaces,
+  findAgentToken,
+  loadpathIn,
+  probeHealth,
+} from "@loadpath/server"
 
 /*
  * Finding the token of the agent server on a port, and when there is none, saying exactly why:
@@ -9,11 +15,6 @@ import { agentTokenPlaces, findAgentToken } from "@loadpath/server"
  * older Loadpath build that takes no token listens; or another program holds the port. `loadpath
  * mcp` and `loadpath doctor` both answer with this.
  */
-
-/** What `GET /health` without a token got from the port. */
-export type HealthProbe =
-  | { readonly kind: "nothing" }
-  | { readonly kind: "answer"; readonly status: number; readonly body: string }
 
 export interface AgentPortEnv {
   /** The token folders, in the order `loadpath mcp` reads them. */
@@ -35,24 +36,10 @@ interface FoundToken {
  */
 export type TokenLookup = Result.Result<FoundToken, AgentTokenMissing | AppNotRunning>
 
-/** The words every token server answers a request without a token with (server.ts). */
-const LOADPATH_REFUSAL = "This Loadpath server needs the token it was started with"
-
-export const realHealth = async (port: number): Promise<HealthProbe> => {
-  try {
-    const response = await fetch(`http://127.0.0.1:${port}/health`, {
-      signal: AbortSignal.timeout(2000),
-    })
-    return { kind: "answer", status: response.status, body: await response.text() }
-  } catch {
-    return { kind: "nothing" }
-  }
-}
-
 export const realAgentPortEnv = (dirs: readonly string[]): AgentPortEnv => ({
   dirs,
   os: currentOs(),
-  health: realHealth,
+  health: probeHealth,
 })
 
 /** The token of the server on 127.0.0.1:`port`, or what is wrong and the one step that fixes it. */
@@ -73,14 +60,15 @@ export const lookUpToken = async (port: number, env: AgentPortEnv): Promise<Toke
   const listener = env.os.listeningProcess(port)
   const named = listener === null ? null : `${listener.command} (PID ${listener.pid})`
   const who = named ?? "A process"
-  if (probe.status === 401 && probe.body.includes(LOADPATH_REFUSAL))
+  const loadpath = loadpathIn(probe)
+  if (loadpath === "token")
     return Result.fail(
       new AgentTokenMissing({
         message: `${who} is listening on ${address} as a Loadpath agent server, but its token is in none of ${places}.`,
         fix: "In Loadpath, choose Reconnect Agents (in the app menu, or the agent menu in the title bar); it writes the token again. A Loadpath without that item: quit it and open it again.",
       }),
     )
-  if (probe.status === 200 && probe.body.includes('"ok":true'))
+  if (loadpath === "beforeTokens")
     return Result.fail(
       new AgentTokenMissing({
         message: `${who} is listening on ${address}, but it is a Loadpath build from before agent tokens: it never writes a token, so this version of \`loadpath mcp\` cannot connect to it.`,

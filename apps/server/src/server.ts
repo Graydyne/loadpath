@@ -22,6 +22,7 @@ import { Result, Schema } from "effect"
 import { type WebSocket, WebSocketServer } from "ws"
 import type { Session } from "./session.ts"
 import { LOADPATH_VERSION } from "./version.ts"
+import { TOKEN_NEEDED } from "./health.ts"
 import { messageText } from "./ws-text.ts"
 
 /*
@@ -123,8 +124,7 @@ const loopbackGate = (req: IncomingMessage, options: ServerOptions): Gate => {
   return { ok: true }
 }
 
-const TOKEN_REFUSED =
-  "Missing or wrong token. This Loadpath server needs the token it was started with, as `Authorization: Bearer <token>` or `?token=<token>`. `loadpath mcp` reads it from the agent-token-<port> file that `loadpath serve` and the desktop app write (readable only by you)."
+const TOKEN_REFUSED = `Missing or wrong token. ${TOKEN_NEEDED}, as \`Authorization: Bearer <token>\` or \`?token=<token>\`. \`loadpath mcp\` reads it from the agent-token-<port> file that \`loadpath serve\` and the desktop app write (readable only by you).`
 
 /** The bearer token: as a header or a ?token= query parameter. */
 const tokenGate = (req: IncomingMessage, options: ServerOptions): Gate => {

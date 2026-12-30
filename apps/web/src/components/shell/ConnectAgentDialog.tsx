@@ -242,10 +242,7 @@ export function ConnectAgentDialog() {
         </Button>
       </span>
     ) : (
-      <>
-        Agents can’t connect right now. {server.error} Quit the app that uses it, then restart
-        Loadpath.
-      </>
+      <>Agents can’t connect right now. {server.error}</>
     )
   return (
     <Dialog open={open} onOpenChange={(o) => setOpen("connectAgent", o)}>

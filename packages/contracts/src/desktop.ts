@@ -24,7 +24,7 @@ export const AgentServerSchema = Schema.Union([
     /** What keeps agents from the token, in a sentence ("Could not write …"); null when nothing. */
     problem: Schema.NullOr(Schema.String),
   }),
-  /** It could not listen; `error` says why ("Port 7878 is in use by another app."). */
+  /** It could not listen; `error` says why and what to do, in whole sentences to show as they are. */
   Schema.Struct({ state: Schema.Literal("failed"), port: Schema.Int, error: Schema.String }),
 ])
 export type AgentServer = typeof AgentServerSchema.Type

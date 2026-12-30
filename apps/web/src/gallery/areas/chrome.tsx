@@ -636,7 +636,12 @@ export const entries: readonly GalleryEntry[] = [
     { id: "agents-unavailable", component: "TitleBar", state: "agent port taken" },
     {
       platform: "darwin",
-      agentServer: { state: "failed", port: 7878, error: "Port 7878 is in use by another app." },
+      agentServer: {
+        state: "failed",
+        port: 7878,
+        error:
+          "Port 7878 is in use by another app. Quit the app that uses it, then restart Loadpath.",
+      },
     },
   ),
 

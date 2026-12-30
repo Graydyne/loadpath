@@ -11,7 +11,9 @@ import {
   type Workspace,
   cliTokenDir,
   createWorkspace,
+  loadpathIn,
   newToken,
+  probeHealth,
   publishAgentToken,
   startServer,
 } from "@loadpath/server"
@@ -86,6 +88,17 @@ const listenError = (error: unknown, port: number): string => {
   return `Could not listen on port ${port}: ${error instanceof Error ? error.message : String(error)}`
 }
 
+/** How long the program holding the port has to answer: it is on this computer, and launch waits. */
+const PORT_ANSWER_MS = 500
+
+/** Why agents cannot connect here, and what to do: whole sentences, shown as they are. */
+const portProblem = async (error: unknown, port: number): Promise<string> => {
+  const taken = error instanceof Error && "code" in error && error.code === "EADDRINUSE"
+  if (taken && loadpathIn(await probeHealth(port, PORT_ANSWER_MS)) !== null)
+    return "Another copy of Loadpath is open, and agents connect to that one."
+  return `${listenError(error, port)} Quit the app that uses it, then restart Loadpath.`
+}
+
 /** What agents connected when Reconnect Agents is chosen are told (at most 123 bytes). */
 const RECONNECT_GOODBYE = "Loadpath restarted its agent server. Call the tool again to reconnect."
 
@@ -111,7 +124,7 @@ const openAgentServer = async (
     agents = await startServer({ ...served, port, host: "127.0.0.1", token })
   } catch (error) {
     return {
-      status: { state: "failed", port, error: listenError(error, port) },
+      status: { state: "failed", port, error: await portProblem(error, port) },
       close: () => Promise.resolve(),
     }
   }

@@ -27,8 +27,9 @@ const freePort = async (): Promise<number> => {
   return address.port
 }
 
+/** Another program on `port`: it takes connections and never answers. */
 const occupy = async (port: number): Promise<Server> => {
-  const server = createServer()
+  const server = createServer((socket) => socket.resume())
   await new Promise<void>((resolve) => server.listen(port, "127.0.0.1", resolve))
   return server
 }
@@ -143,13 +144,30 @@ describe("agent server", () => {
       expect(core.agentServer()).toEqual({
         state: "failed",
         port,
-        error: `Port ${port} is in use by another app.`,
+        error: `Port ${port} is in use by another app. Quit the app that uses it, then restart Loadpath.`,
       })
       expect(existsSync(tokenFile)).toBe(false)
       // The renderer's own server is up regardless.
       expect(core.server.url).toMatch(/^ws:\/\/127\.0\.0\.1:\d+\/$/)
     } finally {
       await new Promise<void>((resolve) => blocker.close(() => resolve()))
+    }
+  })
+
+  it("says another copy of Loadpath is open when that is what holds the port", async () => {
+    const port = await freePort()
+    const first = await launch(port)
+    const second = await launch(port)
+    try {
+      expect(second.core.agentServer()).toEqual({
+        state: "failed",
+        port,
+        error: "Another copy of Loadpath is open, and agents connect to that one.",
+      })
+      // The first keeps its agents.
+      expect(first.core.agentServer()).toMatchObject({ state: "listening", port })
+    } finally {
+      await first.core.close()
     }
   })
 
