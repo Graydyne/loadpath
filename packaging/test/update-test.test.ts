@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { strayCopies, testAppFolders } from "../src/update-test.ts"
+import { leftJob, strayCopies, testAppFolders } from "../src/update-test.ts"
 
 // The updater test runs beside the person's own Loadpath: what it kills and what it deletes must
 // only ever be the test app's.
@@ -24,5 +24,19 @@ describe("the updater test", () => {
       expect(path).toMatch(
         /^\/Users\/person\/Library\/[^/]+\/(LoadpathUpdateTest|dev\.loadpath\.update-test(\.ShipIt|\.plist|\.savedState)?)$/,
       )
+  })
+
+  it("removes only its own installer's launchd entry, by its exact label", () => {
+    const others = [
+      "PID\tStatus\tLabel",
+      "-\t0\tdev.loadpath.app.ShipIt",
+      "23568\t0\tapplication.dev.loadpath.app.1.2",
+      "-\t0\tdev.loadpath.update-test.ShipIt.other",
+      "-\t0\tcom.dev.loadpath.update-test.ShipIt",
+      "-\t0\tdev.loadpath.update-testXShipIt",
+    ]
+    expect(leftJob(others.join("\n"))).toBeNull()
+    const own = "-\t0\tdev.loadpath.update-test.ShipIt"
+    expect(leftJob([...others, own, ""].join("\n"))).toBe("dev.loadpath.update-test.ShipIt")
   })
 })

@@ -241,12 +241,6 @@ const main = () => {
     throw new Error("--pyc runs the bundled Python, so it needs a build on the target platform.")
   const layout = toolLayout(p)
   const lock = readFileSync(lockPath(p), "utf8")
-  const env = ensureEnv(
-    p,
-    lock,
-    values["env-dir"] === undefined ? undefined : resolve(values["env-dir"]),
-  )
-
   // The prefix an explicit --ccx comes from.
   const explicit = (() => {
     if (values.ccx === undefined) return null
@@ -272,6 +266,12 @@ const main = () => {
     )
   }
   log(`ccx: ${ccxBuild} build (${SOLVERS[ccxBuild].join(", ")})`)
+
+  const env = ensureEnv(
+    p,
+    lock,
+    values["env-dir"] === undefined ? undefined : resolve(values["env-dir"]),
+  )
 
   const sources: Source[] = []
   const conda: Source = {

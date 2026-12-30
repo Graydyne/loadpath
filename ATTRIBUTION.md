@@ -381,7 +381,8 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 - Source: CalculiX 2.24 (https://www.dhondt.de/, `ccx_2.24.src.tar.bz2`) and PaStiX 6.4.0 with
   its SPM library (https://files.inria.fr/pastix/releases/v6/pastix-6.4.0.tar.gz), both pinned by
-  sha256 in `scripts/build-ccx-pastix.sh`.
+  sha256 in `scripts/build-ccx-pastix.sh`. dhondt.de replaced its archive on 2026-12-18 with one
+  that moves build files and drops `src/BUGS`; what we build and ship is the original.
 - Modified: `scripts/patches/ccx-2.24-pastix-ldlt.patch` changes CalculiX's PaStiX binding to
   factor symmetric matrices as LDL^T, and `scripts/patches/pastix-6.4.0-gmres-stall.patch` stops
   PaStiX's GMRES refinement once a restart no longer halves the residual. The build links them

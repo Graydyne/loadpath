@@ -3,13 +3,13 @@ import { dirname, join } from "node:path"
 import { tempDir } from "@loadpath/temp/testing"
 import { describe, expect, it } from "vitest"
 import {
-  RECORD_DIR,
   buildInputs,
   bundledCcxKind,
   ccxComponents,
   chooseCcx,
   inputsDigest,
 } from "../src/ccx-build.ts"
+import { RECORD_DIR } from "../src/layout.ts"
 import { readCondaRecords, sourceOffer } from "../src/licenses.ts"
 import { machO } from "./fixtures.ts"
 
@@ -37,11 +37,11 @@ const builtPrefix = (staticLibs: readonly string[]) => {
     "packaging/env/locks/ccx-pastix-osx-arm64.txt": "@EXPLICIT\n",
     "packaging/env/locks/ccx-pastix-build-osx-arm64.txt": "@EXPLICIT\n",
     "scripts/build-ccx-pastix.sh": SCRIPT,
+    "scripts/pinned-source.sh": "#!/usr/bin/env bash\n",
     "scripts/patches/ccx-2.24-pastix-ldlt.patch": "--- a\n",
   })
-  // SPOOLES comes from a conda package; its static library is linked into ccx.
-  const spooles = join(root, "pkgs", "spooles-2.2.0-1006")
-  write(spooles, { "info/licenses/LICENSE": "public domain", "info/about.json": "{}" })
+  // SPOOLES comes from a conda package; its static library is linked into ccx. The package cache
+  // it was installed from is gone, as after a micromamba upgrade: the record has all it needs.
   write(prefix, {
     "bin/ccx": "ccx",
     "lib/spooles.a": "archive",
@@ -51,8 +51,10 @@ const builtPrefix = (staticLibs: readonly string[]) => {
       license: "Public Domain",
       url: "https://conda.anaconda.org/conda-forge/osx-arm64/spooles-2.2.0-1006.conda",
       files: ["lib/spooles.a"],
-      extracted_package_dir: spooles,
+      extracted_package_dir: join(root, "deleted-cache", "spooles-2.2.0-1006"),
     }),
+    [`${RECORD_DIR}/packages/spooles-2.2.0-1006/info/licenses/LICENSE`]: "public domain",
+    [`${RECORD_DIR}/packages/spooles-2.2.0-1006/info/about.json`]: "{}",
     [`${RECORD_DIR}/platform`]: "osx-arm64\n",
     [`${RECORD_DIR}/inputs.sha256`]: inputsDigest(repo, "osx-arm64"),
     [`${RECORD_DIR}/static-libs.txt`]: `${staticLibs.join("\n")}\n`,
@@ -95,6 +97,7 @@ describe("the PaStiX ccx's licence components", () => {
       "locks/ccx-pastix-osx-arm64.txt",
       "locks/ccx-pastix-build-osx-arm64.txt",
       "scripts/build-ccx-pastix.sh",
+      "scripts/pinned-source.sh",
       "patches/ccx-2.24-pastix-ldlt.patch",
       "source/ccx_2.24.src.tar.bz2",
       "source/pastix-6.4.0.tar.gz",
@@ -220,6 +223,23 @@ describe("the ccx a build takes when solvers.ts plans the PaStiX ccx", () => {
     expect(() => choose(repo, prefix)).toThrow(
       /bin\/ccx is missing.*scripts\/build-ccx-pastix\.sh/s,
     )
+  })
+
+  it.each([
+    ["a package's licence texts", "packages/spooles-2.2.0-1006"],
+    ["CalculiX's licence", "licenses/CalculiX-gpl-2.0.txt"],
+    ["PaStiX's source", "source/pastix-6.4.0.tar.gz"],
+  ])("stops at once when the record lacks %s, saying what to rebuild", (_, lost) => {
+    const { repo, prefix } = builtPrefix(LINKED)
+    write(prefix, {
+      "bin/ccx": machO({ executable: true, rpaths: ["@loader_path/../lib"], minOs: 0x000b0000 }),
+    })
+    rmSync(join(prefix, RECORD_DIR, lost), { recursive: true })
+    const problem = (explicit: string | null) => () =>
+      chooseCcx({ p: "osx-arm64", planned: PASTIX, explicit, pastixPrefix: prefix, repo })
+    expect(problem(null)).toThrow(`${lost.split("/").at(-1)}`)
+    expect(problem(null)).toThrow(/is missing.*Build it with scripts\/build-ccx-pastix\.sh/s)
+    expect(problem(prefix)).toThrow(/is missing.*scripts\/build-ccx-pastix\.sh/s)
   })
 
   it("takes conda's ccx from the lock's env when solvers.ts plans it", () => {

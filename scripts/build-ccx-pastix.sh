@@ -6,10 +6,15 @@
 #   scripts/build-ccx-pastix.sh                  # takes about 2 minutes on an M-series Mac
 #   JOBS=4 scripts/build-ccx-pastix.sh           # limit parallel compile jobs
 #   scripts/build-ccx-pastix.sh --prefix <dir>   # build into <dir> (compilers in <dir>-build)
+#   scripts/build-ccx-pastix.sh --sources <dir>  # look for the source archives in <dir> too
 #
-# Sources, each pinned by version and hash:
-#   - CalculiX 2.24 from dhondt.de. dhondt.de publishes no checksum; the pin is the one the
-#     conda-forge calculix feedstock uses for the same file.
+# Sources, each pinned by version and hash. scripts/pinned-source.sh keeps the verified archives in
+# <prefix>-source, taken from there, --sources, the last build, Loadpath's own release or the
+# publisher, in that order, before anything of the last build is replaced:
+#   - CalculiX 2.24. dhondt.de publishes no checksum; the pin is the one the conda-forge calculix
+#     feedstock uses for the same file. dhondt.de replaced its file on 2026-12-18 with one that
+#     moves CalculiX's CMake files (the PaStiX binding this script compiles with them) out of src/
+#     and drops src/BUGS, so only a copy from before then matches.
 #   - PaStiX 6.4.0, the Inria release tarball (the pin matches the conda-forge pastix feedstock).
 #   - hwloc, Scotch, OpenBLAS (+ LAPACKE), ARPACK, SPOOLES, OpenMP runtime: conda-forge packages
 #     from packaging/env/locks/ccx-pastix-<platform>.txt (url and md5 of each), installed by
@@ -18,9 +23,11 @@
 #     in <prefix>-build (deletable after the build).
 #
 # The prefix keeps a record of the build in share/loadpath-ccx/: the platform, the sha256 of every
-# input (locks, this script, every patch in scripts/patches), the static libraries linked into ccx, their licence
-# texts and the two source tarballs. packaging/src/build.ts bundles from it and refuses a record that
-# is stale or incomplete.
+# input (locks, this script and pinned-source.sh, every patch in scripts/patches), the static
+# libraries linked into ccx, their licence texts, the two source tarballs, and the info/ folder
+# (licence texts, recipe) of every conda package in the prefix, which otherwise lives only in
+# micromamba's cache. So packaging/src/build.ts needs nothing outside the prefix; it refuses a
+# record that is stale or incomplete.
 #
 # CalculiX 2.24 ships its own binding for upstream PaStiX 6.4.0 (src/cmake/compat/pastix/v6.4.0);
 # it is compiled in place of src/pastix.c, as CalculiX's CMake build does with -DPASTIX=ON, with
@@ -37,6 +44,8 @@ cd "$(dirname "$0")/.."
 ROOT=$PWD
 
 CCX_VERSION=2.24
+# Where Loadpath attaches its own copies of both archives. One that is not there is passed over.
+MIRROR="https://github.com/Graydyne/loadpath/releases/download/v0.1.14"
 CCX_URL="https://www.dhondt.de/ccx_${CCX_VERSION}.src.tar.bz2"
 CCX_SHA256=99fb4f9b0ec19b100a914c3a097ea1e7f0c22f715b96338acc4a66b63306a2e2
 PASTIX_VERSION=6.4.0
@@ -44,19 +53,25 @@ PASTIX_URL="https://files.inria.fr/pastix/releases/v6/pastix-${PASTIX_VERSION}.t
 PASTIX_SHA256=891d426188eed56c1075fb34d2d80132593a1536ffc05cf333567f68a4811e55
 
 PREFIX="$ROOT/.tools/ccx-pastix"
+GIVEN_SOURCES=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --prefix)
       PREFIX=$(mkdir -p "$2" && cd "$2" && pwd)
       shift 2
       ;;
+    --sources)
+      GIVEN_SOURCES=(--from "$(cd "$2" && pwd)")
+      shift 2
+      ;;
     *)
-      echo "unknown option $1 (expected --prefix <dir>)" >&2
+      echo "unknown option $1 (expected --prefix <dir> or --sources <dir>)" >&2
       exit 2
       ;;
   esac
 done
 BUILD_ENV="$PREFIX-build"
+SOURCES="$PREFIX-source"
 WORK="$BUILD_ENV/work"
 RECORD="$PREFIX/share/loadpath-ccx"
 JOBS=${JOBS:-$(getconf _NPROCESSORS_ONLN)}
@@ -81,6 +96,16 @@ if ! command -v micromamba >/dev/null; then
   echo "micromamba is required: https://mamba.readthedocs.io (brew install micromamba)" >&2
   exit 1
 fi
+
+# The verified sources first: micromamba replaces both folders below, and the copies in them.
+source_archive() { # url sha256 -> path of the verified file
+  local name
+  name=$(basename "$1")
+  scripts/pinned-source.sh "$2" "$SOURCES" "$name" ${GIVEN_SOURCES[@]+"${GIVEN_SOURCES[@]}"} \
+    --from "$RECORD/source" --from "$WORK" "$MIRROR/$name" "$1"
+}
+CCX_TARBALL=$(source_archive "$CCX_URL" "$CCX_SHA256")
+PASTIX_TARBALL=$(source_archive "$PASTIX_URL" "$PASTIX_SHA256")
 
 # Runtime libraries and compilers, exactly as locked (packaging/env/ccx-pastix*.yml says why each).
 micromamba create -y -p "$PREFIX" --file "$RUNTIME_LOCK"
@@ -125,16 +150,7 @@ if [[ ! -e "$PREFIX/lib/libopenblas.$SHLIB" ]]; then
   fi
 fi
 
-fetch() { # url sha256 -> path of the verified file
-  local file
-  file="$WORK/$(basename "$1")"
-  [[ -f "$file" ]] || { curl -fsSL --retry 3 -o "$file.part" "$1" && mv "$file.part" "$file"; }
-  echo "$2  $file" | sha256 -c - >&2
-  echo "$file"
-}
 mkdir -p "$WORK"
-CCX_TARBALL=$(fetch "$CCX_URL" "$CCX_SHA256")
-PASTIX_TARBALL=$(fetch "$PASTIX_URL" "$PASTIX_SHA256")
 
 # --- PaStiX: static libraries into $PREFIX/lib.
 rm -rf "$WORK/pastix-$PASTIX_VERSION"
@@ -257,8 +273,17 @@ cp "$WORK/pastix-$PASTIX_VERSION/spm/LICENSE" "$RECORD/licenses/SPM-LICENSE.txt"
 # tarballs it was built from, already checked against their pins (PaStiX's holds SPM).
 mkdir -p "$RECORD/source"
 cp "$CCX_TARBALL" "$PASTIX_TARBALL" "$RECORD/source/"
+# Each conda package's licence texts and recipe, from the cache micromamba just installed it from.
+"$BUILD_ENV/bin/python" -I - "$PREFIX" "$RECORD/packages" <<'EOF'
+import json, pathlib, shutil, sys
+
+prefix, kept = map(pathlib.Path, sys.argv[1:])
+for meta in sorted(prefix.glob("conda-meta/*.json")):
+    package = pathlib.Path(json.loads(meta.read_text())["extracted_package_dir"])
+    shutil.copytree(package / "info", kept / meta.stem / "info", dirs_exist_ok=True)
+EOF
 # Every patch in scripts/patches, sorted: ccx-build.ts hashes the same list, so a new patch cannot
 # be left out of the record (or of the recipe the installers ship).
-sha256 "$RUNTIME_LOCK" "$BUILD_LOCK" scripts/build-ccx-pastix.sh $(LC_ALL=C ls scripts/patches/*.patch) \
+sha256 "$RUNTIME_LOCK" "$BUILD_LOCK" scripts/build-ccx-pastix.sh scripts/pinned-source.sh $(LC_ALL=C ls scripts/patches/*.patch) \
   >"$RECORD/inputs.sha256"
 echo "built $PREFIX/bin/ccx for $PLATFORM"

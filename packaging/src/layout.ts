@@ -10,6 +10,9 @@ import { type Platform, formatOf } from "./platform.ts"
 /** Where the mesher's helper scripts go inside the tools bundle (and, under `packages/`, the repo). */
 export const HELPERS_DIR = "mesher-gmsh/python"
 
+/** Where scripts/build-ccx-pastix.sh records a build of ccx, inside the prefix it built. */
+export const RECORD_DIR = "share/loadpath-ccx"
+
 export const TOOL_NAMES = ["ccx", "python", "gmsh", "gmshHelpers"] as const
 export type ToolName = (typeof TOOL_NAMES)[number]
 

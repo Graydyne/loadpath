@@ -10,7 +10,8 @@
  * run    serves the newer app and starts the older one. Press Install, then Restart to update, in
  *        its title bar. Once the newer app is in its place, run starts that with the same folders,
  *        so its tabs come back, and says "updated". Ctrl-C (or SIGTERM to the PID it prints, which
- *        is the server's own) stops everything it started and removes what it made outside <folder>.
+ *        is the server's own) stops everything it started and removes what it made outside
+ *        <folder>, with the launchd job Squirrel made for the test app.
  *
  * Squirrel opens the new version itself, with the person's real HOME: it would find their agents'
  * configs and projects. Two guards stop that. A sentinel, a copy of the older app, holds the
@@ -41,6 +42,8 @@ import { processesIn } from "./smoke.ts"
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..")
 const NAME = "LoadpathUpdateTest"
 const APP_ID = "dev.loadpath.update-test"
+/** The launchd job Squirrel.Mac submits to install an update. It outlives the app, idle. */
+const SHIPIT_JOB = `${APP_ID}.ShipIt`
 const BUNDLE = `${NAME}.app`
 /** Between two looks at the processes: soon enough to catch a relaunch, without a busy loop. */
 const WATCH_MS = 300
@@ -56,12 +59,19 @@ export const testAppFolders = (home: string): readonly string[] =>
   [
     ["Application Support", NAME],
     ["Caches", APP_ID],
-    ["Caches", `${APP_ID}.ShipIt`],
+    ["Caches", SHIPIT_JOB],
     ["HTTPStorages", APP_ID],
     ["Logs", NAME],
     ["Preferences", `${APP_ID}.plist`],
     ["Saved Application State", `${APP_ID}.savedState`],
   ].map((parts) => join(home, "Library", ...parts))
+
+/** The test app's own launchd job in a `launchctl list` listing (PID, status, label), or null. */
+export const leftJob = (listing: string): string | null =>
+  listing.split("\n").some((line) => line.split("\t")[2] === SHIPIT_JOB) ? SHIPIT_JOB : null
+
+const currentJob = (): string | null =>
+  leftJob(execFileSync("launchctl", ["list"], { encoding: "utf8" }))
 
 /** The copies of the app at `program` running in a `ps` listing that are not in `ours`. */
 export const strayCopies = (
@@ -149,6 +159,9 @@ const run = async (dir: string) => {
   const left = testAppFolders(homedir()).filter((path) => existsSync(path))
   if (left.length > 0)
     throw new Error(`An earlier test left these; look, then delete them:\n${left.join("\n")}`)
+  const earlier = currentJob()
+  if (earlier !== null)
+    throw new Error(`An earlier test left a launchd job; remove it: launchctl remove ${earlier}`)
 
   const work = join(dir, "run")
   rmSync(work, { recursive: true, force: true })
@@ -215,8 +228,10 @@ const run = async (dir: string) => {
     for (const child of children) if (isRunning(child)) child.kill("SIGKILL")
     server.closeAllConnections()
     server.close()
+    const job = currentJob()
+    if (job !== null) execFileSync("launchctl", ["remove", job])
     for (const path of testAppFolders(homedir())) rmSync(path, { recursive: true, force: true })
-    console.warn("stopped: every process ended and the test app's folders are gone")
+    console.warn("stopped: every process ended; the test app's folders and launchd job are gone")
   }
 }
 

@@ -16,7 +16,7 @@ import {
   writeFileSync,
 } from "node:fs"
 import { join, posix, relative, sep } from "node:path"
-import { HELPERS_DIR } from "./layout.ts"
+import { HELPERS_DIR, RECORD_DIR } from "./layout.ts"
 import { MANIFEST, type Manifest } from "./manifest.ts"
 
 /** The folder inside a tools bundle that holds the licences. */
@@ -36,7 +36,7 @@ export interface CondaRecord {
   readonly url: string
   /** Prefix-relative paths, as conda lists them. */
   readonly files: readonly string[]
-  /** The extracted package in micromamba's cache (holds `info/`). */
+  /** The folder that holds the package's `info/`: its licence texts, recipe and metadata. */
   readonly packageDir: string
 }
 
@@ -96,8 +96,14 @@ const text = (o: unknown, key: string): string | null => {
 export const packageCacheIntact = (prefix: string): boolean =>
   readCondaRecords(prefix).every((r) => existsSync(join(r.packageDir, "info")))
 
+/**
+ * The packages installed in `prefix`. A prefix with a build record (scripts/build-ccx-pastix.sh)
+ * keeps each package's `info/` in it and is read from there alone; any other prefix's are in
+ * micromamba's cache, which a micromamba upgrade deletes.
+ */
 export const readCondaRecords = (prefix: string): CondaRecord[] => {
   const meta = join(prefix, "conda-meta")
+  const recorded = existsSync(join(prefix, RECORD_DIR))
   if (!existsSync(meta)) return []
   return readdirSync(meta)
     .filter((f) => f.endsWith(".json"))
@@ -116,7 +122,9 @@ export const readCondaRecords = (prefix: string): CondaRecord[] => {
         license: text(m, "license") ?? "unknown",
         url: text(m, "url") ?? "",
         files: files.filter((x): x is string => typeof x === "string"),
-        packageDir,
+        packageDir: recorded
+          ? join(prefix, RECORD_DIR, "packages", posix.basename(f, ".json"))
+          : packageDir,
       }
     })
 }
@@ -280,8 +288,8 @@ export const withStandardTexts = (
 /** A conda package as a component: its licence files, its recipe and where its source is. */
 export const condaComponent = (r: CondaRecord, prefix: string): Component => {
   const info = join(r.packageDir, "info")
-  // Licence texts live only in the package cache; a moved or cleaned cache (a micromamba upgrade)
-  // would otherwise look like a package that ships no licence.
+  // Without a build record, licence texts live only in the package cache; a moved or cleaned cache
+  // (a micromamba upgrade) would otherwise look like a package that ships no licence.
   if (!existsSync(info)) {
     throw new Error(
       `${r.name}'s extracted package ${r.packageDir} is gone (micromamba's package cache moved or ` +

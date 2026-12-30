@@ -66,7 +66,8 @@ node packaging/src/update-test.ts run --dir <folder>
 starts the older one: press Install, then Restart to update, in its title bar. When it says
 "updated", the newer app is open with the same folders: check its version and that the tabs came
 back. Ctrl-C, or SIGTERM to the server PID it prints, stops every process it started and deletes
-the test app's folders in `~/Library`; then delete `<folder>`.
+the test app's folders in `~/Library` and its launchd job (`dev.loadpath.update-test.ShipIt`); then
+delete `<folder>`.
 
 The test app has its own name and id (`LoadpathUpdateTest`, `dev.loadpath.update-test`), so it runs
 beside an installed Loadpath, and folders of its own. If that Loadpath is open, the test app says
