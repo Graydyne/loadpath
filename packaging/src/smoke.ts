@@ -410,6 +410,8 @@ const smokeIn = async (root: string, options: SmokeOptions): Promise<Check[]> =>
     ...process.env,
     HOME: join(root, "home été"),
     LOADPATH_USER_DATA: join(scratch, "user data"),
+    // The bundled command on its own: it never looks for, or opens, an app on this computer.
+    LOADPATH_HEADLESS: "1",
   }
   mkdirSync(env["HOME"] ?? "", { recursive: true })
   const expected = (

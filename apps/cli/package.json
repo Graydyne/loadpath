@@ -29,7 +29,9 @@
     "tsx": "catalog:"
   },
   "devDependencies": {
-    "@modelcontextprotocol/client": "catalog:"
+    "@modelcontextprotocol/client": "catalog:",
+    "@types/ws": "catalog:",
+    "ws": "catalog:"
   },
   "author": "Graydyne LLC (https://graydyne.com)",
   "license": "MIT OR Apache-2.0"

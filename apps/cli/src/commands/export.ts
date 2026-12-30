@@ -9,8 +9,17 @@ import type { Host } from "@loadpath/tools"
 import { resolve } from "node:path"
 import { formatSummary, verdictLine } from "@loadpath/text"
 import { Result } from "effect"
-import { EXIT, defaultAuthor, report as fail, start, toolFailure, usage } from "../cli.ts"
-import { openStudy, runStudy } from "../study.ts"
+import {
+  EXIT,
+  HEADLESS_FLAG,
+  defaultAuthor,
+  report as fail,
+  start,
+  toolFailure,
+  usage,
+} from "../cli.ts"
+import { openStudy } from "../place.ts"
+import { runStudy } from "../study.ts"
 
 const EXPORT_HELP = `Usage: loadpath export <study.loadpath.json> --format viewer|vtu|gif [--out <file>] [--field <plot>]
 
@@ -20,7 +29,8 @@ Open a study, run it, and write its results for people without Loadpath:
   vtu     the solved mesh and every nodal field at full precision, for ParaView
   gif     the deformation looping, one plot (--field ${EXPORT_PLOTS.join(", ")}; default vonMises)
 The format comes from --format, else from the --out extension (.html, .vtu, .gif). Without --out
-the file is <part>-results.<ext> next to the study. Exit code 1 if the run is refused.
+the file is <part>-results.<ext> next to the study. It runs in the Loadpath app, in a tab of
+its own; --headless runs it in this process (CI, batch work). Exit code 1 if the run is refused.
 
 Example:
   loadpath export bracket.loadpath.json --format viewer --out bracket.html`
@@ -45,7 +55,12 @@ const formatOf = (
 export const exportResults = async (argv: readonly string[], host: Host): Promise<number> => {
   const started = start(
     argv,
-    { out: { type: "string" }, format: { type: "string" }, field: { type: "string" } },
+    {
+      out: { type: "string" },
+      format: { type: "string" },
+      field: { type: "string" },
+      ...HEADLESS_FLAG,
+    },
     "export",
     EXPORT_HELP,
   )
@@ -59,9 +74,16 @@ export const exportResults = async (argv: readonly string[], host: Host): Promis
   const field = EXPORT_PLOTS.find((p) => p === values.field)
   if (values.field !== undefined && field === undefined)
     return fail(out, usage(`--field must be one of ${EXPORT_PLOTS.join(", ")}.`, help))
-  const study = await openStudy(host, file, defaultAuthor(undefined))
+  const study = await openStudy(host, {
+    command: "export",
+    file,
+    author: defaultAuthor(undefined),
+    headless: values.headless === true,
+    out,
+    writes: values.out === undefined ? [] : [values.out],
+  })
   if (Result.isFailure(study)) return fail(out, toolFailure(study.failure))
-  out.nameFrom(() => study.success.session.snapshot())
+  out.nameFrom(study.success.snapshot)
   const ran = await runStudy(host, study.success, out)
   if (Result.isFailure(ran)) return fail(out, toolFailure(ran.failure))
   out.text(formatSummary(ran.success.summary, { forAgent: false }))

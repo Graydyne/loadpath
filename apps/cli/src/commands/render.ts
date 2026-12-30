@@ -12,8 +12,9 @@ import {
 } from "@loadpath/contracts"
 import { formatSummary, verdictLine } from "@loadpath/text"
 import { Result } from "effect"
-import { EXIT, defaultAuthor, report, start, toolFailure, usage } from "../cli.ts"
-import { openStudy, runStudy } from "../study.ts"
+import { EXIT, HEADLESS_FLAG, defaultAuthor, report, start, toolFailure, usage } from "../cli.ts"
+import { openStudy } from "../place.ts"
+import { runStudy } from "../study.ts"
 
 const RENDER_HELP = `Usage: loadpath render <study.loadpath.json> --field <field> --out <file.png> [options]
 
@@ -40,6 +41,7 @@ Options:
                       '{"through": "weakest", "normal": "+Y"}' or '{"through": "face.top"}'
   --width <px>        Default 800
   --height <px>       Default 600
+  --headless          Run in this process, without the Loadpath app (CI, batch work)
   --json              Print one JSON document (the default when stdout is not a terminal)
   --human             Print text even when stdout is not a terminal
 
@@ -104,6 +106,7 @@ export const render = async (argv: readonly string[], host: Host): Promise<numbe
       range: { type: "string" },
       fos: { type: "string" },
       isolate: { type: "boolean" },
+      ...HEADLESS_FLAG,
     },
     "render",
     RENDER_HELP,
@@ -179,9 +182,15 @@ export const render = async (argv: readonly string[], host: Host): Promise<numbe
   })
   if (Result.isFailure(command)) return report(out, toolFailure(command.failure))
   const author = defaultAuthor(undefined)
-  const study = await openStudy(host, file, author)
+  const study = await openStudy(host, {
+    command: "render",
+    file,
+    author,
+    headless: values.headless === true,
+    out,
+  })
   if (Result.isFailure(study)) return report(out, toolFailure(study.failure))
-  out.nameFrom(() => study.success.session.snapshot())
+  out.nameFrom(study.success.snapshot)
   let headline: string | null = null
   let summary: unknown = null
   if (field !== "setup" && field !== "mesh") {

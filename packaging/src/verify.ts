@@ -217,6 +217,8 @@ export const solveSample = (root: string, pin: SamplePin, tolerance: number): Ch
         "run",
         join(scratch, "sample.json"),
         "--json",
+        // Never the app installed on this computer: these are the staged tools' numbers.
+        "--headless",
       ],
       {
         cwd: scratch,

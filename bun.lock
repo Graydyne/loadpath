@@ -39,6 +39,8 @@
       },
       "devDependencies": {
         "@modelcontextprotocol/client": "catalog:",
+        "@types/ws": "catalog:",
+        "ws": "catalog:",
       },
     },
     "apps/desktop": {

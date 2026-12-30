@@ -282,6 +282,16 @@ const mcpClients = (machine: Machine): Check[] => {
     }
     const launch = read.success
     if (launch === null) continue
+    if (launch.args.includes("--headless")) {
+      checks.push(
+        warn(
+          id,
+          `${label} starts Loadpath with --headless, so its work never shows in the app.`,
+          `${setup} It connects ${label} to the app; --headless is for CI and batch work.`,
+        ),
+      )
+      continue
+    }
     const missing = missingParts(launch, machine)
     const shown = [launch.command, ...launch.args].join(" ")
     checks.push(
@@ -299,7 +309,7 @@ const mcpClients = (machine: Machine): Check[] => {
     : [
         warn(
           "mcp",
-          "No MCP client is set up to start Loadpath.",
+          "No AI assistant is connected to Loadpath. The MCP connection is how an assistant works with a person in the app; the CLI's --headless is for CI and batch work.",
           "Run `loadpath mcp setup <client>` (claude-desktop, claude, cursor, codex or gemini).",
         ),
       ]

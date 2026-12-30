@@ -12,6 +12,7 @@ import { reportIssue } from "./commands/report-issue.ts"
 import { run } from "./commands/run.ts"
 import { serve } from "./commands/serve.ts"
 import { sweep } from "./commands/sweep.ts"
+import type { CliCommand } from "./place.ts"
 import { EXIT, outputFor, report as fail, usage } from "./cli.ts"
 
 export const HELP = `Loadpath: structural analysis (linear static FEA) for people and agents.
@@ -36,25 +37,33 @@ Commands:
   doctor                Check Node, the solver and mesher, token files, MCP clients and the server
   --version             Print the Loadpath version
 
+run, sweep, converge, render, report and export work in the Loadpath app, each in a tab of its own, so
+the person sees the part, the run and the verdict; --headless keeps them out of it, for CI and
+batch work. An agent working with a person is better connected with \`loadpath mcp setup <client>\`.
+
 Every command takes --help. Piped or captured, a command prints one JSON document on stdout;
 --human forces text and --json forces JSON.
 Exit codes: 0 ok, 1 failed, 2 bad arguments, 3 an --assert failed.`
 
-const COMMANDS: Readonly<Record<string, (argv: readonly string[], host: Host) => Promise<number>>> =
-  {
-    run,
-    check,
-    sweep,
-    converge,
-    render,
-    report,
-    export: exportResults,
-    "report-issue": reportIssue,
-    commands,
-    serve,
-    mcp,
-    doctor,
-  }
+type Command = (argv: readonly string[], host: Host) => Promise<number>
+
+/** One per entry of PLACES, so a new command says there whether it works in the app. */
+export const COMMANDS: Readonly<Record<CliCommand, Command>> = {
+  run,
+  check,
+  sweep,
+  converge,
+  render,
+  report,
+  export: exportResults,
+  "report-issue": reportIssue,
+  commands,
+  serve,
+  mcp,
+  doctor,
+}
+
+const isCliCommand = (name: string): name is CliCommand => Object.hasOwn(COMMANDS, name)
 
 export const main = async (argv: readonly string[], host: Host): Promise<number> => {
   const [name, ...rest] = argv
@@ -66,7 +75,7 @@ export const main = async (argv: readonly string[], host: Host): Promise<number>
     process.stdout.write(`${LOADPATH_VERSION}\n`)
     return EXIT.ok
   }
-  const command = COMMANDS[name]
+  const command = isCliCommand(name) ? COMMANDS[name] : undefined
   if (command === undefined) {
     return fail(
       outputFor(rest),

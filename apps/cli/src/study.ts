@@ -1,10 +1,10 @@
-import { dirname, resolve } from "node:path"
 import {
   type Author,
   type CommandClient,
   type LoadpathError,
   type RunAnswered,
-  commandClient,
+  type SessionEvent,
+  type StudySnapshot,
   percentOf,
 } from "@loadpath/contracts"
 import {
@@ -13,12 +13,11 @@ import {
   type Workspace,
   resolveTools,
   sessionScoped,
-  sessionSend,
   workspaceScoped,
 } from "@loadpath/server"
 import { sweepAbandoned } from "@loadpath/temp"
 import type { Host } from "@loadpath/tools"
-import { Effect, Result, Scope } from "effect"
+import { Effect, type Result, Scope } from "effect"
 import type { Output } from "./cli.ts"
 import { samplesDirOf, thisInstall, toolsLookup } from "./install.ts"
 
@@ -81,52 +80,29 @@ export const hostedWorkspace = (
   return workspace
 }
 
-/** A session for one CLI command, and the typed client that runs its commands as `author`. */
+/** The study one CLI command works on, in the app or in this process (place.ts opens it). */
 export interface Study {
-  readonly session: Session
+  /** Runs commands on it, credited to the command's author. */
   readonly client: CommandClient
-}
-
-/** A study for one CLI command; its native tools are resolved here, once, at the edge. */
-export const newStudy = (
-  host: Host,
-  workDir: string,
-  author: Author,
-  sweepLimit?: number,
-): Study => {
-  const session = hostedSession(host, author, {
-    workDir: resolve(workDir),
-    ...(sweepLimit === undefined ? {} : { sweepLimit }),
-  })
-  return { session, client: commandClient(sessionSend(session), author) }
-}
-
-/** A study with the study file opened; relative paths resolve next to the file. */
-export const openStudy = async (
-  host: Host,
-  file: string,
-  author: Author,
-  sweepLimit?: number,
-): Promise<Result.Result<Study, LoadpathError>> => {
-  const path = resolve(file)
-  const study = newStudy(host, dirname(path), author, sweepLimit)
-  return Result.map(await study.client.run({ cmd: "study.open", path }), () => study)
+  /** The study after the last command. */
+  readonly snapshot: () => StudySnapshot
+  readonly subscribe: (listener: (event: SessionEvent) => void) => () => void
 }
 
 /** Run the study, reporting each stage on stderr. */
 export const runStudy = async (
   host: Host,
-  { session, client }: Study,
+  { subscribe, client }: Study,
   out: Output,
 ): Promise<Result.Result<RunAnswered, LoadpathError>> => {
   let stage = ""
-  const stop = session.subscribe((event) => {
+  const stop = subscribe((event) => {
     if (event.type === "run.progress" && event.progress.stage !== stage) {
       stage = event.progress.stage
       out.note(`loadpath: ${stage} (${percentOf(event.progress)}%)`)
     }
   })
-  // Ctrl-C (or SIGTERM, SIGHUP) cancels the run through the session's stop action, so the
+  // Ctrl-C (or SIGTERM, SIGHUP) cancels the run through the study's stop action, so the
   // solver stops and no process is left behind; a second one quits at once.
   const say = host.onStop(() =>
     out.note("loadpath: cancelling the run (Ctrl-C again to quit at once)"),

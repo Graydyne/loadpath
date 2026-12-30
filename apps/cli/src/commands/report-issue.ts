@@ -1,10 +1,19 @@
-import { dirname, resolve } from "node:path"
+import { resolve } from "node:path"
 import { DIAGNOSTICS_INCLUDES, type DiagnosticsInclude, type IssueDraft } from "@loadpath/contracts"
 import { formatIssueDraft } from "@loadpath/text"
 import type { Host } from "@loadpath/tools"
 import { Result } from "effect"
-import { EXIT, defaultAuthor, report as fail, start, toolFailure, usage } from "../cli.ts"
-import { newStudy, runStudy } from "../study.ts"
+import {
+  EXIT,
+  HEADLESS_FLAG,
+  defaultAuthor,
+  report as fail,
+  start,
+  toolFailure,
+  usage,
+} from "../cli.ts"
+import { newStudy } from "../place.ts"
+import { runStudy } from "../study.ts"
 
 const REPORT_ISSUE_HELP = `Usage: loadpath report-issue <study.loadpath.json> [--what "<what went wrong>"] [--include step] [--json | --human]
 
@@ -41,7 +50,7 @@ const firstSentence = (message: string): string => {
 export const reportIssue = async (argv: readonly string[], host: Host): Promise<number> => {
   const started = start(
     argv,
-    { what: { type: "string" }, include: { type: "string", multiple: true } },
+    { what: { type: "string" }, include: { type: "string", multiple: true }, ...HEADLESS_FLAG },
     "report-issue",
     REPORT_ISSUE_HELP,
   )
@@ -52,10 +61,18 @@ export const reportIssue = async (argv: readonly string[], host: Host): Promise<
   if (file === undefined) return fail(out, usage("loadpath report-issue needs a study file.", help))
   const include = includes(values.include)
   if (Result.isFailure(include)) return fail(out, usage(include.failure, help))
-  const author = defaultAuthor(undefined)
   const path = resolve(file)
-  const study = newStudy(host, dirname(path), author)
-  out.nameFrom(() => study.session.snapshot())
+  const made = await newStudy(host, {
+    command: "report-issue",
+    file: path,
+    author: defaultAuthor(undefined),
+    headless: values.headless === true,
+    out,
+    see: "Open the study file in Loadpath to see it.",
+  })
+  if (Result.isFailure(made)) return fail(out, toolFailure(made.failure))
+  const study = made.success
+  out.nameFrom(study.snapshot)
   // Reproduce: a failure here is what the draft reports, so it does not stop the draft.
   const opened = await study.client.run({ cmd: "study.open", path })
   const ran = Result.isFailure(opened) ? null : await runStudy(host, study, out)

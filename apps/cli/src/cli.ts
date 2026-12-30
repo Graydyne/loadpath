@@ -8,7 +8,7 @@ import {
   withMessage,
 } from "@loadpath/contracts"
 import { featureHandles } from "@loadpath/server"
-import { formatError, withHandles } from "@loadpath/text"
+import { type Headless, formatError, withHandles } from "@loadpath/text"
 import { Result } from "effect"
 
 /*
@@ -59,8 +59,17 @@ export const outputMode = (
     ? Result.fail(usage("--json and --human contradict each other.", "Give one of them."))
     : Result.succeed(flags.json ? "json" : flags.human ? "human" : isTTY ? "human" : "json")
 
+/** Where a command's study ran: every JSON document and every text output says it. */
+export type RanIn =
+  | { readonly place: "app"; readonly tab: string; readonly note: string }
+  | { readonly place: "headless"; readonly reason: Headless["reason"]; readonly note: string }
+
 export interface Output {
   readonly json: boolean
+  /** Say where the study runs: a line of text now, and `ranIn` in the JSON document. */
+  readonly ranIn: (where: RanIn) => void
+  /** One line of advice: text now, and `hint` in the JSON document. */
+  readonly hint: (line: string) => void
   /** Human text on stdout (suppressed in JSON mode), each feature named with its handle. */
   readonly text: (line: string) => void
   /**
@@ -73,19 +82,28 @@ export interface Output {
   /** Progress and notes on stderr, both modes. */
   readonly note: (line: string) => void
   /** The one JSON document of a JSON-mode run. */
-  readonly result: (value: unknown) => void
+  readonly result: (value: object) => void
 }
 
 export const output = (mode: OutputMode): Output => {
   let snapshot: (() => StudySnapshot) | null = null
+  const extra: { ranIn?: RanIn; hint?: string } = {}
   const named = (line: string): string => {
     const g = snapshot?.().geometry
     return g?.status === "loaded" ? withHandles(line, featureHandles(g)) : line
   }
   return {
     json: mode === "json",
+    ranIn: (ran) => {
+      extra.ranIn = ran
+      if (mode === "human") process.stdout.write(`${ran.note}\n`)
+    },
     text: (line) => {
       if (mode === "human") process.stdout.write(`${named(line)}\n`)
+    },
+    hint: (line) => {
+      extra.hint = line
+      if (mode === "human") process.stdout.write(`${line}\n`)
     },
     nameFrom: (source) => {
       snapshot = source
@@ -93,7 +111,8 @@ export const output = (mode: OutputMode): Output => {
     named,
     note: (line) => process.stderr.write(`${line}\n`),
     result: (value) => {
-      if (mode === "json") process.stdout.write(`${JSON.stringify(value, null, 2)}\n`)
+      if (mode !== "json") return
+      process.stdout.write(`${JSON.stringify({ ...value, ...extra }, null, 2)}\n`)
     },
   }
 }
@@ -147,6 +166,11 @@ export const outputFor = (argv: readonly string[]): Output => {
   const human = argv.includes("--human")
   return output(human || (process.stdout.isTTY === true && !json) ? "human" : "json")
 }
+
+/** The flag of every command that solves: work in this process, never in the app. */
+export const HEADLESS_FLAG = {
+  headless: { type: "boolean", default: false },
+} as const satisfies Options
 
 export type Started<O extends Options> =
   | { readonly done: number }

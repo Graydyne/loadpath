@@ -1,6 +1,6 @@
 import type { Host } from "@loadpath/tools"
 import { readFile } from "node:fs/promises"
-import { dirname, resolve } from "node:path"
+import { resolve } from "node:path"
 import {
   commandText,
   type Applied,
@@ -45,6 +45,7 @@ import { Result } from "effect"
 import { type AssertionOutcome, evaluate, parseAssertions } from "../assert.ts"
 import {
   EXIT,
+  HEADLESS_FLAG,
   type Failure,
   defaultAuthor,
   positiveInt,
@@ -53,7 +54,8 @@ import {
   toolFailure,
   usage,
 } from "../cli.ts"
-import { newStudy, runStudy } from "../study.ts"
+import { newStudy } from "../place.ts"
+import { runStudy } from "../study.ts"
 
 const RUN_HELP = `Usage: loadpath run <script.json> [options]
 
@@ -61,12 +63,22 @@ Run a script: a JSON list of Loadpath commands (the same objects the app and the
 in order, stopping at the first failure. Relative paths in the script resolve next to it. If the
 script has no study.run and --assert is given, the study is run at the end.
 
+It runs in the Loadpath app, opened if it is installed and not running, so the person sees the part,
+the setup, the progress and the verdict. The script gets a tab of its own, named after the file and
+opened behind the one in front; running the script again uses that tab again. The app keeps the
+last three such tabs; one the person changes is theirs and stays. In the app the script may write
+next to itself and in the folder of --out, within the folders agents are allowed, and it waits
+while the person has paused agents. In CI ($CI set) and with --headless it runs in this process,
+and the output says that nothing shows in the app.
+
 Options:
   --out <file>        Save the study as a *.loadpath.json file at the end
   --assert <expr>     Check a result; repeatable. "sf>=2", "disp<=0.5mm", "vm<200MPa",
                       "quality!=red", "pass" (the verdict passes the study's criteria)
   --author <name>     Author recorded for the script's changes (default: "command line")
   --sweep-limit <n>   Largest study.sweep the script may run (default 25)
+  --headless          Run in this process, without the app: for CI and batch work
+                      (LOADPATH_HEADLESS=1 does the same for everything a script starts)
   --json              Print one JSON document (the default when stdout is not a terminal)
   --human             Print text even when stdout is not a terminal
   -h, --help          Show this help
@@ -235,6 +247,7 @@ export const run = async (argv: readonly string[], host: Host): Promise<number> 
       assert: { type: "string", multiple: true },
       author: { type: "string" },
       "sweep-limit": { type: "string" },
+      ...HEADLESS_FLAG,
     },
     "run",
     RUN_HELP,
@@ -259,8 +272,22 @@ export const run = async (argv: readonly string[], host: Host): Promise<number> 
   if (Result.isFailure(script)) return report(out, script.failure)
 
   const author = defaultAuthor(values.author)
-  const study = newStudy(host, dirname(resolve(scriptPath)), author, sweepLimit.success)
-  out.nameFrom(() => study.session.snapshot())
+  const made = await newStudy(host, {
+    command: "run",
+    file: scriptPath,
+    author,
+    headless: values.headless === true,
+    out,
+    writes: values.out === undefined ? [] : [values.out],
+    sweepLimit: sweepLimit.success,
+    see:
+      values.out === undefined
+        ? "To see it, save the study with --out and open that file in Loadpath."
+        : "Open the saved study to see it.",
+  })
+  if (Result.isFailure(made)) return report(out, toolFailure(made.failure))
+  const study = made.success
+  out.nameFrom(study.snapshot)
   const steps: unknown[] = []
   let ranAny = false
 
@@ -296,7 +323,7 @@ export const run = async (argv: readonly string[], host: Host): Promise<number> 
     if (Result.isFailure(command)) return failed(command.failure)
     const ran = await study.client.run(command.success)
     if (Result.isFailure(ran)) return failed(ran.failure)
-    const line = stepLine(ran.success, command.success, () => study.session.snapshot())
+    const line = stepLine(ran.success, command.success, study.snapshot)
     steps.push({ index, cmd, ok: true, result: line })
     out.text(`[${index}] ${cmd}: ${line}`)
   }

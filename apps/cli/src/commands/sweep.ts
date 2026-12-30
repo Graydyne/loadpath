@@ -5,8 +5,17 @@ import { type SweepResult, commandInput, percentOf } from "@loadpath/contracts"
 import { formatSweep } from "@loadpath/text"
 import { Result } from "effect"
 import { type AssertionOutcome, evaluate, parseAssertions } from "../assert.ts"
-import { EXIT, defaultAuthor, positiveInt, report, start, toolFailure, usage } from "../cli.ts"
-import { openStudy } from "../study.ts"
+import {
+  EXIT,
+  HEADLESS_FLAG,
+  defaultAuthor,
+  positiveInt,
+  report,
+  start,
+  toolFailure,
+  usage,
+} from "../cli.ts"
+import { openStudy } from "../place.ts"
 
 const SWEEP_HELP = `Usage: loadpath sweep <study.loadpath.json> --item <id> --field <field> --values <v1,v2,...> [options]
 
@@ -20,6 +29,7 @@ Options:
   --assert <expr>     Must hold for every value; repeatable ("sf>=2", "disp<=0.5mm", "quality!=red")
   --csv <file>        Also write the table as CSV
   --sweep-limit <n>   Largest sweep allowed (default 25)
+  --headless          Run in this process, without the Loadpath app (CI, batch work)
   --json              Print one JSON document (the default when stdout is not a terminal)
   --human             Print text even when stdout is not a terminal
 
@@ -80,6 +90,7 @@ export const sweep = async (argv: readonly string[], host: Host): Promise<number
       assert: { type: "string", multiple: true },
       csv: { type: "string" },
       "sweep-limit": { type: "string" },
+      ...HEADLESS_FLAG,
     },
     "sweep",
     SWEEP_HELP,
@@ -111,11 +122,18 @@ export const sweep = async (argv: readonly string[], host: Host): Promise<number
   })
   if (Result.isFailure(command)) return report(out, toolFailure(command.failure))
   const author = defaultAuthor(undefined)
-  const study = await openStudy(host, file, author, limit.success)
+  const study = await openStudy(host, {
+    command: "sweep",
+    file,
+    author,
+    headless: values.headless === true,
+    out,
+    sweepLimit: limit.success,
+  })
   if (Result.isFailure(study)) return report(out, toolFailure(study.failure))
-  out.nameFrom(() => study.success.session.snapshot())
+  out.nameFrom(study.success.snapshot)
   let last = -1
-  const stop = study.success.session.subscribe((e) => {
+  const stop = study.success.subscribe((e) => {
     if (e.type !== "run.progress") return
     const pct = percentOf(e.progress)
     if (Math.floor(pct / 10) > last) {

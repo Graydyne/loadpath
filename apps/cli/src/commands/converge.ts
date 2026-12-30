@@ -2,8 +2,17 @@ import type { Host } from "@loadpath/tools"
 import { commandInput, staticSummaryOf } from "@loadpath/contracts"
 import { formatMeshStudy, formatSummary } from "@loadpath/text"
 import { Result } from "effect"
-import { EXIT, defaultAuthor, report as fail, start, toolFailure, usage } from "../cli.ts"
-import { openStudy, runStudy } from "../study.ts"
+import {
+  EXIT,
+  HEADLESS_FLAG,
+  defaultAuthor,
+  report as fail,
+  start,
+  toolFailure,
+  usage,
+} from "../cli.ts"
+import { openStudy } from "../place.ts"
+import { runStudy } from "../study.ts"
 
 const CONVERGE_HELP = `Usage: loadpath converge <study.loadpath.json> [--region peak] [--finer] [--json | --human]
 
@@ -15,13 +24,14 @@ verdict is still judged on the run's own mesh. The study file is not changed.
 Options:
   --region peak   Coarsen only a ball round the weakest spot (peak stress and safety factor only)
   --finer         Use two finer meshes instead (slower; capped at 8 times the run's nodes)
+  --headless      Run in this process, without the Loadpath app (CI, batch work)
 
 Exit code 1 if the run is refused or no study could be made.`
 
 export const converge = async (argv: readonly string[], host: Host): Promise<number> => {
   const started = start(
     argv,
-    { region: { type: "string" }, finer: { type: "boolean" } },
+    { region: { type: "string" }, finer: { type: "boolean" }, ...HEADLESS_FLAG },
     "converge",
     CONVERGE_HELP,
   )
@@ -41,9 +51,15 @@ export const converge = async (argv: readonly string[], host: Host): Promise<num
     ...(values.finer === true ? { finer: true } : {}),
   })
   if (Result.isFailure(command)) return fail(out, toolFailure(command.failure))
-  const study = await openStudy(host, file, defaultAuthor(undefined))
+  const study = await openStudy(host, {
+    command: "converge",
+    file,
+    author: defaultAuthor(undefined),
+    headless: values.headless === true,
+    out,
+  })
   if (Result.isFailure(study)) return fail(out, toolFailure(study.failure))
-  out.nameFrom(() => study.success.session.snapshot())
+  out.nameFrom(study.success.snapshot)
   const ran = await runStudy(host, study.success, out)
   if (Result.isFailure(ran)) return fail(out, toolFailure(ran.failure))
   out.note("loadpath: solving two more meshes for the mesh study")
