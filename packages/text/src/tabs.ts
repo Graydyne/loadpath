@@ -7,6 +7,7 @@ import { type TabView, type TabsView, tabsInOrder } from "@loadpath/contracts"
 const tabLine = (tab: TabView, shown: boolean): string => {
   const notes = [
     shown ? "shown" : null,
+    tab.holds === "script" ? "from a command an agent ran" : null,
     tab.unsaved ? "unsaved changes" : null,
     tab.state === "idle" ? null : tab.state === "running" ? "running" : "last run failed",
   ].filter((n) => n !== null)

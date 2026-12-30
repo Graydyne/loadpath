@@ -15,6 +15,7 @@ const tab = (n: number): TabView => ({
   file: null,
   unsaved: false,
   state: "idle",
+  holds: "nothing",
 })
 const showing = (n: number, count: number): TabsView => ({
   before: Array.from({ length: n - 1 }, (_, i) => tab(i + 1)),

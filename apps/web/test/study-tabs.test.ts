@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest"
 import { type TabId, type TabView, type TabsView, TabIdSchema } from "@loadpath/contracts"
 import { Schema } from "effect"
-import { closeQuestion, tabBeside, tabHover, tabNote } from "../src/lib/study-tabs"
+import {
+  closeQuestion,
+  lobbyTab,
+  tabBeside,
+  tabHover,
+  tabNote,
+  tabShown,
+} from "../src/lib/study-tabs"
 
 /*
  * The study tabs as the title bar shows them: what each says beside its name and on hover, which
@@ -15,6 +22,7 @@ const tab = (n: number, over: Partial<TabView> = {}): TabView => ({
   file: null,
   unsaved: false,
   state: "idle",
+  holds: "study",
   ...over,
 })
 const tabs = (shown: number, count: number): TabsView => ({
@@ -46,6 +54,19 @@ describe("study tabs", () => {
     expect(
       tabHover(tab(1, { file: "/work/bracket.loadpath.json", unsaved: true, state: "running" })),
     ).toBe("Saved in /work/bracket.loadpath.json, with unsaved changes. Running")
+  })
+
+  // A finished `loadpath run` read as the lobby: a tab with no file and nothing unsaved was taken
+  // for an empty one. The tab says what it holds now.
+  it("keep a script's tab its own name, and never take it for the projects list", () => {
+    const script = tab(2, { title: "variant", holds: "script" })
+    const empty = tab(3, { holds: "nothing" })
+    expect(tabShown(script).title).toBe("variant")
+    expect(tabHover(script)).toBe("From a command an agent ran. Change it to keep it")
+    expect(tabShown(empty).title).toBe("Projects")
+    expect(lobbyTab({ before: [tab(1)], shown: script, after: [empty], canReopen: false })).toBe(
+      empty,
+    )
   })
 
   it("ask before closing a tab with unsaved changes or a run going, naming the study", () => {

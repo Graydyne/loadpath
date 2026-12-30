@@ -80,6 +80,7 @@ describe("a script's own tab", () => {
     expect(w.tabs().shown.id).toBe("tab-1")
     expect(w.shown().snapshot()).toEqual(before)
     expect(titles(w)).toEqual(["Maya's bracket", "variant-a"])
+    expect(tabsInOrder(w.tabs()).map((t) => t.holds)).toEqual(["study", "script"])
     expect(w.sessions()[1]?.snapshot().name).toBe("Variant")
   })
 

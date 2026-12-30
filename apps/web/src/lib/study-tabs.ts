@@ -19,13 +19,11 @@ export const tabBeside = (view: TabsView, step: 1 | -1): TabView | null => {
  * first one there is rather than opening another.
  */
 export const lobbyTab = (view: TabsView): TabView | null =>
-  [view.shown, ...tabsInOrder(view)].find(
-    (t) => t.file === null && !t.unsaved && t.state === "idle",
-  ) ?? null
+  [view.shown, ...tabsInOrder(view)].find((t) => t.holds === "nothing") ?? null
 
 /** A tab as the strip names it: one with nothing in it shows the lobby, so it says Projects. */
 export const tabShown = (tab: TabView): TabView =>
-  tab.file === null && !tab.unsaved && tab.state === "idle" ? { ...tab, title: "Projects" } : tab
+  tab.holds === "nothing" ? { ...tab, title: "Projects" } : tab
 
 /** What a tab says beside its name: a run going or failed, never an idle tab. */
 export const tabNote = (tab: TabView): string | null =>
@@ -44,12 +42,13 @@ export const tabName = (tab: TabView): string =>
 
 /** The hover text: where the study is saved, then anything else worth knowing. */
 export const tabHover = (tab: TabView): string => {
-  if (tab.file === null && !tab.unsaved && tab.state === "idle")
-    return "Your projects, and new ones to start"
+  if (tab.holds === "nothing") return "Your projects, and new ones to start"
   const where =
-    tab.file === null
-      ? "Not saved yet"
-      : `Saved in ${tab.file}${tab.unsaved ? ", with unsaved changes" : ""}`
+    tab.holds === "script" && tab.file === null
+      ? "From a command an agent ran. Change it to keep it"
+      : tab.file === null
+        ? "Not saved yet"
+        : `Saved in ${tab.file}${tab.unsaved ? ", with unsaved changes" : ""}`
   const note = tabNote(tab)
   return note === null ? where : `${where}. ${note}`
 }

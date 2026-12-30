@@ -527,6 +527,7 @@ const studyTab = (n: number, title: string, over: Partial<TabView> = {}): TabVie
   file: `/Users/maya/studies/${title}.loadpath.json`,
   unsaved: false,
   state: "idle",
+  holds: "study",
   ...over,
 })
 /** Tabs with the `shown`th (1-based) shown. */

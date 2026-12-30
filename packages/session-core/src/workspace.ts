@@ -388,6 +388,7 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
       // The script holds what its tab shows: closing it loses nothing.
       unsaved: script === null && hasUnsavedChanges(snapshot),
       state: snapshot.run.state === "busy" ? "running" : failed ? "failed" : "idle",
+      holds: script !== null ? "script" : holdsNothing(snapshot) ? "nothing" : "study",
     }
   }
 

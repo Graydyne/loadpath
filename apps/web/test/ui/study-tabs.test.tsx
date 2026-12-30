@@ -12,6 +12,7 @@ const tab = (n: number, over: Partial<TabView>): TabView => ({
   file: null,
   unsaved: false,
   state: "idle",
+  holds: over.file === undefined ? "nothing" : "study",
   ...over,
 })
 

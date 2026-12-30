@@ -26,6 +26,12 @@ export const TabIdSchema = Schema.String.check(
 export const TAB_STATES = ["idle", "running", "failed"] as const
 export type TabState = (typeof TAB_STATES)[number]
 
+/**
+ * What a tab holds: "nothing" (never saved, unchanged, idle: the app shows the projects there),
+ * a "study" someone keeps, or a "script"'s study, which running the script makes again.
+ */
+export const TAB_HOLDS = ["nothing", "study", "script"] as const
+
 export const TabViewSchema = Schema.Struct({
   id: TabIdSchema,
   /** The study file's name, else the study's name, else "Untitled study". */
@@ -35,6 +41,7 @@ export const TabViewSchema = Schema.Struct({
   /** It has changes its file does not hold: a dot on the tab, and closing it asks first. */
   unsaved: Schema.Boolean,
   state: Schema.Literals(TAB_STATES),
+  holds: Schema.Literals(TAB_HOLDS),
 }).annotate({ identifier: "TabView" })
 export type TabView = typeof TabViewSchema.Type
 

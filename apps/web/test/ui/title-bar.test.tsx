@@ -15,6 +15,7 @@ const tab = (n: number, title: string): TabView => ({
   file: null,
   unsaved: false,
   state: "idle",
+  holds: "nothing",
 })
 
 const leftOf = (name: RegExp) => () =>

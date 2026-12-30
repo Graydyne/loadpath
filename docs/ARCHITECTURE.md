@@ -1702,6 +1702,8 @@ follows VS Code's editor groups (`docs/exemplars/vscode-tabs.md`).
   `tab.reopen` and `tab.move { tab, to }` (access `control`, typed `TabId` `tab-N`) all answer the
   `TabsView`: the tabs before the shown one, the shown one, those after, and `canReopen`. There is
   always exactly one shown tab; closing the last opens a fresh one.
+- Each tab says what it `holds`: "nothing" (never saved, unchanged, idle: the app shows the projects
+  there), a "study" or a "script"'s study. The app reads that, never guesses it from the file.
 - `tab.open` with a path already open shows that tab; a STEP path imports into a new tab, any
   other opens a study file; a failed open removes the new tab again. A new tab opens right of the
   shown one; closing the shown tab shows the most recently used one.
