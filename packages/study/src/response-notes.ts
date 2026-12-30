@@ -7,15 +7,13 @@ import {
 import { LOAD_STUDY } from "./kinds/loads"
 import { type Study, itemsOf } from "./model"
 import { SAFETY_FACTOR_CAP } from "./safety-factor"
+import { type MotionModel, pastSmallMotion } from "./verdict"
 
 /*
  * Spec 51 L6 and L7: what a solved part's response says about its inputs. Neither is a quality
  * check, since a lightly loaded part and a flexible one are both real; each is a verdict note
  * with the fix that undoes the likeliest slip, on the largest load.
  */
-
-/** Above this fraction of its size a part moves further than a linear analysis can follow. */
-const LARGE_DISPLACEMENT = 0.1
 
 /** The largest active force load, else the largest pressure: the one a unit slip most moves. */
 const largestLoad = (study: Study) => {
@@ -52,8 +50,7 @@ export interface ResponseInput {
   readonly minSf: number | null
   /** The largest displacement, mm. */
   readonly displacement: number
-  /** The part's bounding-box diagonal, mm. */
-  readonly diagonal: number
+  readonly motion: MotionModel
 }
 
 /** The notes L6 and L7 add to a solved verdict, and the fix for the first. */
@@ -68,10 +65,10 @@ export const responseNotes = (
     )
     fix = scaledLoad(input.study, 1000)
   }
-  const share = input.displacement / input.diagonal
-  if (input.diagonal > 0 && share > LARGE_DISPLACEMENT) {
+  const tooFar = pastSmallMotion(input.displacement, input.motion)
+  if (tooFar !== null) {
     notes.push(
-      `The part moves ${formatNumber(input.displacement, 3)} mm, ${formatNumber(share * 100, 2)} % of its size. A linear analysis cannot follow that. Check the load and modulus units. If they are right, the real part would deform beyond this model.`,
+      `The part moves ${formatNumber(input.displacement, 3)} mm, ${tooFar} of its size. A linear analysis cannot follow that. Check the load and modulus units. If they are right, the real part would deform beyond this model.`,
     )
     fix ??= scaledLoad(input.study, 1 / 1000)
   }

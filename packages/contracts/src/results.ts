@@ -384,7 +384,8 @@ export type GoverningPoint = typeof GoverningPointSchema.Type
  * - "yieldsLocally" (Yields locally): a run with plasticity in which the material yields, but its
  *   trusted plastic strain stays within the limit and every other criterion set is met: the part
  *   springs back with a permanent set the headline states. pass = true.
- * - "unchecked" (no verb): no criterion could be judged (none set, or no safety factor). pass = null.
+ * - "unchecked" (no verb): no criterion could be judged (none set, no safety factor, or the part
+ *   moves further than a linear analysis can follow). pass = null.
  * - "refused" (no verb): the run produced no trusted numbers (status "refused"). pass = null.
  * - "buckles" (Buckles): the first buckling load factor is below 1, so the part buckles under
  *   the load as given. pass = false.

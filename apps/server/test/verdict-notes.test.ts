@@ -9,7 +9,7 @@ import { example, newSession, ok, solve } from "./helpers.ts"
 
 type Assigned = { readonly material: "al-6061-t6" } | { readonly custom: CustomMaterialJson }
 
-const bracket = async (material: Assigned, load: string) => {
+const bracket = async (material: Assigned, load: string, targetSafetyFactor?: number) => {
   const session = newSession()
   await ok(session, { cmd: "geometry.import", path: example("l-bracket") })
   await ok(session, { cmd: "material.assign", ...material })
@@ -26,6 +26,7 @@ const bracket = async (material: Assigned, load: string) => {
     direction: "-Z",
   })
   await ok(session, { cmd: "mesh.set", size: "4 mm" })
+  if (targetSafetyFactor !== undefined) await ok(session, { cmd: "study.set", targetSafetyFactor })
   return solve(session)
 }
 
@@ -42,9 +43,21 @@ describe("verdict notes on what the response says about the inputs", () => {
 
   it("L7: a part that moves over 10 % of its size says a linear analysis cannot follow it", async () => {
     const summary = await bracket(
-      { custom: { name: "Soft", E: "210 MPa", nu: 0.3, density: "1.2 g/cm^3" } },
+      {
+        custom: {
+          name: "Typo",
+          E: "210 MPa",
+          nu: 0.3,
+          density: "7.8 g/cm^3",
+          yield: "2000 MPa",
+        },
+      },
       "1000 N",
+      2,
     )
+    expect(summary.peaks.safetyFactor.min).toBeGreaterThan(2)
+    expect(summary.verdict).toMatchObject({ outcome: "unchecked", pass: null })
+    expect(summary.verdict.headline).toMatch(/^No verdict: the part moves [\d.,]+ % of its size/)
     const [note] = summary.verdict.notes
     expect(note).toMatch(
       /^The part moves [\d.,]+ mm, [\d.]+ % of its size\. A linear analysis cannot follow that\. Check the load and modulus units\./,

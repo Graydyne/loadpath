@@ -258,6 +258,9 @@ const plasticVerdict = (n: NonlinearResult | undefined) => {
 const fixtureSafetyFactor = (material: MaterialProperties, vonMises: number | null) =>
   material.yield === null || vonMises === null ? null : safetyFactorOf(material.yield, vonMises)
 
+/** The example bracket's bounding-box diagonal, mm. */
+const PART_SIZE = 78
+
 /** A solved run's summary, worded by study exactly as the server words it. */
 export function summaryFixture(i: SummaryFixtureInput): StaticSummary {
   const material = i.material ?? ALUMINIUM
@@ -275,6 +278,7 @@ export function summaryFixture(i: SummaryFixtureInput): StaticSummary {
     criteria: i.criteria,
     minSf: sf,
     displacement: i.displacement,
+    motion: { kind: "small", partSize: PART_SIZE },
     peakVonMises: i.vonMises,
     material,
     ...(plastic === null ? {} : { plastic }),

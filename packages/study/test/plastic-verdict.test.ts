@@ -14,6 +14,7 @@ const base: VerdictInput = {
   displacement: 0.3,
   peakVonMises: 260,
   minSf: 0.96,
+  motion: { kind: "small", partSize: 100 } as const,
   material: {
     name: "Steel S355",
     yield: Result.getOrThrow(parseQuantity("250 MPa", "pressure")).value,

@@ -44,12 +44,14 @@ export const rowFrom = (
   const minSf = before === null ? null : Math.min(before / k, SAFETY_FACTOR_CAP)
   const peak = results.peaks.vonMises.value === null ? null : results.peaks.vonMises.value * k
   const moved = results.peaks.displacement.value
-  if (moved === null) return null
+  // Without the part's size nothing says whether the scaled motion is still small: solve it.
+  if (moved === null || variant.geometry.status !== "loaded") return null
   const displacement = moved * k
   const verdict = verdictOf({
     criteria,
     minSf,
     displacement,
+    motion: { kind: "small", partSize: variant.geometry.geometry.diagonal },
     peakVonMises: peak,
     material: material.properties,
   })

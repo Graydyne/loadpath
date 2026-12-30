@@ -28,6 +28,7 @@ const verdictInput = (i: {
   displacement: i.displacement,
   peakVonMises: i.minSf === null || AL.yield === null ? null : AL.yield / i.minSf,
   material: AL,
+  motion: { kind: "small", partSize: 78 },
 })
 
 /** Every combination of the two criteria, plus a part that yields and one without a safety factor. */
@@ -154,6 +155,20 @@ describe("verdict headline", () => {
       outcome: "fails",
       headline: "Fails: displacement 4.94 mm against a 3 mm limit.",
     })
+  })
+
+  // A modulus typed in MPa for GPa leaves the stress as it was and moves the part 1000 times further.
+  it("does not say a part holds when it moves further than a linear analysis can follow", () => {
+    const typo = verdictInput({ minSf: 3.38, target: 2, displacement: 218, maxDisplacement: null })
+    const v = verdictOf(typo)
+    expect(v).toMatchObject({ outcome: "unchecked", pass: null })
+    expect(v.headline).toBe(
+      "No verdict: the part moves 279 % of its size, further than a linear analysis can follow.",
+    )
+    expect(verdictTitle(v.outcome, verdictCriteria(typo))).toBe("Moves too far to judge")
+    expect(verdictOf({ ...typo, motion: { kind: "large" } }).outcome).toBe("holds")
+    expect(verdictOf({ ...typo, displacement: 7 }).outcome).toBe("holds")
+    expect(verdictOf({ ...typo, minSf: 1.36 }).outcome).toBe("fails")
   })
 
   it("never uses the retired words", () => {

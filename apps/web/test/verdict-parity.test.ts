@@ -44,6 +44,7 @@ const mockVerdict = (summary: StaticSummary, criteria: StaticCriteria) => {
     trustedPeak: vm.value,
     weakest,
     dispPeak: d.value,
+    partSize: 78,
     dispAt: d.at,
     dispRegion: d.region,
     vmMin: { value: 0, at: ORIGIN, region: "" },

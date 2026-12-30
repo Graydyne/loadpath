@@ -46,6 +46,7 @@ describe.each(VALUES)("the value %d", (v) => {
       minSf: v,
       displacement: 0.1,
       peakVonMises: 50,
+      motion: { kind: "large" },
       material: MATERIAL,
     }).headline
     const s = withPeaks(v, 0.1, { value: 1, text: "1 mm" })
@@ -65,6 +66,7 @@ describe.each(VALUES)("the value %d", (v) => {
       minSf: 3,
       displacement: v,
       peakVonMises: 50,
+      motion: { kind: "large" },
       material: MATERIAL,
     }).headline
     const s = withPeaks(3, v, null)

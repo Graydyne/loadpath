@@ -162,6 +162,7 @@ export {
   verdictNotes,
   verdictOf,
   type JointSeparation,
+  type MotionModel,
   DEFAULT_PLASTIC_STRAIN_LIMIT,
   type PlasticVerdictInput,
   strainText,

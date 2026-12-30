@@ -312,6 +312,7 @@ export function solveMock(
       faces: [faceOfVertex(peakTrusted.i)],
     },
     dispPeak: peakDisp.v,
+    partSize: Math.hypot(params.W, params.L, params.H),
     dispAt: pos(peakDisp.i),
     dispRegion: regionName(pos(peakDisp.i), params),
     vmMin: {
@@ -377,6 +378,8 @@ export interface JudgeInput {
   /** Where the trusted peak is: the governing point. */
   readonly weakest: GoverningPoint
   readonly dispPeak: number
+  /** The part's bounding-box diagonal, mm. */
+  readonly partSize: number
   readonly dispAt: Vec3
   readonly dispRegion: string
   readonly vmMin: ResultLocation
@@ -400,6 +403,7 @@ export function judge(i: JudgeInput): StaticSummary {
     criteria: i.criteria,
     minSf: sfMin,
     displacement: i.dispPeak,
+    motion: { kind: "small", partSize: i.partSize },
     peakVonMises: i.trustedPeak,
     material: i.material,
   })

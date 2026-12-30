@@ -36,6 +36,8 @@ export interface VerdictInput {
   readonly minSf: number | null
   /** Largest displacement, mm. */
   readonly displacement: number
+  /** How far the analysis can follow the part. Required, so that no caller can leave it out. */
+  readonly motion: MotionModel
   /** Trusted peak von Mises, MPa; null when every hot spot is singular. */
   readonly peakVonMises: number | null
   readonly material: Pick<MaterialProperties, "name" | "yield">
@@ -46,6 +48,24 @@ export interface VerdictInput {
    */
   readonly plastic?: PlasticVerdictInput
 }
+
+/**
+ * What the analysis assumes about how far the part moves: small motion, judged against the part's
+ * size (its bounding-box diagonal, mm), or large deformation, which follows it.
+ */
+export type MotionModel =
+  { readonly kind: "small"; readonly partSize: number } | { readonly kind: "large" }
+
+/** Above this fraction of its size a part moves further than a linear analysis can follow. */
+const LARGE_DISPLACEMENT = 0.1
+
+/** How far the part moves as a share of its size ("279 %"), when that is too far to follow. */
+export const pastSmallMotion = (displacement: number, motion: MotionModel): string | null =>
+  motion.kind === "small" &&
+  motion.partSize > 0 &&
+  displacement / motion.partSize > LARGE_DISPLACEMENT
+    ? `${formatNumber((displacement / motion.partSize) * 100, 2)} %`
+    : null
 
 /** What a plastic run's verdict reads: the governing plastic strain, its limit, the set left. */
 export interface PlasticVerdictInput {
@@ -220,12 +240,13 @@ export const verdictOf = (input: VerdictInput): Verdict => {
   const passing = all.filter((c) => c.state === "pass")
   const unknown = all.some((c) => c.state === "unknown")
   const yielded = input.plastic !== undefined && input.plastic.peak !== null
+  const tooFar = pastSmallMotion(input.displacement, input.motion)
   const outcome: VerdictOutcome =
     input.minSf !== null && input.minSf < 1 && input.plastic === undefined
       ? "yields"
       : failing.length > 0
         ? "fails"
-        : unknown || passing.length === 0
+        : unknown || passing.length === 0 || tooFar !== null
           ? "unchecked"
           : yielded
             ? "yieldsLocally"
@@ -238,6 +259,8 @@ export const verdictOf = (input: VerdictInput): Verdict => {
     const separation = all.find((c) => c.id === "separation" && c.state === "unknown")
     if (separation !== undefined) return `No verdict: ${separation.text}.${known}`
     if (input.minSf === null) return `${noSafetyFactor(input)}${known}`
+    if (tooFar !== null && passing.length > 0)
+      return `No verdict: the part moves ${tooFar} of its size, further than a linear analysis can follow.`
     return `No pass/fail criteria set: minimum safety factor ${formatFactor(input.minSf)}.`
   })()
   return { outcome, headline, pass: VERDICT_PASS[outcome] }
@@ -289,7 +312,9 @@ export const verdictTitle = (
         ? "Joint separation not judged"
         : criteria.some((c) => c.state === "unknown")
           ? "No safety factor"
-          : "No pass/fail criteria set"
+          : criteria.length > 0
+            ? "Moves too far to judge"
+            : "No pass/fail criteria set"
     case "refused":
       return "No result"
   }

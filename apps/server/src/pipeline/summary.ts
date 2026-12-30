@@ -33,6 +33,7 @@ import {
   verdictDetail,
   verdictNotes,
   responseNotes,
+  type MotionModel,
   verdictOf,
   safetyFactorOf,
   strainText,
@@ -910,8 +911,12 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
   const boltSf = weakestBolt?.safetyFactor ?? null
   const boltGoverns = boltSf !== null && (minSf === null || boltSf < minSf)
   const plasticVerdict = judgedNonlinear?.verdict ?? null
+  const motion: MotionModel = deformed
+    ? { kind: "large" }
+    : { kind: "small", partSize: ready.geometry.diagonal }
   const verdict = verdictOf({
     criteria,
+    motion,
     minSf: boltGoverns ? boltSf : minSf,
     displacement: dispValue,
     peakVonMises: peakValue,
@@ -942,7 +947,7 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
     study: ready.study,
     minSf,
     displacement: dispValue,
-    diagonal: ready.geometry.diagonal,
+    motion,
   })
   const notes = [
     ...responseSaid.notes,

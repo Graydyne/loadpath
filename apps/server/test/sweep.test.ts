@@ -108,6 +108,28 @@ describe("a linear load sweep", () => {
     })
   })
 
+  it("gives no verdict to a scaled value that moves too far for a linear analysis", async () => {
+    // Soft and strong, with no displacement limit: only how far it moves can spoil the verdict.
+    const session = await setUp(["1 N"])
+    await ok(session, {
+      cmd: "material.assign",
+      custom: { name: "Typo", E: "210 MPa", nu: 0.3, density: "7.8 g/cm^3", yield: "500 MPa" },
+    })
+    await ok(session, { cmd: "study.set", maxDisplacement: null })
+    const moved = (await solve(session)).peaks.displacement.value ?? NaN
+    const sweep = await ok(session, {
+      cmd: "study.sweep",
+      parameter: { item: "load-1", field: "value" },
+      values: ["1 N", `${Math.ceil(100 / moved)} N`],
+    })
+    const [small, far] = rowsOf(sweep)
+    expect(small?.metrics.pass).toBe(true)
+    expect(far?.basis).toMatchObject({ kind: "scaled" })
+    expect(far?.metrics.minSafetyFactor).toBeGreaterThan(2)
+    expect(far?.metrics.pass).toBeNull()
+    expect(far?.headline).toMatch(/^No verdict: the part moves/)
+  })
+
   it("solves the first value without a run and scales the rest from it", async () => {
     const session = await setUp(["100 N"])
     const sweep = await ok(session, {
