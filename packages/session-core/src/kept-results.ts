@@ -5,7 +5,7 @@ import {
   decodeOrError,
   toolsMatch,
 } from "@loadpath/contracts"
-import { type Study, parseStudy, serializeStudy } from "@loadpath/study"
+import { type Study, parseStudy, serializeStudy, withMotion } from "@loadpath/study"
 import { Effect, Result, Schema } from "effect"
 import { forFile, writeAtomically, writeBytesAtomically } from "./write.ts"
 import { setupKey } from "./last-run.ts"
@@ -324,7 +324,10 @@ export const restoredResults = (core: Core, kept: KeptRead, present: Study): Res
   const solved = core.platform.solver.restore({
     ready,
     part,
-    summary: run.summary,
+    summary: withMotion(run.summary, {
+      analysis: run.study.analysis,
+      partSize: ready.geometry.diagonal,
+    }),
     finishedAt: run.finishedAt,
     fields: run.fields,
   })

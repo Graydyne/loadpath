@@ -130,6 +130,7 @@ export const summary: StaticSummary = {
     detail: "Weakest at the inside corner between the base and the upright.",
     pass: false,
     motion: { kind: "small", share: 0.001 },
+    missed: ["targetSafetyFactor"],
     notes: ["Add a fillet of at least 3 mm at the inside corner in SolidCraft."],
   },
   quality: {

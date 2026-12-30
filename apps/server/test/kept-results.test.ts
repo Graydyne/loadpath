@@ -77,6 +77,60 @@ const readsOf = async (session: Session) => {
 
 const resultsFolder = (dir: string) => join(dir, "bracket.loadpath.results")
 
+/** The checksum an earlier Loadpath wrote beside its results (session-core kept-results.ts). */
+const checksumOf = (bytes: Uint8Array, text: string): string => {
+  let h1 = 0xdeadbeef ^ bytes.byteLength
+  let h2 = 0x41c6ce57 ^ text.length
+  const mix = (c: number) => {
+    h1 = Math.imul(h1 ^ c, 2654435761)
+    h2 = Math.imul(h2 ^ c, 1597334677)
+  }
+  for (const word of new Uint32Array(new Uint8Array(bytes).buffer)) mix(word)
+  for (let i = 0; i < text.length; i++) mix(text.charCodeAt(i))
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909)
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909)
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16)
+}
+
+describe("results an earlier Loadpath kept", () => {
+  it("open with no verdict when the part moved too far, whatever they said", async () => {
+    const dir = tempDir("loadpath-kept-")
+    const file = join(dir, "bracket.loadpath.json")
+    const first = testSession({ workDir: dir })
+    await setUp(first)
+    await ok(first, {
+      cmd: "material.assign",
+      custom: { name: "Typo", E: "2 MPa", nu: 0.3, density: "2.7 g/cm^3", yield: "900 MPa" },
+    })
+    await ok(first, { cmd: "study.save", path: file })
+    expect((await solve(first)).verdict.outcome).toBe("unchecked")
+
+    // As it was written before motion was judged: it held, and nothing says how far it moved.
+    const document = join(resultsFolder(dir), "results.json")
+    const kept = JSON.parse(readFileSync(document, "utf8"))
+    const { motion: _, ...verdict } = kept.summary.verdict
+    kept.summary.verdict = {
+      ...verdict,
+      outcome: "holds",
+      headline: "Holds: safety factor 9 against a target of 2.",
+      pass: true,
+    }
+    kept.checksum = checksumOf(
+      readFileSync(join(resultsFolder(dir), "fields.bin")),
+      JSON.stringify([kept.study, kept.finishedAt, kept.summary, kept.run]),
+    )
+    writeFileSync(document, JSON.stringify(kept))
+
+    const second = testSession({ workDir: dir })
+    expect((await answer(second, { cmd: "study.open", path: file })).note).toBeUndefined()
+    expect(second.snapshot().results?.summary.verdict).toMatchObject({
+      outcome: "unchecked",
+      pass: null,
+      headline: expect.stringMatching(/^No verdict: the part moves/),
+    })
+  }, 300_000)
+})
+
 describe("results kept with the study", () => {
   it("open again in a new session exactly as they were, with no new solve", async () => {
     const { dir, file, first } = await solvedAndSaved()

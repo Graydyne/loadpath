@@ -115,6 +115,7 @@ export function underStandards(
       state: "applied",
       stamp: STAMP,
       deviations: [...judged.deviations],
+      blocking: judged.capped ? [...judged.deviations] : [],
       before: {
         status: s.status,
         outcome: s.verdict.outcome,

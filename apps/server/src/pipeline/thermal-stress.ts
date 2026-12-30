@@ -88,8 +88,18 @@ const withTemperature = (
   if (heatVerdict.outcome !== "fails") return verdict
   const reason = heatVerdict.headline.replace(/^Fails: /, "").replace(/\.$/, "")
   if (VERDICT_PASS[verdict.outcome] === false)
-    return { ...verdict, headline: `${verdict.headline.replace(/\.$/, "")}, and ${reason}.` }
-  return { ...verdict, outcome: "fails", pass: VERDICT_PASS.fails, headline: `Fails: ${reason}.` }
+    return {
+      ...verdict,
+      missed: [...verdict.missed, ...heatVerdict.missed],
+      headline: `${verdict.headline.replace(/\.$/, "")}, and ${reason}.`,
+    }
+  return {
+    ...verdict,
+    outcome: "fails",
+    pass: VERDICT_PASS.fails,
+    missed: heatVerdict.missed,
+    headline: `Fails: ${reason}.`,
+  }
 }
 
 export const runThermalStress = async (

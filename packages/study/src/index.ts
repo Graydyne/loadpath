@@ -168,6 +168,7 @@ export {
   type PlasticVerdictInput,
   strainText,
 } from "./verdict"
+export { withMotion } from "./older-motion"
 export { SAFETY_FACTOR_CAP, safetyFactorOf } from "./safety-factor"
 export { type ResponseInput, responseNotes } from "./response-notes"
 export { type ModalVerdict, modalVerdictOf, modePairs } from "./analysis/modal"

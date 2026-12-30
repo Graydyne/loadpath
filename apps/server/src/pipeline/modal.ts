@@ -230,6 +230,7 @@ export const runModal = async (
       detail: `Mode 1, ${formatNumber(first.frequency)} Hz: ${modes[0]?.motion ?? ""}.`,
       pass: verdict.pass,
       motion: verdict.motion,
+      missed: verdict.missed,
       notes,
       ...(verdict.fix === undefined ? {} : { fix: verdict.fix }),
     },

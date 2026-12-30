@@ -190,6 +190,7 @@ export const runBuckling = async (
       detail: `Mode 1: ${factors[0]?.motion ?? ""}.`,
       pass: verdict.pass,
       motion,
+      missed: verdict.missed,
       notes: [...said.notes, ...verdict.notes],
       ...(fix === undefined ? {} : { fix }),
     },

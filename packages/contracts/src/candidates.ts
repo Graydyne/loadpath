@@ -1,6 +1,7 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import type { GoalLimits } from "./analysis"
 
+import { KeptVerdictSchema, type Why, whyVerdict } from "./criterion-ranking"
 import { formatFactor, formatNumber, massText } from "./format"
 import { Vec3Schema } from "./geometry"
 import { KeptMotionSchema, pastSmallMotion } from "./motion"
@@ -22,8 +23,8 @@ import type { QualityCheckId } from "./results"
  * is read (judgeCandidates), so changing the goal or a target re-ranks without running again.
  * Only a trusted run that meets every constraint is eligible, and "best" is the best eligible one:
  * a run that looks better because its peak sits at a sharp corner, or because its mesh had not
- * converged, is listed with that reason and never wins. So is one that moves further than its
- * analysis can follow, or that was measured before Loadpath judged that.
+ * converged, is listed with that reason and never wins. So is one whose verdict fails, one that
+ * moves further than its analysis can follow, and one recorded before Loadpath kept either.
  */
 
 const Trust = Schema.Literals(["green", "amber", "red"])
@@ -55,8 +56,12 @@ export const CandidateRecordSchema = Schema.Struct({
   frequency: Schema.NullOr(Schema.Finite),
   /** The first positive buckling load factor. */
   loadFactor: Schema.NullOr(Schema.Finite),
-  /** How far it moves, as its verdict judged it; null in records kept before that was judged. */
+  /** How far it moves, as its verdict judged it; null when the run was refused. */
   motion: KeptMotionSchema,
+  /** What the run's verdict said; null in records kept before the design loop read it. */
+  verdict: Schema.NullOr(KeptVerdictSchema).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed(null)),
+  ),
 }).annotate({ identifier: "CandidateRecord" })
 export type CandidateRecord = typeof CandidateRecordSchema.Type
 
@@ -237,7 +242,9 @@ const constraintsOf = (record: CandidateRecord, limits: GoalLimits): ConstraintC
     if (f !== null)
       out.push(constraintOf(q, record[q], { ...f, text: formatNumber(f.limit) }, false))
   }
-  factor("safetyFactor")
+  // A run with plasticity is judged by its plastic strain: below 1 says only that it yielded.
+  const plastic = (record.verdict?.readings.maxPlasticStrain ?? null) !== null
+  if (!plastic || limits.safetyFactor?.set === true) factor("safetyFactor")
   if (limits.displacement !== null)
     out.push(
       constraintOf(
@@ -261,32 +268,27 @@ const MISSED_BRIEF: { readonly [K in Constrained]: (set: boolean) => string } = 
   loadFactor: (set) => (set ? "below target" : "buckles"),
 }
 
-/** Why a candidate cannot be best: the phrase replies print, and its few-word form. */
-interface Why {
-  readonly reason: string
-  readonly brief: string
-}
-
 /**
- * Why a candidate that meets every constraint still cannot count: it moves too far for its
- * numbers to mean anything, or nobody checked. A record with a displacement or a load factor was
- * loaded, so without its motion it may be either; running that version again settles it.
+ * Why a candidate that meets every constraint still cannot count: its verdict fails, it moves too
+ * far for its numbers to mean anything, or its record is from before either was kept. Such a
+ * record may hide a failure, so it counts once that version is run again.
  */
-const whyMotion = (record: CandidateRecord): Why | null => {
-  const tooFar = pastSmallMotion(record.motion)
-  if (tooFar !== null)
+const whyRun = (record: CandidateRecord, limits: GoalLimits): Why | null => {
+  if (record.verdict === null)
     return {
-      reason: `moves too far to judge: ${tooFar} of its size, further than a linear analysis can follow`,
-      brief: "moves too far to judge",
+      reason:
+        "was run before Loadpath kept each version's verdict; run this version again to count it",
+      brief: "needs a re-run",
     }
-  const loaded = record.displacement !== null || record.loadFactor !== null
-  return record.motion === null && loaded
-    ? {
-        reason:
-          "was run before Loadpath checked how far a part moves; run this version again to count it",
-        brief: "needs a re-run",
+  const why = whyVerdict(record.verdict, limits.criteria)
+  if (why !== null) return why
+  const tooFar = pastSmallMotion(record.motion)
+  return tooFar === null
+    ? null
+    : {
+        reason: `moves too far to judge: ${tooFar} of its size, further than a linear analysis can follow`,
+        brief: "moves too far to judge",
       }
-    : null
 }
 
 /** Why `record` cannot be best, untrusted first; null when it can. */
@@ -295,6 +297,7 @@ const whyNot = (
   objective: number | null,
   goal: Goal,
   constraints: readonly ConstraintCheck[],
+  limits: GoalLimits,
 ): Why | null => {
   if (record.trust === "red")
     return { reason: `isn't trusted: ${record.untrusted.join("; ")}`, brief: "not trusted" }
@@ -315,7 +318,7 @@ const whyNot = (
       : { reason: `has no ${quantity} to compare`, brief: `no ${quantity}` }
   }
   const missed = constraints.find((c) => !c.met)
-  if (missed === undefined) return whyMotion(record)
+  if (missed === undefined) return whyRun(record, limits)
   const name = CONSTRAINT_NAME[missed.quantity]
   return missed.value === null
     ? { reason: `has no ${name} to judge`, brief: `no ${name}` }
@@ -346,7 +349,7 @@ export const judgeCandidate = (
 ): Candidate => {
   const objective = objectiveValue(record, goal)
   const constraints = constraintsOf(record, limits)
-  const why = whyNot(record, objective, goal, constraints)
+  const why = whyNot(record, objective, goal, constraints, limits)
   return {
     n: record.n,
     file: record.file,

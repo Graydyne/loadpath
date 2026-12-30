@@ -24,6 +24,7 @@ interface Failure {
   /** How far past the limit: sorts failures worst first (>1). */
   readonly severity: number
   readonly text: string
+  readonly criterion: "minFrequency" | "avoid"
 }
 
 const hz = (f: number) => `${formatNumber(f)} Hz`
@@ -42,6 +43,7 @@ export const modalVerdictOf = ({ criteria, modes }: ModalVerdictInput): ModalVer
   if (min !== null) {
     if (f1 < min.value)
       failures.push({
+        criterion: "minFrequency",
         severity: min.value / f1,
         text: `${firstMode(f1)} is below the ${min.text} minimum`,
       })
@@ -56,6 +58,7 @@ export const modalVerdictOf = ({ criteria, modes }: ModalVerdictInput): ModalVer
       // 1 at the band's edge, 2 at its middle.
       const depth = Math.min(m.f - band.from.value, band.to.value - m.f) / half
       failures.push({
+        criterion: "avoid",
         severity: 1 + depth,
         text: `mode ${m.n}, ${hz(m.f)}, is inside ${bandText(band)}`,
       })
@@ -69,6 +72,7 @@ export const modalVerdictOf = ({ criteria, modes }: ModalVerdictInput): ModalVer
       headline: `Fails: ${worst.map((f) => f.text).join(", and ")}.`,
       pass: VERDICT_PASS.fails,
       motion: NO_MOTION,
+      missed: worst.map((f) => f.criterion),
       notes: [],
     }
   }
@@ -82,6 +86,7 @@ export const modalVerdictOf = ({ criteria, modes }: ModalVerdictInput): ModalVer
     headline: `The first mode is ${hz(f1)}. Set a minimum frequency or a band to avoid to judge it.`,
     pass: VERDICT_PASS.unchecked,
     motion: NO_MOTION,
+    missed: [],
     notes: [],
     fix: { cmd: "study.set", minFrequency: `${formatNumber(f1 / 2)} Hz` },
   }

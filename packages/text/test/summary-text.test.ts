@@ -36,6 +36,7 @@ const summary = (solver: ResultSummary["quality"]["checks"][number]): ResultSumm
     detail: "",
     pass: true,
     motion: { kind: "small", share: 0.001 },
+    missed: [],
     notes: [],
   },
   quality: {

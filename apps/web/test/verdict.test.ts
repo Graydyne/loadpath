@@ -31,6 +31,7 @@ function summary(over: Partial<StaticSummary> = {}): StaticSummary {
       detail: "Weakest at the inside face of hole3. More text that should not show.",
       pass: true,
       motion: { kind: "small", share: 0.001 },
+      missed: [],
       notes: ["Deflection 0.118765 mm is within the 0.5 mm limit."],
     },
     quality: {
@@ -108,6 +109,7 @@ const verdict = (
   detail: "",
   pass: outcome === "holds" ? true : outcome === "fails" || outcome === "yields" ? false : null,
   motion: { kind: "small", share: 0.001 },
+  missed: [],
   notes: [],
 })
 const view = (over: Partial<StaticSummary>, limit: Limit = criteria.maxDisplacement) =>
@@ -270,6 +272,7 @@ describe("verdictView", () => {
         outcome: "unchecked",
         pass: null,
         motion: { kind: "small", share: 0.12 },
+        missed: [],
       },
     })
     expect(far.title.rest).toBe("Moves too far to judge")
@@ -290,6 +293,7 @@ describe("verdictView", () => {
             detail: "",
             pass: false,
             motion: { kind: "small", share: 0.001 },
+            missed: ["targetSafetyFactor"],
             notes: [],
           },
         }),

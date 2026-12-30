@@ -1,6 +1,7 @@
 import {
   type MaterialProperties,
   type GoverningPoint,
+  type CriterionKey,
   type Motion,
   type PlasticLimit,
   type ResultSummary,
@@ -83,14 +84,22 @@ const isFollowed = (motion: Motion): motion is FollowedMotion => pastSmallMotion
 
 /**
  * What a study type's numbers say. A pass needs a motion shown to be one the analysis can follow,
- * so a new study type cannot pass a part without saying how far it moves.
+ * so a new study type cannot pass a part without saying how far it moves. A failure says which
+ * criteria it missed (none: it fails whatever they are set to), so the design loop can judge it
+ * again when one changes.
  */
 export type Verdict = { readonly headline: string } & (
-  | { readonly outcome: PassingOutcome; readonly pass: true; readonly motion: FollowedMotion }
+  | {
+      readonly outcome: PassingOutcome
+      readonly pass: true
+      readonly motion: FollowedMotion
+      readonly missed: readonly []
+    }
   | {
       readonly outcome: Exclude<VerdictOutcome, PassingOutcome>
       readonly pass: false | null
       readonly motion: Motion
+      readonly missed: readonly CriterionKey[]
     }
 )
 
@@ -138,12 +147,13 @@ export const passingVerdict = (
   motion: Motion,
 ): Verdict =>
   isFollowed(motion)
-    ? { outcome, headline, pass: VERDICT_PASS[outcome], motion }
+    ? { outcome, headline, pass: VERDICT_PASS[outcome], motion, missed: [] }
     : {
         outcome: "unchecked",
         headline: `No verdict: the part moves ${pastSmallMotion(motion) ?? "too much"} of its size, further than a linear analysis can follow.`,
         pass: VERDICT_PASS.unchecked,
         motion,
+        missed: [],
       }
 
 /** The verdict of a run with no trusted numbers, and so no motion to say. */
@@ -157,11 +167,20 @@ export const refusedVerdict = (
   detail,
   pass: VERDICT_PASS.refused,
   motion: null,
+  missed: [],
   notes,
 })
 
 /** What a verdict is judged on. */
 type CriterionId = "safetyFactor" | "displacement" | "separation" | "plasticStrain"
+
+/** The study's setting behind each. */
+const CRITERION_KEY = {
+  safetyFactor: "targetSafetyFactor",
+  displacement: "maxDisplacement",
+  separation: "noSeparation",
+  plasticStrain: "maxPlasticStrain",
+} as const satisfies { readonly [K in CriterionId]: CriterionKey }
 
 /** One criterion's state, for the card's title: what it is and whether it passed. */
 export interface CriterionState {
@@ -286,6 +305,7 @@ export const verdictOf = (input: VerdictInput): Verdict => {
       headline: sentence(VERDICT_WORD[failed] ?? "", failing),
       pass: VERDICT_PASS[failed],
       motion,
+      missed: failing.map((c) => CRITERION_KEY[c.id]),
     }
   if (!unknown && passing.length > 0) {
     const outcome = yielded ? "yieldsLocally" : "holds"
@@ -299,7 +319,7 @@ export const verdictOf = (input: VerdictInput): Verdict => {
       : input.minSf === null
         ? `${noSafetyFactor(input)}${known}`
         : `No pass/fail criteria set: minimum safety factor ${formatFactor(input.minSf)}.`
-  return { outcome: "unchecked", headline, pass: VERDICT_PASS.unchecked, motion }
+  return { outcome: "unchecked", headline, pass: VERDICT_PASS.unchecked, motion, missed: [] }
 }
 
 /** Every criterion that applies, failures first and worst first, then the rest in order. */

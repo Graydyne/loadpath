@@ -12,6 +12,7 @@ import {
   type RunRecord,
   type StudySnapshot,
   type CandidateRecord,
+  NO_READINGS,
   judgeCandidates,
   materialLibrary,
   plasticLimitOf,
@@ -759,6 +760,20 @@ const candidate = (n: number, over: Partial<CandidateRecord>): CandidateRecord =
   frequency: null,
   loadFactor: null,
   motion: { kind: "small", share: 0.001 },
+  verdict: {
+    pass: true,
+    headline: "Holds: safety factor 2.5 against a target of 2.",
+    missed: [],
+    belowStandard: null,
+    criteria: { targetSafetyFactor: 2 },
+    readings: {
+      ...NO_READINGS,
+      targetSafetyFactor: {
+        value: over.safetyFactor === undefined ? 2.5 : over.safetyFactor,
+        floor: 1,
+      },
+    },
+  },
   ...over,
 })
 
@@ -767,6 +782,7 @@ const LIMITS = {
   displacement: null,
   frequency: null,
   loadFactor: null,
+  criteria: { targetSafetyFactor: 2 },
 } as const
 
 /** The study solved as candidate `last` of `records`, ranked to keep the safety factor at 2. */

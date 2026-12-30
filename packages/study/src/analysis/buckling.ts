@@ -58,6 +58,7 @@ export const bucklingVerdictOf = ({
       headline: `Buckles: at ${times(factor)} the load.${limits === "" ? "" : ` ${limits}.`}`,
       pass: VERDICT_PASS.buckles,
       motion,
+      missed: [],
       notes,
     }
   }
@@ -68,6 +69,7 @@ export const bucklingVerdictOf = ({
       headline: `Buckles at ${times(factor)} the load. Set a minimum load factor to judge it.`,
       pass: VERDICT_PASS.unchecked,
       motion,
+      missed: [],
       notes,
       fix: { cmd: "study.set", minLoadFactor: 3 },
     }
@@ -91,6 +93,7 @@ export const bucklingVerdictOf = ({
         headline: `Fails: ${what}, against a target of ${formatNumber(target)}.`,
         pass: VERDICT_PASS.fails,
         motion,
+        missed: ["minLoadFactor"],
         notes,
       }
 }

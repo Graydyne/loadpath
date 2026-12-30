@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import {
   AnalysisSettingsSchema,
   type CandidateRecord,
+  NO_READINGS,
   CandidateRecordSchema,
   type Goal,
   type GoalLimits,
@@ -65,6 +66,7 @@ const LIMITS: GoalLimits = {
   displacement: null,
   frequency: null,
   loadFactor: null,
+  criteria: { targetSafetyFactor: 2 },
 }
 const LIGHTER: Goal = { minimise: "mass" }
 
@@ -87,13 +89,27 @@ const record = (over: Partial<CandidateRecord>): CandidateRecord => {
     frequency: null,
     loadFactor: null,
     motion: { kind: "small", share: 0.001 },
+    verdict: {
+      pass: true,
+      headline: "Holds: safety factor 2.5 against a target of 2.",
+      missed: [],
+      belowStandard: null,
+      criteria: { targetSafetyFactor: 2 },
+      readings: {
+        ...NO_READINGS,
+        targetSafetyFactor: {
+          value: over.safetyFactor === undefined ? 2.5 : over.safetyFactor,
+          floor: 1,
+        },
+      },
+    },
     ...over,
   }
 }
 
-/** A candidate as candidates.json held it before motion was judged. */
-const older = (over: Partial<CandidateRecord>) => {
-  const { motion: _, ...kept } = record(over)
+/** A candidate as candidates.json held it before its motion and verdict were kept. */
+const older = (over: Partial<CandidateRecord> = {}) => {
+  const { motion: _, verdict: __, ...kept } = record(over)
   return Schema.decodeUnknownSync(CandidateRecordSchema)(kept)
 }
 
@@ -161,7 +177,7 @@ describe("ranking candidates", () => {
     // Below the target of 2 the lighter one cannot count;
     expect(judgeCandidates(records, LIGHTER, LIMITS).best).toBe(1)
     // with no target set it only has to hold (a safety factor of 1), so it is best.
-    const unset = { ...LIMITS, safetyFactor: { limit: 1, set: false } }
+    const unset = { ...LIMITS, safetyFactor: { limit: 1, set: false }, criteria: {} }
     expect(judgeCandidates(records, LIGHTER, unset).best).toBe(2)
     // Maximising the safety factor ranks the other way.
     expect(judgeCandidates(records, { maximise: "safetyFactor" }, unset).best).toBe(1)
@@ -183,17 +199,57 @@ describe("ranking candidates", () => {
     )
   })
 
-  it("lists a loaded candidate kept before motion was judged, but counts it only once run again", () => {
+  // What no target decides stays, whatever the targets become.
+  it("keeps a failure no criterion explains, and a broken company standard, under any targets", () => {
     seq = 0
-    const statics = judgeCandidates([older({})], LIGHTER, LIMITS)
+    const kept = record({}).verdict
+    if (kept === null) throw new Error("the fixture keeps a verdict")
+    const loose = { ...LIMITS, safetyFactor: { limit: 1, set: false }, criteria: {} }
+    const firstCycle = {
+      ...kept,
+      pass: false,
+      headline: "Fails: it yields on the first cycle at the fillet.",
+    }
+    const standard = { ...kept, belowStandard: "Steel A36 is not allowed by Acme standards 3." }
+    const state = judgeCandidates(
+      [record({ verdict: firstCycle }), record({ verdict: standard })],
+      LIGHTER,
+      loose,
+    )
+    expect(state.best).toBeNull()
+    expect(state.candidates.map((c) => c.reason)).toEqual([
+      "fails: it yields on the first cycle at the fillet",
+      "is below company standard: Steel A36 is not allowed by Acme standards 3",
+    ])
+  })
+
+  it("judges a bolt weaker than the part against a target raised after the run", () => {
+    seq = 0
+    const kept = record({}).verdict
+    if (kept === null) throw new Error("the fixture keeps a verdict")
+    seq = 0
+    const readings = { ...kept.readings, targetSafetyFactor: { value: 2.1, floor: 1 } }
+    const raised = {
+      ...LIMITS,
+      safetyFactor: { limit: 2.4, set: true },
+      criteria: { targetSafetyFactor: 2.4 },
+    }
+    // The part keeps 2.5; the bolt that governs does not.
+    const bolted = [record({ verdict: { ...kept, readings } })]
+    expect(judgeCandidates(bolted, LIGHTER, LIMITS).best).toBe(1)
+    expect(judgeCandidates(bolted, LIGHTER, raised).candidates[0]).toMatchObject({
+      eligible: false,
+      reason: "has a safety factor of 2.10, below the target of 2.4",
+    })
+  })
+
+  it("lists a candidate kept before its verdict was, but counts it only once run again", () => {
+    seq = 0
+    const statics = judgeCandidates([older()], LIGHTER, LIMITS)
     expect(statics.best).toBeNull()
     expect(standingOf(statics, 1, { before: null, again: false })?.line).toBe(
-      "Candidate 1: 250 g; it was run before Loadpath checked how far a part moves; run this version again to count it. No candidate meets the goal yet.",
+      "Candidate 1: 250 g; it was run before Loadpath kept each version's verdict; run this version again to count it. No candidate meets the goal yet.",
     )
-    // No load moves a part in a frequency study, so its older candidates count as they did.
-    const unloaded = { displacement: null, safetyFactor: null, peakStress: null, frequency: 312 }
-    const none = { ...LIMITS, safetyFactor: null }
-    expect(judgeCandidates([older(unloaded)], { maximise: "frequency" }, none).best).toBe(2)
   })
 
   it("says no candidate meets the goal when none does", () => {

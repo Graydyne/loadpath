@@ -1,19 +1,17 @@
 import { type ResultSummary, ResultSummarySchema } from "@loadpath/contracts"
-import { readyStudy } from "@loadpath/session-core"
-import { Result, Schema } from "effect"
+import { withMotion } from "@loadpath/study"
+import { Schema } from "effect"
 import { describe, expect, it } from "vitest"
 import { summary as solved } from "../../../packages/report/test/fixture"
 import { bracketStudy } from "../../../packages/study/test/helpers"
-import { analysisFrom } from "../src/kept-run.ts"
-import { staticOf } from "./helpers.ts"
 
 /*
  * A run kept beside its study by a Loadpath that did not judge how far a part moves says nothing
  * about it. Opening it must not repeat a "Holds" that its own displacement contradicts.
  */
 
-const ready = readyStudy(bracketStudy())
-if (ready === null) throw new Error("the bracket study is not ready")
+const PART_SIZE = 80
+const study = bracketStudy()
 
 /** The summary an older build kept: it held, and its largest displacement was `share` of the part. */
 const older = (share: number, over: Partial<typeof solved> = {}): ResultSummary => {
@@ -25,16 +23,13 @@ const older = (share: number, over: Partial<typeof solved> = {}): ResultSummary 
   }
   const peaks = {
     ...solved.peaks,
-    displacement: { ...solved.peaks.displacement, value: share * ready.geometry.diagonal },
+    displacement: { ...solved.peaks.displacement, value: share * PART_SIZE },
   }
   return Schema.decodeUnknownSync(ResultSummarySchema)({ ...solved, ...over, peaks, verdict })
 }
 
 const opened = (kept: ResultSummary) =>
-  staticOf(
-    Result.getOrThrow(analysisFrom(ready, kept, { document: { solution: null }, arrays: {} }))
-      .summary,
-  ).verdict
+  withMotion(kept, { analysis: study.analysis, partSize: PART_SIZE }).verdict
 
 describe("opening a run kept before motion was judged", () => {
   it("gives no verdict to a part that moved too far", () => {

@@ -54,6 +54,56 @@ const inForceOf = (session: Session) => session.snapshot().standards.inForce
 const problemCodes = async (session: Session) =>
   (await answer(session, { cmd: "study.check" })).problems.map((p) => p.code)
 
+const plane = (normal: string) => ({ query: { kind: "plane", normal } })
+
+describe("a part that yields locally", () => {
+  it("is lowered below company standard like any other pass", async () => {
+    const dir = tempDir("loadpath-standards-")
+    writeStandards(dir, { mesh: { maxElementSize: "1 mm" } })
+    const session = testSession({ workDir: dir })
+    await ok(session, { cmd: "geometry.import", path: example("cantilever") })
+    await ok(session, {
+      cmd: "study.apply",
+      commands: [
+        {
+          cmd: "material.assign",
+          custom: {
+            name: "Test steel",
+            E: "200 GPa",
+            nu: 0.3,
+            density: "7.85 g/cm^3",
+            yield: "250 MPa",
+            plastic: {
+              points: [
+                { stress: "250 MPa", strain: 0 },
+                { stress: "300 MPa", strain: 0.1 },
+              ],
+              source: "A bilinear curve stated by this test",
+            },
+          },
+        },
+        ...["-X", "-Y", "-Z"].map((normal) => ({
+          cmd: "support.add",
+          kind: "sliding",
+          target: plane(normal),
+        })),
+        {
+          cmd: "load.add",
+          kind: "force",
+          target: plane("+X"),
+          value: "27 kN",
+          direction: "+X",
+        },
+        { cmd: "mesh.set", size: "5 mm" },
+        { cmd: "study.set", analysis: { type: "static", plasticity: true } },
+      ],
+    })
+    const { verdict } = await solve(session)
+    expect(verdict).toMatchObject({ outcome: "belowStandard", pass: false })
+    expect(verdict.headline).toMatch(/^Holds, below company standard: 4% plastic strain/)
+  }, 240_000)
+})
+
 describe("finding the standards file", () => {
   it("walks up from the study's folder and stops at the first file it finds", async () => {
     const root = tempDir("loadpath-standards-")

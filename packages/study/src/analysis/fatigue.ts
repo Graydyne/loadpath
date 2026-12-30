@@ -67,6 +67,7 @@ export const fatigueVerdictOf = (v: FatigueVerdictInput): ModalVerdict => {
       headline: `Fails: it yields on the first cycle at ${v.place} (static safety factor ${formatFactor(v.firstCycleFactor)}), so stress-life does not apply.`,
       pass: VERDICT_PASS.fails,
       motion,
+      missed: [],
       notes: [LOW_CYCLE],
     }
   const life = lifeWords(v.life, v.place)
@@ -78,6 +79,7 @@ export const fatigueVerdictOf = (v: FatigueVerdictInput): ModalVerdict => {
           headline: `Fails: ${life}, against ${cycles(required)} required.`,
           pass: VERDICT_PASS.fails,
           motion,
+          missed: ["minLife"],
           notes: [LOW_CYCLE],
         }
       : {
@@ -85,6 +87,7 @@ export const fatigueVerdictOf = (v: FatigueVerdictInput): ModalVerdict => {
           headline: `${capital(life)}: below the range stress-life covers.`,
           pass: VERDICT_PASS.unchecked,
           motion,
+          missed: [],
           notes: [LOW_CYCLE],
         }
   }
@@ -94,6 +97,7 @@ export const fatigueVerdictOf = (v: FatigueVerdictInput): ModalVerdict => {
       headline: `${capital(life)}. Set the cycles it must last to judge it.`,
       pass: VERDICT_PASS.unchecked,
       motion,
+      missed: [],
       notes,
       fix: { cmd: "study.set", minLife: "1e6" },
     }
@@ -107,6 +111,7 @@ export const fatigueVerdictOf = (v: FatigueVerdictInput): ModalVerdict => {
       headline: `${capital(life)}; Loadpath cannot judge ${duty}: it is past the end of the curve's range.`,
       pass: VERDICT_PASS.unchecked,
       motion,
+      missed: [],
       notes,
     }
   const sf = v.safetyFactor
@@ -125,6 +130,8 @@ export const fatigueVerdictOf = (v: FatigueVerdictInput): ModalVerdict => {
     headline: `Fails: ${life} (${duty})${damage}, ${factor}. Cut the peak stress there by ${formatPercent(cut)} to reach it.`,
     pass: VERDICT_PASS.fails,
     motion,
+    missed:
+      v.life.kind === "life" && v.life.cycles < v.required ? ["minLife"] : ["targetSafetyFactor"],
     notes,
   }
 }

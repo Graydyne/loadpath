@@ -517,6 +517,7 @@ const typeVerdict = (
   detail,
   pass: VERDICT_PASS[outcome],
   motion,
+  missed: [],
   notes: [],
 })
 
@@ -623,6 +624,7 @@ export function transientFixture(checks: readonly Check[] = []): TransientTherma
       detail: "Hottest at the top of the upright.",
       pass: false,
       motion: NO_MOTION,
+      missed: ["maxTemperature"],
       notes: [],
     },
     quality: { badge, checks: [...checks] },

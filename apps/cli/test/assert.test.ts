@@ -52,6 +52,7 @@ const unconverged: ResultSummary = {
     detail: "Weakest at the corner.",
     pass: true,
     motion: { kind: "small", share: 0.001 },
+    missed: [],
     notes: [],
   },
   quality: {
@@ -123,6 +124,7 @@ describe("--assert", () => {
         outcome: "unchecked",
         pass: null,
         motion: { kind: "small", share: 2.79 },
+        missed: ["targetSafetyFactor"],
       },
     })
     expect(evaluate(ok("pass"), far)).toMatchObject({ ok: false, actual: "NO PASS/FAIL" })

@@ -158,6 +158,7 @@ describe("buildReport", () => {
             detail: "Add a fixture.",
             pass: null,
             motion: null,
+            missed: [],
             notes: [],
           },
           quality: {

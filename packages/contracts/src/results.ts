@@ -25,6 +25,7 @@ import { BOLT_GRADES, BOLT_SIZES } from "./bolts"
 import { CONNECTOR_KINDS } from "./commands/connector"
 import { THERMAL_KINDS } from "./commands/thermal"
 import { MeshStudySchema } from "./mesh-study"
+import { MissedSchema } from "./criterion-ranking"
 import { KeptMotionSchema } from "./motion"
 import { PlasticLimitSchema } from "./plastic-limit"
 import { ProgressSchema } from "./progress"
@@ -390,7 +391,8 @@ export type GoverningPoint = typeof GoverningPointSchema.Type
  * - "refused" (no verb): the run produced no trusted numbers (status "refused"). pass = null.
  * - "buckles" (Buckles): the first buckling load factor is below 1, so the part buckles under
  *   the load as given. pass = false.
- * - "belowStandard" (Holds, below company standard): every criterion set is met, but the study
+ * - "belowStandard" (Holds, below company standard): every criterion set is met (a part that yields
+ *   locally within its limit included), but the study
  *   departs from the company standards in force (a target below their minimum, a material they
  *   do not allow, a coarser mesh, less trust than they require). pass = false.
  */
@@ -520,6 +522,8 @@ export const SummaryStandardsSchema = Schema.Union([
     stamp: StandardsStampSchema,
     /** Each departure from the standards in one plain sentence; empty when there is none. */
     deviations: Schema.Array(Schema.String),
+    /** Those of them that keep the result from passing, whatever its targets. */
+    blocking: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
     before: Schema.Struct({
       status: Schema.Literals(["ok", "warning", "refused"]),
       outcome: Schema.Literals(VERDICT_OUTCOMES),
@@ -551,6 +555,8 @@ const summaryCommon = <K extends AnalysisType>(analysis: K) => ({
     pass: Schema.NullOr(Schema.Boolean),
     /** How far the part moves, as judged: past what the analysis can follow, nothing passes. */
     motion: KeptMotionSchema,
+    /** The criteria it fails on; empty when it does not fail, or fails whatever they are set to. */
+    missed: MissedSchema,
     /**
      * Short sentences that qualify the verdict and are not said elsewhere in the summary, e.g.
      * the printed-material warning or how to set a pass/fail target. Singularities explain

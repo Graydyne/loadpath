@@ -1,3 +1,4 @@
+import type { StudyCriteria } from "./criterion-ranking"
 import { Effect, Schema, Struct } from "effect"
 import {
   BlockSchema,
@@ -523,17 +524,21 @@ export interface GoalLimit {
 /**
  * The constraints a goal is held to: the study's own criteria with a number to compare (a goal
  * never disagrees with the verdict), plus the floors every verdict keeps without a criterion: a
- * stress study fails below a safety factor of 1, a buckling study below a load factor of 1. Bands
- * to avoid and an excitation are judged by the verdict alone.
+ * stress study fails below a safety factor of 1, a buckling study below a load factor of 1. Every
+ * other criterion is held to through the run's verdict (criterion-ranking.ts).
  */
 export interface GoalLimits {
   readonly safetyFactor: GoalFloor | null
   readonly displacement: GoalLimit | null
   readonly frequency: GoalLimit | null
   readonly loadFactor: GoalFloor | null
+  /** The study's criteria as they are now, which each run's verdict is held to. */
+  readonly criteria: StudyCriteria
 }
 
-const NO_LIMITS: GoalLimits = {
+type Limits = Omit<GoalLimits, "criteria">
+
+const NO_LIMITS: Limits = {
   safetyFactor: null,
   displacement: null,
   frequency: null,
@@ -543,7 +548,7 @@ const NO_LIMITS: GoalLimits = {
 const floor = (value: number | null): GoalFloor =>
   value === null ? { limit: 1, set: false } : { limit: value, set: true }
 
-const stressLimits = (c: StressCriteria): GoalLimits => ({
+const stressLimits = (c: StressCriteria): Limits => ({
   ...NO_LIMITS,
   safetyFactor: floor(c.targetSafetyFactor),
   displacement:
@@ -552,7 +557,7 @@ const stressLimits = (c: StressCriteria): GoalLimits => ({
       : { limit: c.maxDisplacement.value, text: c.maxDisplacement.text },
 })
 
-const GOAL_LIMITS: AnalysisTable<GoalLimits> = {
+const GOAL_LIMITS: AnalysisTable<Limits> = {
   static: (a) => stressLimits(a.criteria),
   modal: (a) => ({
     ...NO_LIMITS,
@@ -575,8 +580,10 @@ const GOAL_LIMITS: AnalysisTable<GoalLimits> = {
 }
 
 /** The constraints a goal of this study is held to (GoalLimits). */
-export const goalLimitsOf = (analysis: AnalysisSettings): GoalLimits =>
-  matchAnalysis(analysis, GOAL_LIMITS)
+export const goalLimitsOf = (analysis: AnalysisSettings): GoalLimits => ({
+  ...matchAnalysis(analysis, GOAL_LIMITS),
+  criteria: analysis.criteria,
+})
 
 // ---------------------------------------------------------------------------------------------
 // What each type publishes

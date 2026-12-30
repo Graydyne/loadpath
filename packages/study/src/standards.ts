@@ -297,9 +297,11 @@ export const judgeSummary = (
       )}.`,
     })
 
-  const capped = base.verdict.outcome === "holds" && deviations.some((d) => d.caps)
+  const blocking = deviations.filter((d) => d.caps).map((d) => d.text)
+  // Any pass, not only "holds": a part that yields locally within its limit passes too.
+  const capped = VERDICT_PASS[base.verdict.outcome] === true && blocking.length > 0
   const outcome = capped ? "belowStandard" : base.verdict.outcome
-  const word = VERDICT_WORD.holds ?? "Holds"
+  const word = VERDICT_WORD[base.verdict.outcome] ?? ""
   const headline = capped
     ? `${VERDICT_WORD.belowStandard ?? ""}${base.verdict.headline.slice(word.length)}`
     : base.verdict.headline
@@ -307,6 +309,7 @@ export const judgeSummary = (
     state: "applied",
     stamp: inForce.stamp,
     deviations: deviations.map((d) => d.text),
+    blocking,
     before: {
       status: base.status,
       outcome: base.verdict.outcome,
@@ -324,11 +327,7 @@ export const judgeSummary = (
       outcome,
       headline,
       pass: VERDICT_PASS[outcome],
-      notes: [
-        ...deviations.filter((d) => d.caps).map((d) => d.text),
-        ...base.verdict.notes,
-        ...notes,
-      ],
+      notes: [...blocking, ...base.verdict.notes, ...notes],
     },
     quality: { badge, checks },
     standards,

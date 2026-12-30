@@ -60,6 +60,7 @@ function summary(): StaticSummary {
       detail: "",
       pass: null,
       motion: { kind: "small", share: 0.001 },
+      missed: [],
       notes: [],
     },
     quality: { badge: "amber", checks: [] },

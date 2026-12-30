@@ -267,6 +267,7 @@ export const runFatigue = async (
       detail: `Governs at ${place}: ${STRESS_WORD[analysis.measure]} ${formatNumber(e.peak)} MPa at the study's loads.`,
       pass: verdict.pass,
       motion,
+      missed: verdict.missed,
       notes,
       ...(fix === undefined ? {} : { fix }),
     },

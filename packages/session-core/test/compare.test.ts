@@ -24,6 +24,7 @@ const summary: ResultSummary = {
     detail: "No numbers.",
     pass: null,
     motion: null,
+    missed: [],
     notes: [],
   },
   quality: { badge: "red", checks: [] },

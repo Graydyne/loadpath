@@ -39,6 +39,7 @@ export const thermalVerdictOf = ({ criteria, peak }: ThermalVerdictInput): Verdi
       headline: `The hottest point is ${temperatureWords(peak)}. Set a temperature limit to judge it.`,
       pass: VERDICT_PASS.unchecked,
       motion: NO_MOTION,
+      missed: [],
     }
   if (peak > limit.value)
     return {
@@ -46,6 +47,7 @@ export const thermalVerdictOf = ({ criteria, peak }: ThermalVerdictInput): Verdi
       headline: `Fails: ${hottest}, ${formatNumber(peak - limit.value)} K over the ${limit.text} limit.`,
       pass: VERDICT_PASS.fails,
       motion: NO_MOTION,
+      missed: ["maxTemperature"],
     }
   return passingVerdict("holds", `Holds: ${hottest}, under the ${limit.text} limit.`, NO_MOTION)
 }
@@ -77,6 +79,7 @@ export const transientVerdictOf = ({
       headline: `The hottest point reaches ${temperatureWords(peak.value)} ${by}. Set a temperature limit to judge it.`,
       pass: VERDICT_PASS.unchecked,
       motion: NO_MOTION,
+      missed: [],
     }
   if (firstExceeds !== null)
     return {
@@ -84,6 +87,7 @@ export const transientVerdictOf = ({
       headline: `Fails: reaches the ${limit.text} limit after ${durationWords(firstExceeds)}, and ${temperatureWords(peak.value)} ${by}.`,
       pass: VERDICT_PASS.fails,
       motion: NO_MOTION,
+      missed: ["maxTemperature"],
     }
   return passingVerdict(
     "holds",

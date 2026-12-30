@@ -1,10 +1,16 @@
 import {
   type Author,
   type CandidateRecord,
+  type CriterionReadings,
+  type KeptVerdict,
+  NO_READINGS,
+  type StaticResults,
   CandidateRecordSchema,
   type DesignState,
   type Goal,
+  type GoalLimits,
   type ResultSummary,
+  type SummaryOf,
   type SummaryTable,
   UNTRUSTED_BECAUSE,
   decodeOrError,
@@ -14,7 +20,7 @@ import {
   standingOf,
   staticResultsOf,
 } from "@loadpath/contracts"
-import { type Study, partMassKg } from "@loadpath/study"
+import { type Study, partMassKg, withStandardTargets } from "@loadpath/study"
 import { Effect, Result, Schema } from "effect"
 import { type Candidates, NO_CANDIDATES } from "./candidate-list.ts"
 import { resultsDirOf } from "./kept-results.ts"
@@ -72,6 +78,98 @@ const FIRST_LOAD_FACTOR: SummaryTable<number | null> = {
   fatigue: () => null,
 }
 
+/** What a static solve measured for the criteria it can be judged by. */
+const staticReadings = (s: StaticResults): CriterionReadings => {
+  const factors = [s.peaks.safetyFactor.min, ...(s.connectors ?? []).map((c) => c.safetyFactor)]
+  return {
+    ...NO_READINGS,
+    // A bolt weaker than the part governs, as in the verdict.
+    targetSafetyFactor: { value: least(factors), floor: 1 },
+    maxDisplacement: s.peaks.displacement.value,
+  }
+}
+
+const least = (values: readonly (number | null)[]): number | null =>
+  values.reduce((m, v) => (v === null ? m : m === null ? v : Math.min(m, v)), null)
+
+const strainReading = (s: SummaryOf<"static">): CriterionReadings["maxPlasticStrain"] => {
+  const strain = s.nonlinear?.plasticStrain ?? null
+  return strain === null
+    ? null
+    : {
+        value: strain.peak?.value ?? 0,
+        limit: strain.limit.value,
+        // Bodies held to their own limits: another may have strained more than the governing one.
+        largest: strain.limit.from === "study" || s.bodies === undefined,
+      }
+}
+
+/** Closed, separated, or null when the model cannot show it (bonded faces, no preloaded joint). */
+const jointsClosed = (joints: NonNullable<SummaryOf<"static">["joints"]>): boolean | null =>
+  joints.some((j) => j.state === "separated")
+    ? false
+    : joints.length === 0 || joints.some((j) => j.state === null)
+      ? null
+      : true
+
+const READINGS: SummaryTable<CriterionReadings> = {
+  static: (s) => {
+    const own = staticReadings(s)
+    const maxPlasticStrain = strainReading(s)
+    return {
+      ...own,
+      noSeparation: jointsClosed(s.joints ?? []),
+      maxPlasticStrain,
+      // Judged by its plastic strain, a yielded part has no floor of 1 to keep.
+      targetSafetyFactor: {
+        value: own.targetSafetyFactor?.value ?? null,
+        floor: maxPlasticStrain === null ? 1 : null,
+      },
+    }
+  },
+  modal: (s) => ({
+    ...NO_READINGS,
+    minFrequency: s.modes[0]?.frequency ?? null,
+    avoid: s.modes.map((m) => m.frequency),
+  }),
+  buckling: (s) => ({
+    ...NO_READINGS,
+    minLoadFactor: least([s.factors[0]?.factor ?? null, s.preload.safetyFactor]),
+  }),
+  thermal: (s) => ({ ...NO_READINGS, maxTemperature: s.temperature.max.value }),
+  thermalStress: (s) => ({
+    ...staticReadings(s.static),
+    maxTemperature: s.temperature.max.value,
+  }),
+  transientThermal: (s) => ({ ...NO_READINGS, maxTemperature: s.temperature.max.value }),
+  fatigue: (s) => ({
+    ...NO_READINGS,
+    targetSafetyFactor: { value: s.safetyFactor, floor: 1 },
+    minLife:
+      s.blocks.length > 0
+        ? null
+        : {
+            from: s.life.infinite ? Number.MAX_VALUE : (s.life.cycles ?? s.life.beyond ?? 0),
+            to: s.life.cycles,
+            judgedAt: s.required,
+          },
+  }),
+}
+
+/** A run's verdict as its candidate keeps it, with the criteria it was judged against. */
+const keptVerdict = (
+  { verdict, standards }: ResultSummary,
+  criteria: KeptVerdict["criteria"],
+  readings: CriterionReadings,
+): KeptVerdict => ({
+  pass: verdict.pass,
+  headline: verdict.headline,
+  missed: verdict.missed,
+  belowStandard: standards?.state === "applied" ? (standards.blocking[0] ?? null) : null,
+  criteria,
+  readings,
+})
+
 /** The displacement at the goal's point, when the goal reads one; null value when off the part. */
 const probeOf = (goal: Goal, solved: Solved): CandidateRecord["probe"] => {
   if (!("minimise" in goal) || goal.minimise !== "displacement" || goal.at === undefined)
@@ -92,6 +190,7 @@ const probeOf = (goal: Goal, solved: Solved): CandidateRecord["probe"] => {
 /** One run measured as candidate `n`. */
 const measureRun = (
   study: Study,
+  criteria: KeptVerdict["criteria"],
   goal: Goal,
   solved: Solved,
   n: number,
@@ -116,6 +215,7 @@ const measureRun = (
     frequency: matchSummary(summary, FIRST_FREQUENCY),
     loadFactor: matchSummary(summary, FIRST_LOAD_FACTOR),
     motion: summary.verdict.motion,
+    verdict: keptVerdict(summary, criteria, matchSummary(summary, READINGS)),
   }
 }
 
@@ -124,12 +224,19 @@ const basename = (path: string): string => path.split(/[\\/]/).at(-1) ?? path
 // ---------------------------------------------------------------------------------------------
 // The list
 
+/** The limits a run of `study` is judged by now, a company minimum standing in for a missing target. */
+const judgedBy = (core: Pick<Core, "standards">, study: Study): GoalLimits =>
+  goalLimitsOf(withStandardTargets(study, core.standards).analysis)
+
 /** The design loop as clients see it; null while the study has no goal. */
-export const designState = (core: Pick<Core, "candidates">, study: Study): DesignState | null => {
+export const designState = (
+  core: Pick<Core, "candidates" | "standards">,
+  study: Study,
+): DesignState | null => {
   const goal = study.analysis.goal
   return goal === undefined
     ? null
-    : judgeCandidates(core.candidates.records, goal, goalLimitsOf(study.analysis))
+    : judgeCandidates(core.candidates.records, goal, judgedBy(core, study))
 }
 
 /**
@@ -152,12 +259,22 @@ const withRecord = (
  * A run of `study` finished as `results`: while the study has a goal, measure it and keep it as a
  * candidate. A sweep's variants are not versions of the part and never come here.
  */
-export const recordCandidate = (core: Core, study: Study, results: RunResults): void => {
+export const recordCandidate = (
+  core: Pick<Core, "candidates" | "standards">,
+  study: Study,
+  results: RunResults,
+): void => {
   const goal = study.analysis.goal
   if (goal === undefined || study.geometry.status === "none") return
   const sha = study.geometry.source.sha256
   const known = core.candidates.records.find((r) => r.sha256 === sha)
-  const record = measureRun(study, goal, results.solved, known?.n ?? core.candidates.next)
+  const record = measureRun(
+    study,
+    judgedBy(core, study).criteria,
+    goal,
+    results.solved,
+    known?.n ?? core.candidates.next,
+  )
   if (record === null) return
   const lastBest = designState(core, study)?.best ?? null
   core.candidates = {
@@ -173,7 +290,7 @@ export const recordCandidate = (core: Core, study: Study, results: RunResults): 
  * is the candidate last recorded for its version.
  */
 export const withStanding = (
-  core: Pick<Core, "candidates" | "timeline">,
+  core: Pick<Core, "candidates" | "standards" | "timeline">,
   results: RunResults,
   summary: ResultSummary,
 ): ResultSummary => {

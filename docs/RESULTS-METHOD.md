@@ -455,14 +455,31 @@ typed in MPa for GPa, which leaves the stress as it was and moves the part 1000 
 - **Buckling** judges the displacement under the study's loads: the factors are those of the
   undeformed shape.
 - **Frequency and heat studies** have no load that moves the part, so no limit applies.
-- **The design loop** lists such a version as one that moves too far to judge, never as best. A
-  candidate measured before Loadpath kept its motion is listed too, and counts once it is run again.
+- **The design loop** lists such a version as one that moves too far to judge, never as best.
 - **Results kept by an older Loadpath** are judged on opening, from their own displacement. A
   buckling run kept none, so one that held then reads as no verdict until it is run again.
 
 A pass is only ever made by `passingVerdict` (`packages/study/src/verdict.ts`), which asks for the
 motion. `--assert "sf>=2"` checks that one number and can pass on such a part; `--assert pass`
 checks the verdict and cannot.
+
+## Which version can be best
+
+With a goal set, a version can only be best when its run is trusted, meets the study's targets and
+its verdict does not fail, on any criterion: plastic strain, joint separation, temperature and
+fatigue life as much as the safety factor. The reason shown is the verdict's own.
+
+A target can change without a new run. Each candidate therefore keeps its verdict with the criteria
+it was judged against and the value measured for each (`packages/contracts/src/criterion-ranking.ts`).
+
+- While the criteria are the same, the verdict decides.
+- When one changed, each is judged again from its measured value. Where that value cannot answer,
+  the version is listed as one to run again: a fatigue safety factor belongs to the life it was
+  found at, for example.
+- A failure no target decides stays: the part buckles, yields on the first cycle, or is below
+  company standard.
+- A candidate recorded before Loadpath kept its verdict may hide a failure, so it is listed and
+  counts once that version is run again.
 
 ## Plastic strain (static study with plasticity)
 

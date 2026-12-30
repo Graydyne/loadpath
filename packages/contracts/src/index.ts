@@ -6,6 +6,12 @@ export * from "./commands"
 export * from "./compare"
 export * from "./design-diff"
 export * from "./candidates"
+export {
+  type CriterionReadings,
+  type KeptVerdict,
+  NO_READINGS,
+  type StudyCriteria,
+} from "./criterion-ranking"
 export { candidateVersionText, standingOf, versionOf } from "./candidate-line"
 export * from "./goal"
 export * from "./direction"

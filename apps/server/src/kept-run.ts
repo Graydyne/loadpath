@@ -5,21 +5,15 @@ import {
   type BucklingSummary,
   type FatigueSummary,
   type ModalSummary,
-  type Motion,
-  NO_MOTION,
-  type StaticResults,
   type StaticSummary,
   type ResultSummary,
   type SummaryTable,
   SUPPORT_KINDS,
   Vec3Schema,
   matchSummary,
-  scaledMotion,
-  smallMotion,
 } from "@loadpath/contracts"
 import { oneBody } from "@loadpath/mesher-gmsh"
 import type { KeptArray, KeptFields, ReadyStudy } from "@loadpath/session-core"
-import { dutyOf, passingVerdict } from "@loadpath/study"
 import { Effect, Result, Schema } from "effect"
 import { type Analysis, solutionOf } from "./pipeline/run.ts"
 
@@ -204,61 +198,12 @@ const WITH_SOLUTION: SummaryTable<StaticSummary | FatigueSummary | null> = {
   fatigue: (s) => s,
 }
 
-/** The motion of a run kept before its verdict said it, from its own numbers and the part's size. */
-const motionOfOlder = (ready: ReadyStudy): SummaryTable<Motion | null> => {
-  const small = (r: StaticResults) =>
-    r.peaks.displacement.value === null
-      ? null
-      : smallMotion(r.peaks.displacement.value, ready.geometry.diagonal)
-  return {
-    static: (s) => (s.nonlinear?.largeDeformation === true ? { kind: "large" } : small(s)),
-    modal: () => NO_MOTION,
-    // Only the reference load's stress was kept, not how far it moved the part.
-    buckling: () => null,
-    thermal: () => NO_MOTION,
-    thermalStress: (s) => small(s.static),
-    transientThermal: () => NO_MOTION,
-    fatigue: (s) => {
-      const motion = small(s.static)
-      const settings = ready.study.analysis
-      return motion === null || !("blocks" in settings)
-        ? null
-        : scaledMotion(motion, Math.max(...dutyOf(settings).blocks.map((b) => b.scale)))
-    },
-  }
-}
-
-const UNKNOWN_MOTION =
-  "No verdict: this run was made before Loadpath checked how far the part moves. Run it again."
-
-/**
- * A kept summary with its motion. A run kept before motion was judged may say a part holds that
- * moves too far to judge: its pass is judged again here, where the run is read.
- */
-const withMotion = (summary: ResultSummary, ready: ReadyStudy): ResultSummary => {
-  const { verdict } = summary
-  if (verdict.motion !== null || verdict.outcome === "refused") return summary
-  const motion = matchSummary(summary, motionOfOlder(ready))
-  if (verdict.outcome !== "holds" && verdict.outcome !== "yieldsLocally")
-    return { ...summary, verdict: { ...verdict, motion } }
-  return {
-    ...summary,
-    verdict: {
-      ...verdict,
-      ...(motion === null
-        ? { outcome: "unchecked", headline: UNKNOWN_MOTION, pass: null, motion }
-        : passingVerdict(verdict.outcome, verdict.headline, motion)),
-    },
-  }
-}
-
 /** The analysis a kept run describes, for `ready`'s study; a reason when it cannot be one. */
 export const analysisFrom = (
   ready: ReadyStudy,
-  keptSummary: ResultSummary,
+  resultSummary: ResultSummary,
   fields: KeptFields,
 ): Result.Result<Analysis, string> => {
-  const resultSummary = withMotion(keptSummary, ready)
   const fieldless = matchSummary(resultSummary, FIELDLESS)
   if (fieldless !== null) return Result.succeed({ ready, summary: fieldless, solution: null })
   const summary = matchSummary(resultSummary, WITH_SOLUTION)

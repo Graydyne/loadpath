@@ -1329,8 +1329,10 @@ false` if the global peak is one) and the verdict explains it and suggests a fil
   when read, against the goal and criteria as they are now, so a new goal re-ranks without a run:
   a candidate is eligible when it is trusted or trusted with caveats and meets every constraint,
   and the best is the best eligible one. A run whose every hot spot is a sharp corner has no
-  trusted peak and so no safety factor, and cannot count; nor can one that moves further than its
-  analysis can follow, or a loaded one recorded before its motion was. The list is kept beside the study in
+  trusted peak and so no safety factor, and cannot count; nor can one whose verdict
+  fails (criterion-ranking.ts keeps the verdict, its criteria and each measured value, and judges
+  them again when a target changes), one that moves further than its analysis can follow, or one
+  recorded before its verdict was. The list is kept beside the study in
   `<study>.loadpath.results/candidates.json` (written after each run and on save, read on open,
   at most 200, the best never dropped). Summaries carry `design` (`standingOf`: "Candidate 6:
   212 g, safety factor 2.04 (target ≥ 2). New best, 9% lighter than candidate 4." or "Candidate 7
