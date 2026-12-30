@@ -60,6 +60,10 @@ describe("study_apply with propose", () => {
     await h.call("geometry_import", { path: example("l-bracket") })
     const first = await h.call("study_apply", { commands: COMMANDS, propose: true })
     expect(first.text).toMatch(/^still waiting: Proposal p-1 /)
+    // The person may be looking at the chat, not the app: the agent is told to say it there.
+    expect(first.text).toContain(
+      'Tell them in the chat, in one plain sentence: "Waiting in Loadpath: accept or reject 2 changes."',
+    )
     const again = await h.call("study_apply", { commands: COMMANDS, propose: true })
     expect(again.text).toMatch(/^still waiting: Proposal p-1 /)
     expect(h.session.snapshot().proposal?.id).toBe("p-1")
@@ -67,6 +71,22 @@ describe("study_apply with propose", () => {
     await h.session.execute({ cmd: "proposal.accept", id: "p-1" }, maya)
     const after = await h.call("study_apply", { commands: COMMANDS, propose: true })
     expect(after.text).toMatch(/^Maya accepted proposal p-1/)
+  })
+
+  it("tells the client what it is waiting for, and a JSON reader what to say", async () => {
+    h = await connect({ waitMs: 50 })
+    await h.call("geometry_import", { path: example("l-bracket") })
+    const said: string[] = []
+    const reply = await h.call(
+      "study_apply",
+      { commands: COMMANDS.slice(0, 1), propose: true, format: "json" },
+      (_progress, message) => said.push(message ?? ""),
+    )
+    expect(said).toContain("Waiting in Loadpath: accept or reject 1 change.")
+    expect(JSON.parse(reply.text)).toMatchObject({
+      tellTheUser: "Waiting in Loadpath: accept or reject 1 change.",
+      proposal: { status: { state: "pending" } },
+    })
   })
 
   it("says a dropped proposal was dropped", async () => {

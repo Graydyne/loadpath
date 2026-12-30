@@ -6,11 +6,15 @@ import { plural } from "./numbers.ts"
  * study_apply reply and study_snapshot say the same thing.
  */
 
+/** What a waiting proposal asks of the person, for the agent to say in its chat. */
+export const waitingSentence = (p: Pick<ProposalSnapshot, "changes">): string =>
+  `Waiting in Loadpath: accept or reject ${plural(p.changes.length, "change")}.`
+
 export const formatProposal = (p: ProposalSnapshot): string => {
   const what = plural(p.commands.length, "change")
   switch (p.status.state) {
     case "pending":
-      return `Proposal ${p.id} (${what}) by ${p.by.name} is waiting for the user's answer in the app; nothing is applied yet.`
+      return `Proposal ${p.id} (${what}) by ${p.by.name} is waiting for the user's answer in the app; nothing is applied yet. Tell them in the chat, in one plain sentence: "${waitingSentence(p)}"`
     case "accepted":
       return `${p.status.by.name} accepted proposal ${p.id}: ${what} applied as one change, credited to ${p.by.name} and approved by ${p.status.by.name}.`
     case "rejected":

@@ -33,6 +33,7 @@ import {
   formatMaterialsFound,
   formatProblems,
   formatProposal,
+  waitingSentence,
   formatQuery,
   formatRematch,
   formatSnapshot,
@@ -347,15 +348,20 @@ const proposeAndWait = async (
     }
     const now = await proposal()
     if (now?.status.state === "pending") {
-      void ctx.progress(0, "Waiting for the user to accept or reject the proposal")
+      void ctx.progress(0, waitingSentence(now))
       await answered.ended
     }
     const p = (await proposal()) ?? now
     if (p === null) return failure(stale(id))
-    if (format === "json") return json({ ok: true, proposal: p })
+    if (format === "json")
+      return json({
+        ok: true,
+        proposal: p,
+        ...(p.status.state === "pending" ? { tellTheUser: waitingSentence(p) } : {}),
+      })
     if (p.status.state === "pending")
       return text(
-        `still waiting: ${formatProposal(p)} Call study_apply again with the same commands and propose: true to keep waiting; it does not make a second proposal.`,
+        `still waiting: ${formatProposal(p)} Then call study_apply again with the same commands and propose: true to keep waiting; it does not make a second proposal.`,
       )
     const lines =
       p.status.state === "accepted"

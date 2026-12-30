@@ -73,7 +73,7 @@ bonded, a bolt preload as a pressure, a heat load as a force).
    `minLoadFactor` only from what the user said; a motor speed is a band to `avoid` around it.
    When you built the setup from a person's request and they watch in the app, send it with
    `"propose": true`: they see it on the model and accept or reject it, and the call waits for
-   the answer. A rejection carries their reason: fix that and propose again. Don't propose every
+   the answer. Say in the chat, as you send it, that it is waiting for them in Loadpath. A rejection carries their reason: fix that and propose again. Don't propose every
    edit: a change they asked for in so many words, a fix after `study_check`, or a headless
    session applies directly.
 4. Before `study_run`, `study_check` with `expect`: the user's facts typed from their words, not

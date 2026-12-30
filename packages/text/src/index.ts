@@ -16,7 +16,7 @@ export {
 } from "./study.ts"
 export { formatDesign } from "./candidates.ts"
 export { formatMaterialsFound } from "./materials.ts"
-export { formatProposal } from "./proposal.ts"
+export { formatProposal, waitingSentence } from "./proposal.ts"
 export { formatProjectMade, formatProjects } from "./projects.ts"
 export { formatTabs } from "./tabs.ts"
 export { formatUpdate } from "./update.ts"
