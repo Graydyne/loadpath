@@ -18,9 +18,11 @@
 #     in <prefix>-build (deletable after the build).
 #
 # The prefix keeps a record of the build in share/loadpath-ccx/: the platform, the sha256 of every
-# input (locks, this script, every patch in scripts/patches), the static libraries linked into ccx, their licence
-# texts and the two source tarballs. packaging/src/build.ts bundles from it and refuses a record that
-# is stale or incomplete.
+# input (locks, this script, every patch in scripts/patches), the static libraries linked into ccx,
+# their licence texts, the two source tarballs, and the info/ folder (licence texts, recipe) of every
+# conda package in the prefix, which otherwise lives only in micromamba's cache. So
+# packaging/src/build.ts needs nothing outside the prefix; it refuses a record that is stale or
+# incomplete.
 #
 # CalculiX 2.24 ships its own binding for upstream PaStiX 6.4.0 (src/cmake/compat/pastix/v6.4.0);
 # it is compiled in place of src/pastix.c, as CalculiX's CMake build does with -DPASTIX=ON, with
@@ -257,6 +259,15 @@ cp "$WORK/pastix-$PASTIX_VERSION/spm/LICENSE" "$RECORD/licenses/SPM-LICENSE.txt"
 # tarballs it was built from, already checked against their pins (PaStiX's holds SPM).
 mkdir -p "$RECORD/source"
 cp "$CCX_TARBALL" "$PASTIX_TARBALL" "$RECORD/source/"
+# Each conda package's licence texts and recipe, from the cache micromamba just installed it from.
+"$BUILD_ENV/bin/python" -I - "$PREFIX" "$RECORD/packages" <<'EOF'
+import json, pathlib, shutil, sys
+
+prefix, kept = map(pathlib.Path, sys.argv[1:])
+for meta in sorted(prefix.glob("conda-meta/*.json")):
+    package = pathlib.Path(json.loads(meta.read_text())["extracted_package_dir"])
+    shutil.copytree(package / "info", kept / meta.stem / "info", dirs_exist_ok=True)
+EOF
 # Every patch in scripts/patches, sorted: ccx-build.ts hashes the same list, so a new patch cannot
 # be left out of the record (or of the recipe the installers ship).
 sha256 "$RUNTIME_LOCK" "$BUILD_LOCK" scripts/build-ccx-pastix.sh $(LC_ALL=C ls scripts/patches/*.patch) \

@@ -70,9 +70,10 @@ compiled and linked against conda-forge libraries installed from
 `packaging/env/locks/ccx-pastix-<platform>.txt` with compilers from
 `ccx-pastix-build-<platform>.txt` (both solved by `lock.ts`, URL and md5 per package). The prefix
 it builds keeps a record in `share/loadpath-ccx/`: the platform, the sha256 of the locks, the
-script and every patch in `scripts/patches`, the static libraries linked into ccx and their
-licence texts. `packaging/src/ccx-build.ts` refuses a stale record or one built for another
-platform, and gives every static library its own licence entry (CalculiX GPL-2.0-only, PaStiX
+script and every patch in `scripts/patches`, the static libraries linked into ccx, their licence
+texts, the source tarballs, and each conda package's `info/` folder (licence texts and recipe), so
+packaging needs nothing outside the prefix. `packaging/src/ccx-build.ts` refuses a record that is
+stale, incomplete or built for another platform before anything is installed, and gives every static library its own licence entry (CalculiX GPL-2.0-only, PaStiX
 LGPL-3.0-or-later with the GPL-3.0 text it supplements, SPM CeCILL-2.0, SPOOLES public domain); a
 static library with no entry fails the build. The shared libraries (Scotch CeCILL-C, hwloc,
 OpenBLAS, ARPACK BSD-3-Clause, LLVM OpenMP Apache-2.0 with LLVM exception, libgfortran GPL-3.0
