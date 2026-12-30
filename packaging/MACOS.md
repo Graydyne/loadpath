@@ -70,8 +70,11 @@ the test app's folders in `~/Library` and its launchd job (`dev.loadpath.update-
 delete `<folder>`.
 
 The test app has its own name and id (`LoadpathUpdateTest`, `dev.loadpath.update-test`), so it runs
-beside an installed Loadpath, and folders of its own. If that Loadpath is open, the test app says
-port 7878 is in use, which is expected. Squirrel.Mac opens the new version with your real `HOME`;
+beside an installed Loadpath, and folders of its own. It never reaches
+that Loadpath: `run` starts each app as a test copy with an agent port of its own, which it prints,
+and `build` puts another port in place of 7878 in every version, for those from before 0.1.16
+(which ignore `--test-copy`) and for the launch Squirrel.Mac makes without arguments. That port is
+the only change to a version's code. Squirrel.Mac opens the new version with your real `HOME`;
 the script stops that copy before it reads anything (the comment at its top says how).
 
 The build uses `--update-server=http://127.0.0.1:<port>/`, which `dist.ts` refuses on an unsigned

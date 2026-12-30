@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url"
  * Loadpath as the release checks start it: never touching the Loadpath of the person whose
  * computer this is. Its app listens on 7878, where the CLI looks by default, and its settings and
  * the agents' configs are under HOME. So a command here is headless or is given a port of its own,
- * by its type, and an app starts with folders of its own. (packaging/test/isolated-cli.test.ts)
+ * by its type, and an app starts as a test copy (testCopy): a port and folders of its own. (packaging/test/isolated-cli.test.ts)
  */
 
 /** Where the person's app listens (AGENT_PORT in @loadpath/contracts/desktop). */
@@ -42,6 +42,37 @@ export const freePort = async (): Promise<OwnPort> => {
   })
   return (await ownPort(offered)) ?? freePort()
 }
+
+/** A packaged app as the checks start it: beside the person's Loadpath, never reaching it. */
+export interface TestCopy {
+  readonly file: string
+  readonly args: readonly string[]
+  readonly env: NodeJS.ProcessEnv
+  /** Where its agent server listens. */
+  readonly port: OwnPort
+  /** Its userData folder, which holds its token. */
+  readonly userData: string
+}
+
+/**
+ * The app `file` with folders in `root` and its agent server on `port`. The port is an argument,
+ * not a variable, so no shell or login item can pass it on to a person's app
+ * (apps/desktop/src/launch.ts parses it, and refuses the person's port and folders).
+ */
+export const testCopy = (
+  file: string,
+  root: string,
+  port: OwnPort,
+  env: NodeJS.ProcessEnv,
+  /** Another userData folder than the one in `root`. */
+  userData = join(root, "user data"),
+): TestCopy => ({
+  file,
+  args: [`--test-copy=${port}`],
+  env: { ...ownFolders(root, env), LOADPATH_USER_DATA: userData },
+  port,
+  userData,
+})
 
 /** What the checks ask of the CLI. Every command that could look for an app is headless. */
 export type CliCall =

@@ -34,10 +34,12 @@ export interface LaunchConfig {
   /** The same connector as an agent's config starts it: what the Connect your agent dialog writes. */
   readonly connectorLaunch: { readonly command: string; readonly args: readonly string[] }
   /**
-   * The loopback port agents connect to: AGENT_PORT, or for an app run from source
-   * LOADPATH_AGENT_PORT, so it can run beside the installed app and be driven on its own.
+   * The loopback port agents connect to: AGENT_PORT, or a test copy's own, or for an app run from
+   * source LOADPATH_AGENT_PORT, so it can run beside the installed app and be driven on its own.
    */
   readonly agentPort: number
+  /** Started with --test-copy=<port>: the window's title says so. */
+  readonly testCopy: boolean
   /** When set, capture the window to this PNG after load and quit (smoke test). */
   readonly screenshot: string | null
   /** A stand-in update feed for trying the update in the title bar (updates/fake.ts). */
@@ -84,6 +86,32 @@ const parseDevUrl = (raw: string): URL | null => {
   }
 }
 
+const TEST_COPY = "--test-copy"
+
+const portFrom = (text: string): number | null => {
+  const port = Number(text)
+  return Number.isInteger(port) && port >= 1 && port <= 65535 ? port : null
+}
+
+/**
+ * `--test-copy=<port>`: this launch, packaged or not, is a test beside the person's own Loadpath,
+ * with a port and folders apart from it. An argument, never a variable: agents look for an
+ * installed app on AGENT_PORT alone, and a variable left in a shell would move it silently.
+ */
+const testCopyPort = (
+  input: LaunchInput,
+): { readonly port: number | null } | { readonly error: string } => {
+  const given = input.argv.find((a) => a === TEST_COPY || a.startsWith(`${TEST_COPY}=`))
+  if (given === undefined) return { port: null }
+  const port = portFrom(given.slice(TEST_COPY.length + 1))
+  if (port === null || port === AGENT_PORT)
+    return { error: `${TEST_COPY}=<port> takes a port other than ${AGENT_PORT}, got "${given}".` }
+  for (const name of ["LOADPATH_USER_DATA", "LOADPATH_STUDY_DIR"])
+    if ((input.env[name] ?? "") === "")
+      return { error: `A test copy needs folders of its own: set ${name}.` }
+  return { port }
+}
+
 /**
  * Dev (`--dev` or LOADPATH_WEB_URL) loads the Vite dev server; otherwise the built apps/web.
  * From the repo, studies live in `<repo>/examples` and tools in `<repo>/.tools`; a
@@ -109,8 +137,11 @@ export const parseLaunch = (input: LaunchInput): LaunchResult => {
     }
   }
   const givenPort = input.isPackaged ? undefined : input.env["LOADPATH_AGENT_PORT"]
-  const agentPort = givenPort === undefined || givenPort === "" ? AGENT_PORT : Number(givenPort)
-  if (!Number.isInteger(agentPort) || agentPort < 1 || agentPort > 65535)
+  const copy = testCopyPort(input)
+  if ("error" in copy) return { ok: false, error: copy.error }
+  const agentPort =
+    copy.port ?? (givenPort === undefined || givenPort === "" ? AGENT_PORT : portFrom(givenPort))
+  if (agentPort === null)
     return { ok: false, error: `LOADPATH_AGENT_PORT must be 1..65535, got "${givenPort}".` }
   const screenshot = input.env["LOADPATH_SCREENSHOT"]
   const fake = input.isPackaged ? undefined : input.env["LOADPATH_FAKE_UPDATE"]
@@ -151,6 +182,7 @@ export const parseLaunch = (input: LaunchInput): LaunchResult => {
           ? commandFor(input.platform, bundled, ["mcp"])
           : { command: "node", args: [script, "mcp"] },
       agentPort,
+      testCopy: copy.port !== null,
       screenshot: screenshot === undefined || screenshot === "" ? null : resolve(screenshot),
       fakeUpdate,
     },

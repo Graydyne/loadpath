@@ -8,6 +8,7 @@
     "./checkout": "./src/checkout.ts",
     "./cli-launcher": "./src/cli-launcher.ts",
     "./deb-scripts": "./src/deb-scripts.ts",
+    "./isolated-cli": "./src/isolated-cli.ts",
     "./layout": "./src/layout.ts",
     "./merge-update-yml": "./src/merge-update-yml.ts",
     "./os": "./src/os.ts",

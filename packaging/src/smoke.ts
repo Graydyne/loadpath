@@ -19,7 +19,7 @@
  *  cancel    Ctrl-C during a solve stops the run, and every ccx, gmsh and Python it started
  *  leftovers no process from the app's tools is still running at the end
  *  window    (--app) the app opens its window and draws it (under xvfb-run, no sandbox: a
- *            container has no user namespaces for Chromium's)
+ *            container has no user namespaces for Chromium's), and an agent gets in
  *
  * --wine runs a Windows app's command (loadpath.cmd) under Wine: paths go to it as Z:\...
  * Under Wine there is no Ctrl-C to send to a Windows process tree, so cancel is not run there
@@ -31,7 +31,15 @@ import { withTempDir } from "@loadpath/temp"
 import { dirname, join } from "node:path"
 import { parseArgs } from "node:util"
 import { fileURLToPath } from "node:url"
-import { type CliCall, type CommandLine, cliArgs, freePort, ownFolders } from "./isolated-cli.ts"
+import {
+  type CliCall,
+  type CommandLine,
+  cliArgs,
+  freePort,
+  ownFolders,
+  testCopy,
+} from "./isolated-cli.ts"
+import { openApp } from "./open-app.ts"
 import { currentOsName } from "./os.ts"
 import { type Platform, parsePlatform } from "./platform.ts"
 import { bundledSolvers } from "./solvers.ts"
@@ -368,29 +376,14 @@ export const emulatedX64 = (cpuinfo: string): boolean => !/^flags\s*:/m.test(cpu
 const EMULATED_WINDOW =
   "not verified: Chromium's renderer does not start under QEMU user-mode emulation (it finds its process not single-threaded); needs a Linux PC"
 
-/** The app opens its window and draws it into a screenshot, then quits (launch.ts smoke mode). */
-const windowCheck = (app: string, scratch: string): Check => {
+/** The app opens its window and draws it, and lets an agent in (open-app.ts). */
+const windowChecks = async (app: string, scratch: string): Promise<readonly Check[]> => {
   if (existsSync("/proc/cpuinfo") && emulatedX64(readFileSync("/proc/cpuinfo", "utf8")))
-    return { name: "window", ok: false, detail: EMULATED_WINDOW }
-  const shot = join(scratch, "window.png")
-  // Root in a container: Chromium's sandbox off (a person's desktop needs no switch).
-  const r = spawnSync("xvfb-run", ["-a", app, "--no-sandbox", "--disable-gpu"], {
-    env: {
-      ...ownFolders(scratch, process.env),
-      ELECTRON_DISABLE_SANDBOX: "1",
-      LOADPATH_SCREENSHOT: shot,
-    },
-    encoding: "utf8",
-    timeout: 300_000,
+    return [{ name: "window", ok: false, detail: EMULATED_WINDOW }]
+  return openApp(testCopy(app, scratch, await freePort(), process.env), {
+    timeoutMs: 300_000,
+    headlessLinux: true,
   })
-  const drew = existsSync(shot) && statSync(shot).size > 0
-  return {
-    name: "window",
-    ok: drew,
-    detail: drew
-      ? `the window opened and drew (${statSync(shot).size} bytes)`
-      : `no window: exit ${String(r.status)} ${tail(`${r.stdout}${r.stderr}${r.error?.message ?? ""}`)}`,
-  }
 }
 
 interface SmokeOptions {
@@ -540,7 +533,7 @@ const smokeIn = async (root: string, options: SmokeOptions): Promise<Check[]> =>
           : left.map((p) => `${p.pid} ${p.command}`).join("; "),
     })
   }
-  if (options.app !== null) checks.push(windowCheck(options.app, scratch))
+  if (options.app !== null) checks.push(...(await windowChecks(options.app, scratch)))
   return checks
 }
 

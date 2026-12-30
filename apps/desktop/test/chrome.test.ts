@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
-import { THEME_BACKGROUND, windowChrome } from "../src/chrome.ts"
+import { THEME_BACKGROUND, testCopyChrome, windowChrome } from "../src/chrome.ts"
 
 describe("window chrome", () => {
   it("paints the stored theme's background before the page loads (no white flash)", () => {
@@ -19,6 +19,11 @@ describe("window chrome", () => {
     const c = windowChrome("win32", "light")
     expect(c.titleBarStyle).toBe("hidden")
     expect(c.titleBarOverlay).toMatchObject({ height: 44, color: "#00000000" })
+  })
+
+  it("shows a test copy's title in the system's own title bar", () => {
+    const c = testCopyChrome("dark")
+    expect(c).toEqual({ backgroundColor: THEME_BACKGROUND.dark, title: "Loadpath test copy" })
   })
 
   it("keeps the native frame on Linux, where there is no overlay", () => {

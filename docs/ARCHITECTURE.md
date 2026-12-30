@@ -1587,7 +1587,11 @@ always on costs no safety: only processes on this computer can reach the port, o
 read your token gets in, and web pages are turned away by the Origin check. If the desktop's port
 7878 is taken, the app still opens and its title bar says agents can't connect and why; it does
 not move to another port, because `--connect 127.0.0.1:7878` and the docs name that one. An app run from source takes
-`LOADPATH_AGENT_PORT`, to run beside the installed one.
+`LOADPATH_AGENT_PORT`, to run beside the installed one. A packaged app ignores that variable, since
+one left in a shell would move the port and agents would no longer find the app. The release checks
+start one with the argument `--test-copy=<port>` instead (`testCopy` in
+`packaging/src/isolated-cli.ts`): it must be given folders of its own and a port other than 7878,
+and its window has the system's title bar, reading "Loadpath test copy".
 
 Each agent server keeps its token in two places for as long as it runs
 (`publishAgentToken`, `agent-token-keeper.ts` in the server), so one missing file never locks

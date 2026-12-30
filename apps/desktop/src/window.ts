@@ -3,7 +3,8 @@ import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 import { currentOs } from "@loadpath/tools"
 import { BrowserWindow, type Session, app, net, protocol, shell } from "electron"
-import { windowChrome } from "./chrome.ts"
+import { testCopyChrome, windowChrome } from "./chrome.ts"
+import type { LaunchConfig } from "./launch.ts"
 import type { Theme } from "./prefs.ts"
 import {
   APP_SCHEME,
@@ -78,7 +79,10 @@ export const hardenSessions = (session: Session, source: RendererSource) => {
   })
 }
 
-export const createMainWindow = (source: RendererSource, theme: Theme): BrowserWindow => {
+export const createMainWindow = (
+  { renderer, testCopy }: Pick<LaunchConfig, "renderer" | "testCopy">,
+  theme: Theme,
+): BrowserWindow => {
   const window = new BrowserWindow({
     width: 1440,
     height: 900,
@@ -86,7 +90,7 @@ export const createMainWindow = (source: RendererSource, theme: Theme): BrowserW
     minHeight: 600,
     show: false,
     title: "Loadpath",
-    ...windowChrome(currentOs().name, theme),
+    ...(testCopy ? testCopyChrome(theme) : windowChrome(currentOs().name, theme)),
     webPreferences: {
       preload: join(import.meta.dirname, "..", "preload", "preload.cjs"),
       contextIsolation: true,
@@ -97,7 +101,8 @@ export const createMainWindow = (source: RendererSource, theme: Theme): BrowserW
       spellcheck: false,
     },
   })
+  if (testCopy) window.on("page-title-updated", (event) => event.preventDefault())
   window.once("ready-to-show", () => window.show())
-  void window.loadURL(rendererEntry(source))
+  void window.loadURL(rendererEntry(renderer))
   return window
 }

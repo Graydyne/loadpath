@@ -433,14 +433,14 @@ const run = async (config: LaunchConfig, host: Host) => {
   applyMenu()
 
   let closing = false
-  const window = createMainWindow(config.renderer, prefs.theme)
+  const window = createMainWindow(config, prefs.theme)
   nativeTheme.themeSource = prefs.theme
 
   handle("setTheme", (theme) => {
     nativeTheme.themeSource = theme
     for (const w of BrowserWindow.getAllWindows()) {
       w.setBackgroundColor(THEME_BACKGROUND[theme])
-      if (os.windows) w.setTitleBarOverlay(overlay(theme))
+      if (os.windows && !config.testCopy) w.setTitleBarOverlay(overlay(theme))
     }
     if (prefs.theme !== theme) {
       prefs = { ...prefs, theme }
@@ -527,7 +527,7 @@ const run = async (config: LaunchConfig, host: Host) => {
   if (config.screenshot !== null) screenshotAndQuit(window, config.screenshot)
 
   app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) createMainWindow(config.renderer, prefs.theme)
+    if (BrowserWindow.getAllWindows().length === 0) createMainWindow(config, prefs.theme)
     else if (!window.isDestroyed() && !window.isVisible()) window.show()
   })
   app.on("window-all-closed", () => {

@@ -79,6 +79,8 @@ only the theme; keys from older versions are dropped on read.
 `LOADPATH_SCREENSHOT=<file.png>` captures the window after load and quits (smoke test).
 `LOADPATH_STUDY_DIR` gives the app another study folder (where it opens and copies samples), so a
 test instance never writes into `~/Documents/Loadpath`.
+`--test-copy=<port>` runs any build, packaged too, beside your own Loadpath: agents reach it on that
+port, never 7878, it needs both folders above, and its title bar says "Loadpath test copy".
 
 ## Open question: native tools in a packaged app
 

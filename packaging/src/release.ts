@@ -10,10 +10,11 @@
  *    the named Developer ID and notarises, packaging/MACOS.md), into packaging/out/installers/.
  *    Both Mac arches share that folder, so the second one's build merges latest-mac.yml.
  * 3. --verify: the platform's checks (below), each recorded, none stopping the others. macOS: the
- *    DMG's app solves the samples, its command passes smoke.ts and it opens its window. Linux:
- *    the AppImage's command passes smoke.ts. Windows, under Wine: the bundled ccx.exe solves the
- *    solver probe, gmsh.exe and Python start, a silent install, smoke.ts through loadpath.cmd, a
- *    silent uninstall (on Windows itself, smoke.ts on the unpacked app).
+ *    DMG's app solves the samples, its command passes smoke.ts, it opens its window and lets an
+ *    agent in (open-app.ts). Linux: the AppImage's command passes smoke.ts. Windows, under Wine:
+ *    the bundled ccx.exe solves the solver probe, gmsh.exe and Python start, a silent install,
+ *    smoke.ts through loadpath.cmd, a silent uninstall (on Windows itself, smoke.ts on the
+ *    unpacked app).
  *
  * Then it writes packaging/out/<platform>/report.json and exits non-zero when any step or check
  * failed. A check that cannot run here (an Intel build on a Mac without Rosetta, Windows checks
@@ -37,7 +38,8 @@ import {
   isMac,
   parsePlatform,
 } from "./platform.ts"
-import { ownFolders } from "./isolated-cli.ts"
+import { freePort, testCopy } from "./isolated-cli.ts"
+import { openApp } from "./open-app.ts"
 import { PASTIX_CCX_PREFIX } from "./build.ts"
 import { pastixPrefixProblem } from "./ccx-build.ts"
 import { CCX_BUILDS } from "./solvers.ts"
@@ -49,7 +51,7 @@ import {
   noticesDetail,
   packageNoticeProblems,
 } from "./package-notices.ts"
-import { withTempDirSync } from "@loadpath/temp"
+import { withTempDir, withTempDirSync } from "@loadpath/temp"
 
 const PACKAGING = join(dirname(fileURLToPath(import.meta.url)), "..")
 const REPO = join(PACKAGING, "..")
@@ -251,7 +253,7 @@ const smokeCheck = (
 })
 
 /** The mounted DMG's app: the tools solve the samples, the arch is right, the app starts. */
-const verifyMac = (p: MacPlatform, host: Platform, signed: boolean): Check[] => {
+const verifyMac = async (p: MacPlatform, host: Platform, signed: boolean): Promise<Check[]> => {
   const checks: Check[] = []
   const app = join(INSTALLERS_DIR, builderAppDir(p), "Loadpath.app")
   const arches = checkArches(app, p)
@@ -288,9 +290,10 @@ const verifyMac = (p: MacPlatform, host: Platform, signed: boolean): Check[] => 
     return [
       ...checks,
       { name: "installed tools", ok: false, detail: `not verified: ${blocked}` },
-      { name: "launch", ok: false, detail: `not verified: ${blocked}` },
+      { name: "window", ok: false, detail: `not verified: ${blocked}` },
+      { name: "agent server", ok: false, detail: `not verified: ${blocked}` },
     ]
-  withTempDirSync(`loadpath-release-${p}-`, (scratch) => {
+  await withTempDir(`loadpath-release-${p}-`, async (scratch) => {
     const mount = join(scratch, "mount")
     mkdirSync(mount)
     execFileSync("hdiutil", [
@@ -321,22 +324,15 @@ const verifyMac = (p: MacPlatform, host: Platform, signed: boolean): Check[] => 
           join(mounted, "Contents", "Resources", "cli", "loadpath"),
         ]),
       )
-      // The app from the DMG opens its window in smoke mode, writes a screenshot and quits; in a
-      // home of its own: starting, an installed app repairs the agents' configs it finds there.
-      const shot = join(scratch, "window.png")
-      const launch = run(join(mounted, "Contents", "MacOS", "Loadpath"), [], {
-        env: {
-          ...ownFolders(join(scratch, "launch"), process.env),
-          LOADPATH_SCREENSHOT: shot,
-        },
-        timeoutMs: 180_000,
-      })
-      const drew = existsSync(shot) && statSync(shot).size > 0
-      checks.push({
-        name: "launch",
-        ok: launch.ok && drew,
-        detail: drew ? "the window opened and drew" : `no window: ${launch.detail}`,
-      })
+      // The app from the DMG, in a home of its own: starting, an installed app repairs the
+      // agents' configs it finds there.
+      const copy = testCopy(
+        join(mounted, "Contents", "MacOS", "Loadpath"),
+        join(scratch, "launch"),
+        await freePort(),
+        process.env,
+      )
+      checks.push(...(await openApp(copy, { timeoutMs: 180_000 })))
     } finally {
       spawnSync("hdiutil", ["detach", mount], { stdio: "ignore" })
     }
@@ -519,7 +515,7 @@ const verifyWindowsNative = (): Check[] => {
   ]
 }
 
-const verifyChecks = (p: Platform, host: Platform, signed: boolean): Check[] => {
+const verifyChecks = async (p: Platform, host: Platform, signed: boolean): Promise<Check[]> => {
   if (isMac(p)) return verifyMac(p, host, signed)
   if (p === "linux-64") return verifyLinux()
   return host === "win-64" ? verifyWindowsNative() : verifyWindows()
@@ -546,16 +542,16 @@ const main = async () => {
   const started = Date.now()
   const timings: Record<string, number> = {}
   const checks: Check[] = []
-  const timed = <T>(name: string, step: () => T): T => {
+  const timed = async <T>(name: string, step: () => T | Promise<T>): Promise<T> => {
     const t0 = Date.now()
     try {
-      return step()
+      return await step()
     } finally {
       timings[name] = Date.now() - t0
     }
   }
-  const step = (name: string, command: string, argv: readonly string[]) => {
-    const r = timed(name, () => run(command, argv))
+  const step = async (name: string, command: string, argv: readonly string[]) => {
+    const r = await timed(name, () => run(command, argv))
     checks.push({ name, ...r })
     return r.ok
   }
@@ -564,20 +560,24 @@ const main = async () => {
     pastixPrefixProblem(PASTIX_CCX_PREFIX, args.platform, REPO) !== null
   const built =
     (!pastixMissing ||
-      step("pastix ccx", "bash", [
+      (await step("pastix ccx", "bash", [
         join(REPO, "scripts", "build-ccx-pastix.sh"),
         "--prefix",
         PASTIX_CCX_PREFIX,
-      ])) &&
-    step("tools", "node", [join(PACKAGING, "src", "build.ts"), "--platform", args.platform]) &&
-    step("installer", "node", [
+      ]))) &&
+    (await step("tools", "node", [
+      join(PACKAGING, "src", "build.ts"),
+      "--platform",
+      args.platform,
+    ])) &&
+    (await step("installer", "node", [
       join(DESKTOP, "scripts", "dist.ts"),
       ...(args.sign ? ["--release"] : []),
       `--platform=${args.platform}`,
       `-c.directories.output=${INSTALLERS_DIR}`,
-    ])
+    ]))
   if (built && args.verify)
-    checks.push(...timed("verify", () => verifyChecks(args.platform, host, args.sign)))
+    checks.push(...(await timed("verify", () => verifyChecks(args.platform, host, args.sign))))
   const version = desktopVersion()
   // SHA256SUMS over every installer and feed in the folder, this run's and earlier platforms'.
   if (built) {
