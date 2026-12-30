@@ -37,6 +37,7 @@ import {
   isMac,
   parsePlatform,
 } from "./platform.ts"
+import { ownFolders } from "./isolated-cli.ts"
 import { PASTIX_CCX_PREFIX } from "./build.ts"
 import { pastixPrefixProblem } from "./ccx-build.ts"
 import { CCX_BUILDS } from "./solvers.ts"
@@ -321,14 +322,12 @@ const verifyMac = (p: MacPlatform, host: Platform, signed: boolean): Check[] => 
         ]),
       )
       // The app from the DMG opens its window in smoke mode, writes a screenshot and quits; in a
-      // folder of its own, never the person's.
+      // home of its own: starting, an installed app repairs the agents' configs it finds there.
       const shot = join(scratch, "window.png")
       const launch = run(join(mounted, "Contents", "MacOS", "Loadpath"), [], {
         env: {
-          ...process.env,
+          ...ownFolders(join(scratch, "launch"), process.env),
           LOADPATH_SCREENSHOT: shot,
-          LOADPATH_USER_DATA: join(scratch, "user"),
-          LOADPATH_STUDY_DIR: join(scratch, "studies"),
         },
         timeoutMs: 180_000,
       })

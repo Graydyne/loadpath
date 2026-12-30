@@ -6,9 +6,14 @@ import { cliFor, emulatedX64, near, processesIn, winePath } from "../src/smoke.t
 // person can have, spaces and accents included.
 
 describe("the app's command, wherever it runs", () => {
+  const version = { command: "--version" } as const
+
   it("runs the command itself on macOS and Linux", () => {
     const cli = cliFor("/opt/Loadpath/resources/cli/loadpath", "posix")
-    expect([cli.command, ...cli.prefix]).toEqual(["/opt/Loadpath/resources/cli/loadpath"])
+    expect(cli.line(version)).toEqual({
+      file: "/opt/Loadpath/resources/cli/loadpath",
+      args: ["--version"],
+    })
     expect(cli.path("/tmp/Pièce José/a b.json")).toBe("/tmp/Pièce José/a b.json")
   })
 
@@ -17,13 +22,16 @@ describe("the app's command, wherever it runs", () => {
       "/w/drive_c/users/root/Programs/loadpath/resources/cli/loadpath.cmd",
       "wine",
     )
-    expect([wine.command, ...wine.prefix]).toEqual([
-      "wine",
-      "cmd",
-      "/d",
-      "/c",
-      "Z:\\w\\drive_c\\users\\root\\Programs\\loadpath\\resources\\cli\\loadpath.cmd",
-    ])
+    expect(wine.line(version)).toEqual({
+      file: "wine",
+      args: [
+        "cmd",
+        "/d",
+        "/c",
+        "Z:\\w\\drive_c\\users\\root\\Programs\\loadpath\\resources\\cli\\loadpath.cmd",
+        "--version",
+      ],
+    })
     expect(wine.path("/tmp/Loadpath smoke/Pièce José/rapport été.html")).toBe(
       "Z:\\tmp\\Loadpath smoke\\Pièce José\\rapport été.html",
     )
@@ -32,12 +40,15 @@ describe("the app's command, wherever it runs", () => {
       "C:\\Users\\José Ñ\\AppData\\Local\\Programs\\loadpath\\resources\\cli\\loadpath.cmd",
       "windows",
     )
-    expect(windows.command).toBe("cmd")
-    expect(windows.prefix).toEqual([
-      "/d",
-      "/c",
-      "C:\\Users\\José Ñ\\AppData\\Local\\Programs\\loadpath\\resources\\cli\\loadpath.cmd",
-    ])
+    expect(windows.line(version)).toEqual({
+      file: "cmd",
+      args: [
+        "/d",
+        "/c",
+        "C:\\Users\\José Ñ\\AppData\\Local\\Programs\\loadpath\\resources\\cli\\loadpath.cmd",
+        "--version",
+      ],
+    })
   })
 })
 

@@ -1,0 +1,113 @@
+import { mkdirSync } from "node:fs"
+import { createServer } from "node:net"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
+
+/*
+ * Loadpath as the release checks start it: never touching the Loadpath of the person whose
+ * computer this is. Its app listens on 7878, where the CLI looks by default, and its settings and
+ * the agents' configs are under HOME. So a command here is headless or is given a port of its own,
+ * by its type, and an app starts with folders of its own. (packaging/test/isolated-cli.test.ts)
+ */
+
+/** Where the person's app listens (AGENT_PORT in @loadpath/contracts/desktop). */
+export const PERSONS_PORT = 7878
+
+declare const own: unique symbol
+/** A port nothing listened on when freePort looked, and never the person's app's. */
+export type OwnPort = number & { readonly [own]: true }
+
+/** Whether nothing listens on 127.0.0.1:`port`. */
+const portIsFree = (port: number): Promise<boolean> =>
+  new Promise((done) => {
+    const server = createServer()
+    server.once("error", () => done(false))
+    server.listen(port, "127.0.0.1", () => server.close(() => done(true)))
+  })
+
+/** `port` once checked, or null when it is the person's app's or in use. */
+export const ownPort = async (port: number): Promise<OwnPort | null> =>
+  port !== PERSONS_PORT && (await portIsFree(port)) ? (port as OwnPort) : null
+
+/** A port nothing listens on, chosen by the OS and checked. */
+export const freePort = async (): Promise<OwnPort> => {
+  const offered = await new Promise<number>((done, fail) => {
+    const server = createServer()
+    server.once("error", fail)
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address()
+      const port = typeof address === "object" && address !== null ? address.port : 0
+      server.close(() => done(port))
+    })
+  })
+  return (await ownPort(offered)) ?? freePort()
+}
+
+/** What the checks ask of the CLI. Every command that could look for an app is headless. */
+export type CliCall =
+  | { readonly command: "--version" }
+  /** doctor asks what listens on its port, --headless or not: it gets one where nothing does. */
+  | { readonly command: "doctor"; readonly port: OwnPort; readonly args: readonly string[] }
+  | { readonly command: "run" | "report" | "mcp"; readonly args: readonly string[] }
+
+export const cliArgs = (call: CliCall): readonly string[] => {
+  switch (call.command) {
+    case "--version":
+      return [call.command]
+    case "doctor":
+      return [call.command, ...call.args, "--port", String(call.port)]
+    case "run":
+    case "report":
+    case "mcp":
+      return [call.command, ...call.args, "--headless"]
+  }
+}
+
+/** A program and its arguments, as spawn takes them. */
+export interface CommandLine {
+  readonly file: string
+  readonly args: readonly string[]
+}
+
+const REPO_CLI = join(
+  dirname(fileURLToPath(import.meta.url)),
+  "..",
+  "..",
+  "apps",
+  "cli",
+  "bin",
+  "loadpath.js",
+)
+
+/** This checkout's CLI. */
+export const repoCli = (call: CliCall): CommandLine => ({
+  file: process.execPath,
+  args: [REPO_CLI, ...cliArgs(call)],
+})
+
+/** Where agents' configs and settings are when it is not HOME: the person's, if inherited. */
+const PERSONS_FOLDERS = [
+  "CLAUDE_CONFIG_DIR",
+  "CODEX_HOME",
+  "XDG_CONFIG_HOME",
+  "XDG_DATA_HOME",
+  "LOADPATH_TOKEN",
+]
+
+/**
+ * `env` with every folder Loadpath uses inside `root`, made here. An installed app repairs the
+ * agents' configs under HOME as it starts, so HOME is one of them.
+ */
+export const ownFolders = (root: string, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => {
+  const folders = {
+    HOME: join(root, "home été"),
+    LOADPATH_HOME: join(root, "home été", ".loadpath"),
+    LOADPATH_USER_DATA: join(root, "user data"),
+    LOADPATH_STUDY_DIR: join(root, "studies"),
+  }
+  for (const dir of Object.values(folders)) mkdirSync(dir, { recursive: true, mode: 0o700 })
+  return {
+    ...Object.fromEntries(Object.entries(env).filter(([name]) => !PERSONS_FOLDERS.includes(name))),
+    ...folders,
+  }
+}

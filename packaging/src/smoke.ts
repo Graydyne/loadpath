@@ -31,6 +31,7 @@ import { withTempDir } from "@loadpath/temp"
 import { dirname, join } from "node:path"
 import { parseArgs } from "node:util"
 import { fileURLToPath } from "node:url"
+import { type CliCall, type CommandLine, cliArgs, freePort, ownFolders } from "./isolated-cli.ts"
 import { currentOsName } from "./os.ts"
 import { type Platform, parsePlatform } from "./platform.ts"
 import { bundledSolvers } from "./solvers.ts"
@@ -63,8 +64,7 @@ interface SamplePin {
 
 /** How to start the app's command, and how a path on this machine reads to it. */
 export interface Cli {
-  readonly command: string
-  readonly prefix: readonly string[]
+  readonly line: (call: CliCall) => CommandLine
   readonly path: (local: string) => string
 }
 
@@ -74,13 +74,18 @@ export const winePath = (local: string): string => `Z:${local.replaceAll("/", "\
 /** Where the app's command runs: here, under Wine, or on Windows itself. */
 export type Host = "posix" | "wine" | "windows"
 
+const started = (file: string, prefix: readonly string[]) => (call: CliCall) => ({
+  file,
+  args: [...prefix, ...cliArgs(call)],
+})
+
 /** A Windows batch file runs through cmd (no program starts one without a shell). */
 export const cliFor = (launcher: string, host: Host): Cli =>
   host === "wine"
-    ? { command: "wine", prefix: ["cmd", "/d", "/c", winePath(launcher)], path: winePath }
+    ? { line: started("wine", ["cmd", "/d", "/c", winePath(launcher)]), path: winePath }
     : host === "windows"
-      ? { command: "cmd", prefix: ["/d", "/c", launcher], path: (p) => p }
-      : { command: launcher, prefix: [], path: (p) => p }
+      ? { line: started("cmd", ["/d", "/c", launcher]), path: (p) => p }
+      : { line: started(launcher, []), path: (p) => p }
 
 /** Within `relative` of the pin. */
 export const near = (value: number | undefined, pin: number, relative: number): boolean =>
@@ -130,8 +135,9 @@ interface Ran {
   readonly stderr: string
 }
 
-const runCli = (cli: Cli, args: readonly string[], env: NodeJS.ProcessEnv, cwd: string): Ran => {
-  const r = spawnSync(cli.command, [...cli.prefix, ...args], {
+const runCli = (cli: Cli, call: CliCall, env: NodeJS.ProcessEnv, cwd: string): Ran => {
+  const { file, args } = cli.line(call)
+  const r = spawnSync(file, args, {
     cwd,
     env,
     encoding: "utf8",
@@ -221,8 +227,8 @@ const mcpCheck = async (
   cwd: string,
   saved: Saved,
 ): Promise<Check> => {
-  // Headless: a session inside the command itself, never a running app (the person's, maybe).
-  const child = spawn(cli.command, [...cli.prefix, "mcp", "--headless"], {
+  const { file, args } = cli.line({ command: "mcp", args: [] })
+  const child = spawn(file, args, {
     cwd,
     env,
     stdio: ["pipe", "pipe", "pipe"],
@@ -311,7 +317,8 @@ const cancelCheck = async (
   script: string,
   watch: Watch,
 ): Promise<Check> => {
-  const child = spawn(cli.command, [...cli.prefix, "run", cli.path(script), "--json"], {
+  const { file, args } = cli.line({ command: "run", args: [cli.path(script), "--json"] })
+  const child = spawn(file, args, {
     cwd,
     env,
     stdio: ["ignore", "pipe", "pipe"],
@@ -369,11 +376,9 @@ const windowCheck = (app: string, scratch: string): Check => {
   // Root in a container: Chromium's sandbox off (a person's desktop needs no switch).
   const r = spawnSync("xvfb-run", ["-a", app, "--no-sandbox", "--disable-gpu"], {
     env: {
-      ...process.env,
+      ...ownFolders(scratch, process.env),
       ELECTRON_DISABLE_SANDBOX: "1",
       LOADPATH_SCREENSHOT: shot,
-      LOADPATH_USER_DATA: join(scratch, "user data"),
-      LOADPATH_STUDY_DIR: join(scratch, "studies"),
     },
     encoding: "utf8",
     timeout: 300_000,
@@ -406,27 +411,21 @@ const smokeIn = async (root: string, options: SmokeOptions): Promise<Check[]> =>
   const checks: Check[] = []
   const scratch = join(root, "Loadpath smoke", "Pièce José")
   mkdirSync(scratch, { recursive: true })
-  const env: NodeJS.ProcessEnv = {
-    ...process.env,
-    HOME: join(root, "home été"),
-    LOADPATH_USER_DATA: join(scratch, "user data"),
-    // The bundled command on its own: it never looks for, or opens, an app on this computer.
-    LOADPATH_HEADLESS: "1",
-  }
-  mkdirSync(env["HOME"] ?? "", { recursive: true })
+  const env = ownFolders(scratch, process.env)
   const expected = (
     JSON.parse(readFileSync(join(REPO, "apps", "desktop", "package.json"), "utf8")) as {
       version: string
     }
   ).version
-  const version = runCli(cli, ["--version"], env, scratch)
+  const version = runCli(cli, { command: "--version" }, env, scratch)
   checks.push({
     name: "version",
     ok: version.stdout.trim() === expected,
     detail: `${version.stdout.trim() || tail(version.stderr)} (release ${expected})`,
   })
 
-  const doctor = runCli(cli, ["doctor", "--json"], env, scratch)
+  const port = await freePort()
+  const doctor = runCli(cli, { command: "doctor", port, args: ["--json"] }, env, scratch)
   const found = (
     jsonOf(doctor.stdout) as { checks?: { id: string; status: string; message: string }[] } | null
   )?.checks
@@ -467,7 +466,7 @@ const smokeIn = async (root: string, options: SmokeOptions): Promise<Check[]> =>
     )
     const ran = runCli(
       cli,
-      ["run", cli.path(script), "--json", "--out", cli.path(study)],
+      { command: "run", args: [cli.path(script), "--json", "--out", cli.path(study)] },
       env,
       scratch,
     )
@@ -499,7 +498,7 @@ const smokeIn = async (root: string, options: SmokeOptions): Promise<Check[]> =>
     const html = join(scratch, "rapport été.html")
     const r = runCli(
       cli,
-      ["report", cli.path(bracket.study), "--out", cli.path(html), "--json"],
+      { command: "report", args: [cli.path(bracket.study), "--out", cli.path(html), "--json"] },
       env,
       scratch,
     )

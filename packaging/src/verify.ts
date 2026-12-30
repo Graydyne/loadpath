@@ -30,6 +30,7 @@ import { parseArgs } from "node:util"
 import { fileURLToPath } from "node:url"
 import { withTempDirSync } from "@loadpath/temp"
 import { bundleDir } from "./build.ts"
+import { repoCli } from "./isolated-cli.ts"
 import { TOOLS, TOOL_NAMES } from "./layout.ts"
 import {
   LICENSE_INDEX,
@@ -210,24 +211,17 @@ export const solveSample = (root: string, pin: SamplePin, tolerance: number): Ch
         TOOL_NAMES.map((name) => [TOOLS[name].envVar, join(root, manifest.tools[name])]),
       ),
     }
-    const out = execFileSync(
-      process.execPath,
-      [
-        join(REPO, "apps", "cli", "bin", "loadpath.js"),
-        "run",
-        join(scratch, "sample.json"),
-        "--json",
-        // Never the app installed on this computer: these are the staged tools' numbers.
-        "--headless",
-      ],
-      {
-        cwd: scratch,
-        env,
-        encoding: "utf8",
-        maxBuffer: 64 << 20,
-        stdio: ["ignore", "pipe", "pipe"],
-      },
-    )
+    const { file, args } = repoCli({
+      command: "run",
+      args: [join(scratch, "sample.json"), "--json"],
+    })
+    const out = execFileSync(file, args, {
+      cwd: scratch,
+      env,
+      encoding: "utf8",
+      maxBuffer: 64 << 20,
+      stdio: ["ignore", "pipe", "pipe"],
+    })
     const parsed = JSON.parse(out) as {
       summary?: {
         peaks?: { safetyFactor?: { min?: number }; vonMises?: { value?: number } }
