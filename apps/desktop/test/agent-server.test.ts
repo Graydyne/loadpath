@@ -7,6 +7,7 @@ import {
   rmSync,
   statSync,
 } from "node:fs"
+import { createServer as createWebServer } from "node:http"
 import { type Server, createServer } from "node:net"
 import { join } from "node:path"
 import { tempDir } from "@loadpath/temp/testing"
@@ -168,6 +169,21 @@ describe("agent server", () => {
       expect(first.core.agentServer()).toMatchObject({ state: "listening", port })
     } finally {
       await first.core.close()
+    }
+  })
+
+  it("does not take another program's health answer for a Loadpath", async () => {
+    const port = await freePort()
+    const other = createWebServer((_request, response) => response.end('{"ok":true}'))
+    await new Promise<void>((resolve) => other.listen(port, "127.0.0.1", resolve))
+    try {
+      const { core } = await launch(port)
+      expect(core.agentServer()).toMatchObject({
+        state: "failed",
+        error: `Port ${port} is in use by another app. Quit the app that uses it, then restart Loadpath.`,
+      })
+    } finally {
+      await new Promise<void>((resolve) => other.close(() => resolve()))
     }
   })
 

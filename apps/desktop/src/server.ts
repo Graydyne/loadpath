@@ -94,7 +94,8 @@ const PORT_ANSWER_MS = 500
 /** Why agents cannot connect here, and what to do: whole sentences, shown as they are. */
 const portProblem = async (error: unknown, port: number): Promise<string> => {
   const taken = error instanceof Error && "code" in error && error.code === "EADDRINUSE"
-  if (taken && loadpathIn(await probeHealth(port, PORT_ANSWER_MS)) !== null)
+  // Only the token refusal is ours for certain: many programs answer /health with {"ok":true}.
+  if (taken && loadpathIn(await probeHealth(port, PORT_ANSWER_MS)) === "token")
     return "Another copy of Loadpath is open, and agents connect to that one."
   return `${listenError(error, port)} Quit the app that uses it, then restart Loadpath.`
 }
