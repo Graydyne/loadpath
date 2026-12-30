@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest"
 import type { Backend } from "../src/backend.ts"
 import { waitFor } from "../src/jobs.ts"
 import { type ToolContext, run } from "../src/tool.ts"
+import { HEADLESS } from "./harness.ts"
 
 /*
  * A tool call follows its own job: progress notifications stop at that job's job.ended (audit #17),
@@ -24,7 +25,7 @@ const context = (send: Backend["send"]) => {
   const listeners = new Set<(e: SessionEvent) => void>()
   const progress: number[] = []
   const backend = {
-    mode: "headless",
+    ...HEADLESS,
     send,
     snapshot: () => Promise.reject(new Error("not used")),
     subscribe: (l: (e: SessionEvent) => void) => {

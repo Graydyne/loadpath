@@ -11,6 +11,12 @@ import { type Backend, createMcpServer, sessionBackend } from "../src/index.ts"
 const EXAMPLES = join(import.meta.dirname, "..", "..", "..", "examples")
 export const example = (name: string) => join(EXAMPLES, `${name}.step`)
 
+/** A session without the app, as `loadpath mcp --headless` starts it. */
+export const HEADLESS = {
+  mode: "headless",
+  headless: { reason: "flag", why: "--headless was given" },
+} as const
+
 /** Where `value` breaks `schema`, by the MCP SDK's JSON Schema validator: empty when it conforms. */
 export const schemaIssues = async (
   schema: JsonSchemaObject,
@@ -60,7 +66,7 @@ export interface Harness {
  * listed and every reply carries the user's selection in the app.
  */
 const appBackend = (session: Session, workDir: string): Backend => ({
-  ...sessionBackend(session, workDir),
+  ...sessionBackend(session, workDir, HEADLESS.headless),
   mode: "bridged",
   selection: () => Promise.resolve(Result.succeed(session.selection())),
   describe: () => "bridged to the Loadpath app (an in-process session in these tests)",
@@ -90,7 +96,10 @@ export const connect = async (
   const session = createSession({ ...options.session, workDir })
   whenDone(session.close)
   const server = createMcpServer({
-    backend: options.app === true ? appBackend(session, workDir) : sessionBackend(session, workDir),
+    backend:
+      options.app === true
+        ? appBackend(session, workDir)
+        : sessionBackend(session, workDir, HEADLESS.headless),
     waitMs: options.waitMs ?? CALL_TIMEOUT_MS,
     version: "0.0.0-test",
     ...(options.agentName === undefined ? {} : { agentName: options.agentName }),

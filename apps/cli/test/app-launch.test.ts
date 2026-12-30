@@ -6,12 +6,20 @@ import { tempDir } from "@loadpath/temp/testing"
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 import { osFor } from "@loadpath/tools"
-import { type AppLauncher, appLauncher, autoBackend, findApp, isCi } from "../src/app-launch.ts"
+import {
+  type AppLauncher,
+  appLauncher,
+  autoBackend,
+  findApp,
+  isCi,
+  keptHeadless,
+} from "../src/app-launch.ts"
 
 /*
  * `loadpath mcp` in auto mode: drive the app when one answers; when none does and the app is
  * installed, open it in the background and wait for it; otherwise, or in CI, or when it does not
- * answer in time, a headless session, saying which on stderr. A fake app and launcher stand in:
+ * answer in time, a headless session that says which. The commands
+ * that solve (place.ts) choose the same way. A fake app and launcher stand in:
  * no test opens the person's real app.
  */
 
@@ -91,7 +99,11 @@ describe("loadpath mcp in auto mode", () => {
     const app = fakeApp(null, Result.succeed(HELLO))
     const { launcher, started } = fakeLauncher("/Applications/Loadpath.app")
     const chosen = await autoBackend({ ...FAST, attempt: app.attempt, ci: true, launcher })
-    expect(chosen).toEqual({ kind: "headless", why: expect.stringMatching(/\bCI\b/) })
+    expect(chosen).toEqual({
+      kind: "headless",
+      reason: "ci",
+      why: expect.stringMatching(/\bCI\b/),
+    })
     expect(started).toEqual([])
   })
 
@@ -99,14 +111,31 @@ describe("loadpath mcp in auto mode", () => {
     const app = fakeApp(null, Result.succeed(HELLO))
     const { launcher } = fakeLauncher(null)
     const chosen = await autoBackend({ ...FAST, attempt: app.attempt, ci: false, launcher })
-    expect(chosen).toEqual({ kind: "headless", why: expect.stringMatching(/not installed/) })
+    expect(chosen).toEqual({
+      kind: "headless",
+      reason: "no-app",
+      why: expect.stringMatching(/not installed/),
+    })
   })
 
   it("stays headless when the app could not be opened", async () => {
     const app = fakeApp(null, Result.succeed(HELLO))
     const { launcher } = fakeLauncher("/Applications/Loadpath.app", "open: it is damaged")
     const chosen = await autoBackend({ ...FAST, attempt: app.attempt, ci: false, launcher })
-    expect(chosen).toEqual({ kind: "headless", why: expect.stringMatching(/it is damaged/) })
+    expect(chosen).toEqual({
+      kind: "headless",
+      reason: "no-answer",
+      why: expect.stringMatching(/it is damaged/),
+    })
+  })
+
+  it("opens nothing when something holds the port and lets no agent in, and says so", async () => {
+    const locked = loadpathError("AgentTokenMissing", "Its token is nowhere.", "Reconnect Agents.")
+    const app = fakeApp(1, Result.fail(locked))
+    const { launcher, started } = fakeLauncher("/Applications/Loadpath.app")
+    const chosen = await autoBackend({ ...FAST, attempt: app.attempt, ci: false, launcher })
+    expect(chosen).toMatchObject({ kind: "headless", reason: "no-answer" })
+    expect(started).toEqual([])
   })
 
   it("stays headless when the opened app does not answer in time, and says so", async () => {
@@ -114,8 +143,21 @@ describe("loadpath mcp in auto mode", () => {
     const { launcher, started } = fakeLauncher("/Applications/Loadpath.app")
     const chosen = await autoBackend({ ...FAST, attempt: app.attempt, ci: false, launcher })
     expect(started).toHaveLength(1)
-    expect(chosen).toEqual({ kind: "headless", why: expect.stringMatching(/did not answer/) })
+    expect(chosen).toEqual({
+      kind: "headless",
+      reason: "no-answer",
+      why: expect.stringMatching(/did not answer/),
+    })
     expect(app.closed).toHaveLength(app.attempts())
+  })
+})
+
+describe("--headless and LOADPATH_HEADLESS", () => {
+  it("keep a command away from any app; nothing else does", () => {
+    expect(keptHeadless(true, {})?.why).toContain("--headless")
+    expect(keptHeadless(false, { LOADPATH_HEADLESS: "1" })?.why).toContain("LOADPATH_HEADLESS")
+    expect(keptHeadless(false, { LOADPATH_HEADLESS: "0" })).toBeNull()
+    expect(keptHeadless(false, {})).toBeNull()
   })
 })
 

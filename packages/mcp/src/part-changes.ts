@@ -1,6 +1,7 @@
 import { type SessionEvent, diffLine } from "@loadpath/contracts"
 import { verdictLine } from "@loadpath/text"
 import type { Backend } from "./backend.ts"
+import { withNote } from "./notes.ts"
 import type { ToolReply } from "./tool.ts"
 
 /*
@@ -49,14 +50,7 @@ export const followPartChanges = (backend: Backend): PartChanges => {
       const lines = pending
       pending = []
       if (lines.length === 0) return reply
-      if (reply.structuredContent === undefined)
-        return { ...reply, content: [...reply.content, { type: "text", text: lines.join("\n") }] }
-      const structuredContent = { ...reply.structuredContent, partChanges: lines }
-      const content =
-        reply.textIsJson === true
-          ? [{ type: "text" as const, text: JSON.stringify(structuredContent) }]
-          : [...reply.content, { type: "text" as const, text: lines.join("\n") }]
-      return { ...reply, content, structuredContent }
+      return withNote(reply, { line: lines.join("\n"), field: "partChanges", value: lines })
     },
   }
 }

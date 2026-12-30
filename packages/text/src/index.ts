@@ -59,3 +59,4 @@ export {
   meshValuesText,
 } from "./mesh-study.ts"
 export { formatFollow } from "./follow.ts"
+export { type Headless, ranHeadless, workingHeadless } from "./headless.ts"

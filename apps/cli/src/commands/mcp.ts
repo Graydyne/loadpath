@@ -1,25 +1,22 @@
-import { type Host, currentOs } from "@loadpath/tools"
+import type { Host } from "@loadpath/tools"
 import { writeFileSync } from "node:fs"
 import { resolve } from "node:path"
-import { type Backend, createMcpServer, sessionBackend, wsBackend, wsUrl } from "@loadpath/mcp"
+import { type AppWatch, type Backend, createMcpServer, sessionBackend } from "@loadpath/mcp"
 import {
   DEFAULT_SWEEP_LIMIT,
   LOADPATH_VERSION,
   type StudySnapshot,
-  cliTokenDir,
-  desktopTokenDir,
   envFolderLimits,
   flagFolderLimits,
   mergeFolderLimits,
-  readAgentToken,
 } from "@loadpath/server"
+import type { Headless } from "@loadpath/text"
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio"
 import { Result } from "effect"
 import { EXIT, defaultAuthor, output, parse, positiveInt, report, usage } from "../cli.ts"
-import { lookUpToken, realAgentPortEnv } from "../agent-port.ts"
+import { appOrHeadless, bridgeTo, watchForApp } from "../app-bridge.ts"
 import { hostedSession } from "../study.ts"
-import { APP_START_TIMEOUT_MS, appLauncher, autoBackend, isCi } from "../app-launch.ts"
-import { thisInstall } from "../install.ts"
+import { keptHeadless } from "../app-launch.ts"
 import { mcpSetup } from "./mcp-setup.ts"
 
 const MCP_HELP = `Usage: loadpath mcp [--connect [host:port]] [--headless] [options]
@@ -31,13 +28,15 @@ Serve Loadpath to an AI agent over MCP (stdio). Three modes:
                           it (in the background on macOS) and drive it once it answers (20 s at
                           most).
                           Headless in CI ($CI set), with no app installed, or when it does not
-                          answer in time; stderr says which. The app is the newest running
+                          answer in time; the agent is told which, and tells the user. When the
+                          app opens later, the session moves there, or says how to. The app is the newest running
                           server with a token file, else 127.0.0.1:7878.
                           An app that speaks another protocol version is refused: every
                           tool says both versions and which connector to run instead.
   --connect [host:port]   Always drive the app (by default found as above). If it is not running
                           yet, every tool says how to start it, and the next call connects.
-  --headless              Always use a session inside this process (CI, evals).
+  --headless              Always use a session inside this process, which nobody sees in the app:
+                          for CI and batch work only. LOADPATH_HEADLESS=1 does the same.
 
 Options:
   --workdir <dir>         Study folder for relative paths, headless only (default: current folder)
@@ -147,32 +146,8 @@ export const mcp = async (argv: readonly string[], host: Host): Promise<number> 
   const sweepLimit = positiveInt(values["sweep-limit"], "--sweep-limit", DEFAULT_SWEEP_LIMIT)
   if (Result.isFailure(sweepLimit)) return report(out, sweepLimit.failure)
   const given = values.token ?? process.env["LOADPATH_TOKEN"]
-  const dirs = [cliTokenDir(), desktopTokenDir()]
-  /**
-   * The app to drive and its token. A given address uses the token for its port (its file, else
-   * its socket), looked up again at every connection; with none, the newest server whose token
-   * file is live, else the app's default port. No token: the error says what listens and the fix.
-   */
-  const target = async (address: string) => {
-    const found = address === "" ? await readAgentToken(dirs) : null
-    const url = wsUrl(address === "" ? `127.0.0.1:${found?.port ?? 7878}` : address)
-    if (given !== undefined && given !== "")
-      return {
-        url,
-        token: () => Promise.resolve(Result.succeed({ token: given, source: "--token" })),
-      }
-    const port = Number(new URL(url).port || 80)
-    return {
-      url,
-      token: async () =>
-        Result.map(await lookUpToken(port, realAgentPortEnv(dirs)), (lookup) => ({
-          token: lookup.token,
-          source: lookup.from,
-        })),
-    }
-  }
 
-  const headless = (): Backend => {
+  const headless = (why: Headless): Backend => {
     const workDir = resolve(values.workdir ?? process.cwd())
     const session = hostedSession(host, defaultAuthor(undefined), {
       workDir,
@@ -183,33 +158,28 @@ export const mcp = async (argv: readonly string[], host: Host): Promise<number> 
         flagFolderLimits({ read: values["read-root"], write: values["write-root"] }),
       ),
     })
-    return sessionBackend(session, workDir)
+    return sessionBackend(session, workDir, why)
   }
 
+  // LOADPATH_HEADLESS counts in auto mode only: --connect names the app outright.
+  const kept = keptHeadless(values.headless === true, process.env)
   let backend: Backend
-  if (values.headless === true) {
-    backend = headless()
+  let app: AppWatch | null = null
+  if (kept !== null && values.connect === undefined) {
+    backend = headless(kept)
   } else if (values.connect !== undefined) {
-    const bridged = wsBackend(await target(values.connect))
+    const bridged = await bridgeTo({ address: values.connect, token: given })
     const connected = await bridged.connect()
     if (Result.isFailure(connected))
       out.note(`loadpath mcp: ${connected.failure.message} Tools will say so until it is fixed.`)
     backend = bridged
   } else {
-    // Each attempt looks for the newest token file again: an app opened here writes its own.
-    const chosen = await autoBackend({
-      attempt: async () => {
-        const bridged = wsBackend({ ...(await target("")), connectTimeoutMs: 500 })
-        return { backend: bridged, connected: await bridged.connect() }
-      },
-      ci: isCi(process.env),
-      launcher: appLauncher(currentOs(), thisInstall(), process.env),
-      timeoutMs: APP_START_TIMEOUT_MS,
-      pollMs: 250,
-    })
+    const chosen = await appOrHeadless(given)
     if (chosen.kind === "headless") {
-      out.note(`loadpath mcp: working headless: ${chosen.why}.`)
-      backend = headless()
+      out.note(`loadpath mcp: working without the Loadpath app: ${chosen.why}.`)
+      backend = headless(chosen)
+      // An app may open later. In CI none is wanted; --snapshot-out follows one session.
+      if (chosen.reason !== "ci" && values["snapshot-out"] === undefined) app = watchForApp(given)
     } else {
       if (chosen.opened !== null)
         out.note(`loadpath mcp: no Loadpath app was running; opened ${chosen.opened}.`)
@@ -225,6 +195,7 @@ export const mcp = async (argv: readonly string[], host: Host): Promise<number> 
     values["snapshot-out"] === undefined ? null : mirror(backend, resolve(values["snapshot-out"]))
   const server = createMcpServer({
     backend,
+    ...(app === null ? {} : { app }),
     waitMs: wait.success * 1000,
     version: LOADPATH_VERSION,
     ...(values["agent-name"] === undefined ? {} : { agentName: values["agent-name"] }),

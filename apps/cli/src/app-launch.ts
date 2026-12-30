@@ -10,14 +10,16 @@ import {
 } from "@loadpath/packaging/cli-launcher"
 import { type Os, ProcessLayer, runProcess } from "@loadpath/tools"
 import { Effect, Result } from "effect"
+import type { Headless } from "@loadpath/text"
 import type { Install } from "./install.ts"
 
 /*
- * `loadpath mcp` in auto mode picks its backend here. An app that answers is driven, so the person
- * watches. When none answers and the app is installed, it is opened (on macOS in the background,
- * without focus) and driven once it answers. Headless only in CI, where no app is installed or can be
- * opened, or when the app does not answer in time; the caller says which on stderr. An app of
- * another protocol counts as an answer: every tool then says how to match (hello, RPC_PROTOCOL).
+ * `loadpath mcp` in auto mode and the commands that solve (place.ts) pick their backend here. An app
+ * that answers is driven, so the person watches. When none answers and the app is installed, it is
+ * opened (on macOS in the background, without focus) and driven once it answers. Headless only in
+ * CI, where no app is installed or can be opened, or when the app does not answer; the caller
+ * passes the reason on to the agent and the person. An app of another protocol counts as an answer:
+ * the caller then says how to match (hello, RPC_PROTOCOL).
  */
 
 /** Opens the installed app; tests pass a fake, so no test opens the person's real app. */
@@ -43,7 +45,7 @@ export type AutoBackend<B> =
       /** The app answered in another protocol: tools say so (AppVersionMismatch). */
       readonly refused: LoadpathError | null
     }
-  | { readonly kind: "headless"; readonly why: string }
+  | ({ readonly kind: "headless" } & Headless)
 
 interface Closable {
   readonly close: () => Promise<void>
@@ -55,9 +57,25 @@ const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms))
 export const APP_START_TIMEOUT_MS = 20_000
 
 /** CI services set CI (to "true", "1" or a name); "", "0" and "false" mean it is not. */
-export const isCi = (env: Readonly<Record<string, string | undefined>>): boolean => {
-  const value = env["CI"]?.trim().toLowerCase() ?? ""
+export const isCi = (env: Readonly<Record<string, string | undefined>>): boolean => isOn(env["CI"])
+
+const isOn = (given: string | undefined): boolean => {
+  const value = given?.trim().toLowerCase() ?? ""
   return value !== "" && value !== "0" && value !== "false"
+}
+
+export const IN_CI: Headless = { reason: "ci", why: "CI is set" }
+
+/**
+ * Why no app may be looked for, whatever runs on this computer: `--headless`, or
+ * LOADPATH_HEADLESS for everything a script or a test starts. Null when one may be.
+ */
+export const keptHeadless = (
+  flag: boolean,
+  env: Readonly<Record<string, string | undefined>>,
+): Headless | null => {
+  if (flag) return { reason: "flag", why: "--headless was given" }
+  return isOn(env["LOADPATH_HEADLESS"]) ? { reason: "flag", why: "LOADPATH_HEADLESS is set" } : null
 }
 
 export const autoBackend = async <B extends Closable>(options: {
@@ -69,23 +87,38 @@ export const autoBackend = async <B extends Closable>(options: {
   readonly timeoutMs: number
   readonly pollMs: number
 }): Promise<AutoBackend<B>> => {
+  /** Something holds the agent port, but no token for it is to be found. */
+  let locked = false
   /** The bridged backend when the app answered (in any protocol), else null after closing it. */
   const answered = async (opened: string | null): Promise<AutoBackend<B> | null> => {
     const { backend, connected } = await options.attempt()
     if (Result.isSuccess(connected)) return { kind: "bridged", backend, opened, refused: null }
     if (connected.failure._tag === "AppVersionMismatch")
       return { kind: "bridged", backend, opened, refused: connected.failure }
+    locked = connected.failure._tag === "AgentTokenMissing"
     await backend.close()
     return null
   }
   const running = await answered(null)
   if (running !== null) return running
-  if (options.ci) return { kind: "headless", why: "CI is set, so no Loadpath app is opened" }
+  if (options.ci) return { kind: "headless", ...IN_CI }
+  // Opening an app does not help here: one is open already, or another program has its port.
+  if (locked)
+    return {
+      kind: "headless",
+      reason: "no-answer",
+      why: "something answers where the app listens but does not let agents in; `loadpath doctor` says why",
+    }
   const app = options.launcher.find()
   if (app === null)
-    return { kind: "headless", why: "no Loadpath app is running and the app is not installed" }
+    return {
+      kind: "headless",
+      reason: "no-app",
+      why: "it is not running and is not installed on this computer",
+    }
   const refused = await options.launcher.start(app)
-  if (refused !== null) return { kind: "headless", why: `${app} could not be opened: ${refused}` }
+  if (refused !== null)
+    return { kind: "headless", reason: "no-answer", why: `it could not be opened: ${refused}` }
   const deadline = Date.now() + options.timeoutMs
   while (Date.now() < deadline) {
     await sleep(options.pollMs)
@@ -94,7 +127,8 @@ export const autoBackend = async <B extends Closable>(options: {
   }
   return {
     kind: "headless",
-    why: `${app} was opened but did not answer within ${Math.round(options.timeoutMs / 1000)} s`,
+    reason: "no-answer",
+    why: `it was opened but did not answer within ${Math.round(options.timeoutMs / 1000)} s`,
   }
 }
 

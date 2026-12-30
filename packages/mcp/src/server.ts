@@ -7,10 +7,13 @@ import {
   inputShapeError,
   quoteInput,
 } from "@loadpath/contracts"
-import { CLIENT_INFO_META_KEY, McpServer } from "@modelcontextprotocol/server"
+import { workingHeadless } from "@loadpath/text"
+import { CLIENT_INFO_META_KEY, McpServer, type ServerContext } from "@modelcontextprotocol/server"
 import { Result } from "effect"
+import { type AppWatch, followApp, opensStudy } from "./app-watch.ts"
 import type { Backend } from "./backend.ts"
 import { instructionsFor } from "./instructions.ts"
+import { withNote } from "./notes.ts"
 import { PROMPTS } from "./prompts.ts"
 import { markupTools } from "./tools/markups.ts"
 import { referenceTools, SKILL_NAME, SKILL_URI, skillText } from "./tools/reference.ts"
@@ -46,7 +49,10 @@ export const toolsFor = (mode: Backend["mode"]): readonly ToolDef[] =>
   mode === "bridged" ? TOOLS : TOOLS.filter((t) => !APP_TOOLS.includes(t))
 
 export interface McpServerOptions {
+  /** Where the session starts; `app` may move it to the app later. */
   readonly backend: Backend
+  /** For a session headless only because no app answered: how to find one that opens later. */
+  readonly app?: AppWatch
   /**
    * How long study_run, study_sweep and results_summary wait before answering "still running"
    * (the job keeps going). Keep it under the client's tool timeout. Default 50 s.
@@ -76,6 +82,8 @@ export const agentName = (clientName: string | undefined): string => {
 const isRecord = (v: unknown): v is Readonly<Record<string, unknown>> =>
   typeof v === "object" && v !== null && !Array.isArray(v)
 
+type CallRequest = ServerContext["mcpReq"]
+
 /** What tools/call answers: the reply's MCP fields only. */
 const result = (reply: ToolReply) => ({
   content: [...reply.content],
@@ -83,13 +91,45 @@ const result = (reply: ToolReply) => ({
   ...(reply.isError === true ? { isError: true } : {}),
 })
 
+/** Everything that follows one backend; made anew when the session moves to the app. */
+const attach = (backend: Backend) => {
+  const tools = toolsFor(backend.mode)
+  return {
+    backend,
+    tools,
+    toolFor: (cmd: CommandName): string | undefined =>
+      tools.find((t) => t.sends.includes(cmd))?.name,
+    /** Commands whose tools only a session bridged to the app lists. */
+    appCommands: TOOLS.filter((t) => !tools.includes(t)).flatMap((t) => t.sends),
+    named: handleNamer(backend),
+    userChanges: followUserChanges(backend),
+    partChanges: followPartChanges(backend),
+  }
+}
+type Attached = ReturnType<typeof attach>
+
+/** Fixes written as commands another tool takes become that tool's call. */
+const inToolCalls = (reply: ToolReply, tools: readonly ToolDef[]): ToolReply =>
+  reply.textIsJson === true
+    ? reply
+    : {
+        ...reply,
+        content: reply.content.map((b) =>
+          b.type === "text" ? { ...b, text: asToolCalls(b.text, tools) } : b,
+        ),
+      }
+
+/** What the next reply says about the app, on top of its answer. */
+const withAppNote = (reply: ToolReply, note: string | null): ToolReply =>
+  note === null ? reply : withNote(reply, { line: note, field: "app", value: note })
+
 export const createMcpServer = (options: McpServerOptions): McpServer => {
-  const { backend } = options
   const mcp = new McpServer(
     { name: "loadpath", version: options.version },
     {
-      capabilities: { tools: {}, resources: {}, prompts: {} },
-      instructions: `${instructionsFor(backend.mode)}\n\nBackend: ${backend.describe()}.`,
+      // The view and tab tools are listed once the session is in the app.
+      capabilities: { tools: { listChanged: true }, resources: {}, prompts: {} },
+      instructions: `${instructionsFor(options.backend)}\n\nBackend: ${options.backend.describe()}.`,
     },
   )
   // The protocol-level server: the tools are listed by hand, each with its own JSON Schema whose
@@ -104,20 +144,43 @@ export const createMcpServer = (options: McpServerOptions): McpServer => {
     return server.getClientVersion()?.name
   }
 
-  const tools = toolsFor(backend.mode)
-  const toolFor = (cmd: CommandName): string | undefined =>
-    tools.find((t) => t.sends.includes(cmd))?.name
-  /** Commands whose tools only a session bridged to the app lists. */
-  const appCommands = TOOLS.filter((t) => !tools.includes(t)).flatMap((t) => t.sends)
+  let live = attach(options.backend)
+  /** For the next reply only. The first of a headless session says that nobody sees it. */
+  let note: string | null =
+    options.backend.mode === "headless" ? workingHeadless(options.backend.headless) : null
+  const lookForApp = followApp(options.app)
+  let running = 0
+  let entering: Promise<unknown> = Promise.resolve()
+  /**
+   * Let a call in, one at a time: with no other call running, the session may first move to an app
+   * that has opened. The answer is what the call works with to its end.
+   */
+  const enter = (opens: boolean, author: Author): Promise<Attached> => {
+    const entered = entering.then(async () => {
+      if (running === 0) {
+        const look = await lookForApp(live.backend, opens, author)
+        note = look.note ?? note
+        if (look.backend !== live.backend) {
+          live = attach(look.backend)
+          await server.sendToolListChanged()
+        }
+      }
+      running += 1
+      return live
+    })
+    entering = entered.catch(() => undefined)
+    return entered
+  }
 
-  const named = handleNamer(backend)
-  const userChanges = followUserChanges(backend)
-  const partChanges = followPartChanges(backend)
   /**
    * Bridged, every reply carries what the user changed since the agent's last call and their
    * selection in the app; headless has neither. Then every feature it names gets its handle.
    */
-  const selected = async (answer: ToolReply): Promise<ToolReply> => {
+  const selected = async (at: Attached, given: ToolReply): Promise<ToolReply> => {
+    const { backend, partChanges, userChanges, named } = at
+    const answer = withAppNote(given, note)
+    note = null
+    const asCalls = (reply: ToolReply) => inToolCalls(reply, at.tools)
     // Headless or bridged, the part's file can change between calls. Each call answers once.
     const reply = partChanges.withChanges(answer)
     partChanges.callEnded()
@@ -126,19 +189,8 @@ export const createMcpServer = (options: McpServerOptions): McpServer => {
     const changed = userChanges.withChanges(reply)
     return named(asCalls(Result.isSuccess(view) ? withSelection(changed, view.success) : changed))
   }
-  /** Fixes written as commands another tool takes become that tool's call. */
-  const asCalls = (reply: ToolReply): ToolReply =>
-    reply.textIsJson === true
-      ? reply
-      : {
-          ...reply,
-          content: reply.content.map((b) =>
-            b.type === "text" ? { ...b, text: asToolCalls(b.text, tools) } : b,
-          ),
-        }
-
   server.setRequestHandler("tools/list", async () => ({
-    tools: tools.map((t) => ({
+    tools: live.tools.map((t) => ({
       name: t.name,
       title: t.annotations.title,
       description: t.description,
@@ -148,35 +200,57 @@ export const createMcpServer = (options: McpServerOptions): McpServer => {
   }))
 
   server.setRequestHandler("tools/call", async (request, ctx) => {
-    partChanges.callStarted()
-    userChanges.callStarted()
-    const name = request.params.name
-    const tool = tools.find((t) => t.name === name)
-    if (tool === undefined) {
-      const appOnly = TOOLS.some((t) => t.name === name)
-      const reply = await selected(
-        failure(
-          appOnly
-            ? loadpathError(
-                "UnknownTool",
-                `${name} acts on the Loadpath app, and this session is headless: no app shows it.`,
-                "Say in your answer what the user should look at. To show them in the app, they open it and register the server with loadpath mcp --connect.",
-              )
-            : loadpathError(
-                "UnknownTool",
-                `There is no tool ${quoteInput(name)}.`,
-                `Use one of ${tools.map((t) => t.name).join(", ")}.`,
-              ),
-        ),
-      )
-      return result(reply)
-    }
+    const { name } = request.params
     const author: Author = {
       kind: "agent",
       name: options.agentName ?? agentName(clientName(ctx.mcpReq.envelope)),
     }
-    const progressToken = ctx.mcpReq["_meta"]?.progressToken
-    const signal = ctx.mcpReq.signal
+    const at = await enter(
+      opensStudy(
+        TOOLS.find((t) => t.name === name),
+        request.params.arguments,
+      ),
+      author,
+    )
+    at.partChanges.callStarted()
+    at.userChanges.callStarted()
+    try {
+      const answer = await answerCall(at, name, author, request.params.arguments, ctx.mcpReq)
+      return result(await selected(at, answer))
+    } finally {
+      running -= 1
+    }
+  })
+
+  /** What a call to `name` answers, before the notes every reply carries. */
+  const answerCall = async (
+    { backend, tools, toolFor, appCommands }: Attached,
+    name: string,
+    author: Author,
+    given: unknown,
+    req: CallRequest,
+  ): Promise<ToolReply> => {
+    const tool = tools.find((t) => t.name === name)
+    if (tool === undefined) {
+      const appOnly = TOOLS.some((t) => t.name === name)
+      return failure(
+        appOnly
+          ? loadpathError(
+              "UnknownTool",
+              `${name} acts on the Loadpath app, and this session is headless: no app shows it.`,
+              options.app === undefined
+                ? "Say in your answer what the user should look at. To show them in the app, they register this server again with `loadpath mcp setup <client>`, which starts it without --headless."
+                : "Say in your answer what the user should look at, or ask them to open Loadpath: the reply after that says how to carry on there.",
+            )
+          : loadpathError(
+              "UnknownTool",
+              `There is no tool ${quoteInput(name)}.`,
+              `Use one of ${tools.map((t) => t.name).join(", ")}.`,
+            ),
+      )
+    }
+    const progressToken = req["_meta"]?.progressToken
+    const signal = req.signal
     const toolContext: ToolContext = {
       backend,
       client: commandClient(backend.send, author),
@@ -189,7 +263,7 @@ export const createMcpServer = (options: McpServerOptions): McpServer => {
         // MCP: progress only for a request that is still active.
         if (progressToken === undefined || signal.aborted) return
         try {
-          await ctx.mcpReq.notify({
+          await req.notify({
             method: "notifications/progress",
             params: { progressToken, progress: pct, total: 100, message },
           })
@@ -198,7 +272,7 @@ export const createMcpServer = (options: McpServerOptions): McpServer => {
         }
       },
     }
-    const args: Args = isRecord(request.params.arguments) ? request.params.arguments : {}
+    const args: Args = isRecord(given) ? given : {}
     // Arguments nested too deep or with a text longer than any field takes are refused before
     // any tool reads them.
     const shape = inputShapeError(args, {
@@ -206,22 +280,19 @@ export const createMcpServer = (options: McpServerOptions): McpServer => {
       code: "InvalidArguments",
       maxText: MAX_INPUT_TEXT,
     })
-    if (shape !== null) return result(await selected(failure(shape)))
+    if (shape !== null) return failure(shape)
     try {
-      return result(await selected(await tool.run(args, toolContext)))
+      return await tool.run(args, toolContext)
     } catch (error) {
-      const reply = await selected(
-        failure(
-          loadpathError(
-            "InternalError",
-            `${tool.name} failed unexpectedly: ${error instanceof Error ? error.message : String(error)}.`,
-            "Call study_snapshot to see the study state; if this repeats, restart the MCP server and report the bug.",
-          ),
+      return failure(
+        loadpathError(
+          "InternalError",
+          `${tool.name} failed unexpectedly: ${error instanceof Error ? error.message : String(error)}.`,
+          "Call study_snapshot to see the study state; if this repeats, restart the MCP server and report the bug.",
         ),
       )
-      return result(reply)
     }
-  })
+  }
 
   server.setRequestHandler("resources/list", async () => ({
     resources: [

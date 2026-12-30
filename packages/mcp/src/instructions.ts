@@ -1,4 +1,5 @@
-import type { Backend } from "./backend.ts"
+import { workingHeadless } from "@loadpath/text"
+import type { Backend, HeadlessBackend } from "./backend.ts"
 import { CORE_RULES } from "./rules.ts"
 
 /**
@@ -18,13 +19,16 @@ Start: for anything beyond a quick question, read skill_reference once (selector
 4. Read the first line (PASS/FAIL and the quality badge) and every quality check that is not pass. A singularity is a stress that keeps rising as the mesh is refined, at a sharp inside corner or the edge of a support or load: it is left out of the peaks because it is not a real value; suggest a fillet, or a pinned support for a bolt. Printed materials are weaker across layers: say the result is optimistic.
 5. ${CORE_RULES.join(" ")} Every error ends with a Fix: line; do what it says. AgentsPaused means the user paused you in the app: stop and ask them, do not retry. Retry only when error.retry is safe (the line Retry: safe); after-fix means do the Fix first, never means ask the user.`
 
+type InstructedBackend =
+  Pick<Extract<Backend, { mode: "bridged" }>, "mode"> | Pick<HeadlessBackend, "mode" | "headless">
+
 /**
  * The playbook for a session: it names only the tools that session lists (the tab tool is listed
  * only when bridged to the app).
  */
-export const instructionsFor = (mode: Backend["mode"]): string =>
+export const instructionsFor = (backend: InstructedBackend): string =>
   playbook(
-    mode === "bridged"
+    backend.mode === "bridged"
       ? "Call study_snapshot first: the user may already have set things up. Each app tab is its own study; the tabs tool lists, opens and switches them."
-      : "This session has one study and no app.",
+      : `This session has one study and no app. ${workingHeadless(backend.headless)}`,
   )

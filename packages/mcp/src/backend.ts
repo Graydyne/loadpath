@@ -6,6 +6,7 @@ import {
   type StudySnapshot,
 } from "@loadpath/contracts"
 import { type Session, sessionSend } from "@loadpath/server"
+import type { Headless } from "@loadpath/text"
 import { Result } from "effect"
 
 /**
@@ -26,6 +27,8 @@ interface BackendBase {
 
 export interface HeadlessBackend extends BackendBase {
   readonly mode: "headless"
+  /** Why no app shows this session: the agent is told, and tells the user. */
+  readonly headless: Headless
 }
 
 /** The app is open: the user is there, and has a selection an agent may be asked about. */
@@ -37,12 +40,17 @@ export interface BridgedBackend extends BackendBase {
 export type Backend = HeadlessBackend | BridgedBackend
 
 /** A headless backend over a session in this process. */
-export const sessionBackend = (session: Session, workDir: string): HeadlessBackend => ({
+export const sessionBackend = (
+  session: Session,
+  workDir: string,
+  headless: Headless,
+): HeadlessBackend => ({
   mode: "headless",
+  headless,
   send: sessionSend(session),
   snapshot: () => Promise.resolve(Result.succeed(session.snapshot())),
   subscribe: (listener) => session.subscribe(listener),
   describe: () =>
-    `headless session in this process (study folder ${workDir}); nobody watches it live, so report what you did in your answer`,
+    `headless session in this process (study folder ${workDir}); report what you did in your answer`,
   close: () => Promise.resolve(),
 })

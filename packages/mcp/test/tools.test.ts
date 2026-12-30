@@ -2,7 +2,7 @@ import { type JsonSchemaObject, commandCatalog, isMutatingCommandName } from "@l
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { SKILL_URI, TOOLS, instructionsFor, toolsFor } from "../src/index.ts"
 import { hoistRepeats } from "../src/schemas.ts"
-import { type Harness, connect, example, schemaIssues } from "./harness.ts"
+import { HEADLESS, type Harness, connect, example, schemaIssues } from "./harness.ts"
 
 /*
  * The tool surface without solving anything: names, schemas generated from the catalog,
@@ -117,7 +117,8 @@ describe("instructions and references", () => {
     const doc = read.contents[0] && "text" in read.contents[0] ? read.contents[0].text : ""
     expect(doc).toContain("Worked example 3")
     const tool = await h.call("skill_reference")
-    expect(tool.text).toBe(doc)
+    // A headless session's first reply also says that no app shows it (app-arrives.test.ts).
+    expect(tool.text.startsWith(doc)).toBe(true)
     const tools = new Set(toolsFor("headless").map((t) => t.name))
     const named = new Set(doc.match(/`([a-z]+_[a-z_]+)\b/g)?.map((n) => n.slice(1)) ?? [])
     expect([...named].filter((n) => !tools.has(n))).toEqual([])
@@ -173,7 +174,7 @@ describe("errors", () => {
   })
 
   it("says in its instructions when to retry", () => {
-    expect(instructionsFor("headless")).toContain("Retry only when error.retry is safe")
+    expect(instructionsFor(HEADLESS)).toContain("Retry only when error.retry is safe")
   })
 
   it("rejects a command without units before anything runs, with the field and a valid example", async () => {

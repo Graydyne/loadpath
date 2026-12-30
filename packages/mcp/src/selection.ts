@@ -1,4 +1,5 @@
 import type { SelectionView } from "@loadpath/contracts"
+import { withNote } from "./notes.ts"
 import type { ToolReply } from "./tool.ts"
 
 /*
@@ -20,14 +21,5 @@ const selectionLine = (view: SelectionView): string => {
  * `reply` with the user's selection: a `selection` field on a structured result, and a last line
  * of text (a JSON reply's text is its structured result again).
  */
-export const withSelection = (reply: ToolReply, view: SelectionView): ToolReply => {
-  if (reply.structuredContent === undefined) {
-    return { ...reply, content: [...reply.content, { type: "text", text: selectionLine(view) }] }
-  }
-  const structuredContent = { ...reply.structuredContent, selection: view }
-  const content =
-    reply.textIsJson === true
-      ? [{ type: "text" as const, text: JSON.stringify(structuredContent) }]
-      : [...reply.content, { type: "text" as const, text: selectionLine(view) }]
-  return { ...reply, content, structuredContent }
-}
+export const withSelection = (reply: ToolReply, view: SelectionView): ToolReply =>
+  withNote(reply, { line: selectionLine(view), field: "selection", value: view })

@@ -1,5 +1,6 @@
 import type { HistoryEntry, SessionEvent } from "@loadpath/contracts"
 import type { Backend } from "./backend.ts"
+import { withNote } from "./notes.ts"
 import type { ToolReply } from "./tool.ts"
 
 /*
@@ -75,15 +76,7 @@ export const followUserChanges = (backend: Backend): UserChanges => {
       const changes = pending
       pending = []
       const line = changesLine(changes)
-      if (line === null) return reply
-      if (reply.structuredContent === undefined)
-        return { ...reply, content: [...reply.content, { type: "text", text: line }] }
-      const structuredContent = { ...reply.structuredContent, userChanges: changes }
-      const content =
-        reply.textIsJson === true
-          ? [{ type: "text" as const, text: JSON.stringify(structuredContent) }]
-          : [...reply.content, { type: "text" as const, text: line }]
-      return { ...reply, content, structuredContent }
+      return line === null ? reply : withNote(reply, { line, field: "userChanges", value: changes })
     },
   }
 }
