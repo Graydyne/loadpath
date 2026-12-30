@@ -37,6 +37,7 @@ const builtPrefix = (staticLibs: readonly string[]) => {
     "packaging/env/locks/ccx-pastix-osx-arm64.txt": "@EXPLICIT\n",
     "packaging/env/locks/ccx-pastix-build-osx-arm64.txt": "@EXPLICIT\n",
     "scripts/build-ccx-pastix.sh": SCRIPT,
+    "scripts/pinned-source.sh": "#!/usr/bin/env bash\n",
     "scripts/patches/ccx-2.24-pastix-ldlt.patch": "--- a\n",
   })
   // SPOOLES comes from a conda package; its static library is linked into ccx. The package cache
@@ -96,6 +97,7 @@ describe("the PaStiX ccx's licence components", () => {
       "locks/ccx-pastix-osx-arm64.txt",
       "locks/ccx-pastix-build-osx-arm64.txt",
       "scripts/build-ccx-pastix.sh",
+      "scripts/pinned-source.sh",
       "patches/ccx-2.24-pastix-ldlt.patch",
       "source/ccx_2.24.src.tar.bz2",
       "source/pastix-6.4.0.tar.gz",

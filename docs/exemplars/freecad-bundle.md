@@ -65,7 +65,8 @@ or `.tools/ccx-pastix` build with no setting, and fall back to SPOOLES, then ite
 when the PaStiX estimate (`estimatePastixBytes`) does not fit.
 
 The PaStiX build is `scripts/build-ccx-pastix.sh`: CalculiX 2.24 and PaStiX 6.4.0 from their
-release tarballs (sha256-pinned), with Loadpath's patches (CalculiX LDL^T, PaStiX GMRES stall),
+release tarballs (sha256-pinned; `scripts/pinned-source.sh` takes a verified local copy before it
+downloads, and keeps it in `.tools/ccx-pastix-source`), with Loadpath's patches (CalculiX LDL^T, PaStiX GMRES stall),
 compiled and linked against conda-forge libraries installed from
 `packaging/env/locks/ccx-pastix-<platform>.txt` with compilers from
 `ccx-pastix-build-<platform>.txt` (both solved by `lock.ts`, URL and md5 per package). The prefix

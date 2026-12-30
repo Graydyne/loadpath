@@ -25,6 +25,7 @@ import { MACOS_MINIMUM, type Platform } from "./platform.ts"
 import { type CcxBuild, type Licence, PASTIX_LICENCE, pastixBundleRefusal } from "./solvers.ts"
 
 const SCRIPT = "scripts/build-ccx-pastix.sh"
+const PINNED_SOURCE = "scripts/pinned-source.sh"
 const PATCHES = "scripts/patches"
 
 /** Repo-relative inputs of a build, in the order the script hashes them (patches sorted). */
@@ -32,6 +33,7 @@ export const buildInputs = (repo: string, p: Platform): readonly string[] => [
   `packaging/env/locks/ccx-pastix-${p}.txt`,
   `packaging/env/locks/ccx-pastix-build-${p}.txt`,
   SCRIPT,
+  PINNED_SOURCE,
   ...readdirSync(join(repo, PATCHES))
     .filter((f) => f.endsWith(".patch"))
     .toSorted()
@@ -199,7 +201,8 @@ export const chooseCcx = (args: {
  */
 const RELINK: readonly string[] = [
   "To use your own or a modified PaStiX: put the recipe's files at their paths in a copy of the",
-  `  Loadpath source (${SCRIPT}, ${PATCHES}/*.patch, packaging/env/locks/ccx-pastix*-<platform>.txt),`,
+  `  Loadpath source (${SCRIPT}, ${PINNED_SOURCE}, ${PATCHES}/*.patch,`,
+  "  packaging/env/locks/ccx-pastix*-<platform>.txt),",
   "  point PASTIX_URL and PASTIX_SHA256 in the script at your PaStiX (or drop its patch), run",
   `  ${SCRIPT} --prefix <folder>, and start Loadpath with LOADPATH_CCX=<folder>/bin/ccx.`,
   "  It needs micromamba, and builds on macOS and Linux; nothing else in Loadpath links PaStiX.",
