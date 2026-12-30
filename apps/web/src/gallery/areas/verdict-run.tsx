@@ -233,6 +233,11 @@ const verdictEntries: GalleryEntry[] = [
   }),
   verdict({
     component: "VerdictCard",
+    state: "unchecked: moves too far for a linear analysis",
+    snap: solved({ displacement: 218 }),
+  }),
+  verdict({
+    component: "VerdictCard",
     state: "buckles: load factor below its minimum, details open",
     open: true,
     snap: snapshotFixture({
@@ -753,6 +758,7 @@ const candidate = (n: number, over: Partial<CandidateRecord>): CandidateRecord =
   probe: null,
   frequency: null,
   loadFactor: null,
+  motion: { kind: "small", share: 0.001 },
   ...over,
 })
 
@@ -799,6 +805,23 @@ const candidateEntries: GalleryEntry[] = [
     component: "Candidates",
     state: "lighter but misses the target",
     snap: designed(VERSIONS, 5, 3),
+  }),
+  verdict({
+    component: "Candidates",
+    state: "lighter but moves too far to judge",
+    snap: designed(
+      [
+        ...VERSIONS.slice(0, 3),
+        candidate(4, {
+          massKg: 0.198,
+          displacement: 218,
+          motion: { kind: "small", share: 2.79 },
+        }),
+      ],
+      4,
+      3,
+    ),
+    open: true,
   }),
   verdict({
     component: "Candidates",

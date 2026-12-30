@@ -93,6 +93,24 @@ describe("a buckling study", () => {
     expect(s.preload.safetyFactor).toBeGreaterThan(20)
   })
 
+  it("gives no verdict when the load bends the part too far for a linear analysis", async () => {
+    // Bent sideways: the tip moves PL³/3EI = 12 mm of a 101 mm part, long before it buckles.
+    const session = await bar([
+      {
+        cmd: "material.assign",
+        custom: { ...steel, name: "Soft", E: "33 GPa", yield: "5000 MPa" },
+      },
+      { cmd: "support.add", kind: "fixed", target: plane("-X") },
+      { cmd: "load.add", kind: "force", target: plane("+X"), value: "1 kN", direction: "-Z" },
+      { cmd: "study.set", analysis: { type: "buckling", modes: 2 }, minLoadFactor: 1.5 },
+    ])
+    const s = summaryOf("buckling", await answer(session, { cmd: "results.summary" }))
+    expect(s.factors[0]?.factor).toBeGreaterThan(1.5)
+    expect(s.preload.safetyFactor).toBeGreaterThan(1.5)
+    expect(s.verdict).toMatchObject({ outcome: "unchecked", pass: null })
+    expect(s.verdict.headline).toMatch(/^No verdict: the part moves 1[12](\.\d)? % of its size/)
+  })
+
   it("refuses when the load only pulls", async () => {
     const session = await bar([
       { cmd: "support.add", kind: "fixed", target: plane("-X") },

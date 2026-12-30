@@ -3,6 +3,7 @@ import type { GoalLimits } from "./analysis"
 
 import { formatFactor, formatNumber, massText } from "./format"
 import { Vec3Schema } from "./geometry"
+import { KeptMotionSchema, pastSmallMotion } from "./motion"
 import {
   type Goal,
   GoalSchema,
@@ -21,7 +22,8 @@ import type { QualityCheckId } from "./results"
  * is read (judgeCandidates), so changing the goal or a target re-ranks without running again.
  * Only a trusted run that meets every constraint is eligible, and "best" is the best eligible one:
  * a run that looks better because its peak sits at a sharp corner, or because its mesh had not
- * converged, is listed with that reason and never wins.
+ * converged, is listed with that reason and never wins. So is one that moves further than its
+ * analysis can follow, or that was measured before Loadpath judged that.
  */
 
 const Trust = Schema.Literals(["green", "amber", "red"])
@@ -53,6 +55,8 @@ export const CandidateRecordSchema = Schema.Struct({
   frequency: Schema.NullOr(Schema.Finite),
   /** The first positive buckling load factor. */
   loadFactor: Schema.NullOr(Schema.Finite),
+  /** How far it moves, as its verdict judged it; null in records kept before that was judged. */
+  motion: KeptMotionSchema,
 }).annotate({ identifier: "CandidateRecord" })
 export type CandidateRecord = typeof CandidateRecordSchema.Type
 
@@ -263,6 +267,28 @@ interface Why {
   readonly brief: string
 }
 
+/**
+ * Why a candidate that meets every constraint still cannot count: it moves too far for its
+ * numbers to mean anything, or nobody checked. A record with a displacement or a load factor was
+ * loaded, so without its motion it may be either; running that version again settles it.
+ */
+const whyMotion = (record: CandidateRecord): Why | null => {
+  const tooFar = pastSmallMotion(record.motion)
+  if (tooFar !== null)
+    return {
+      reason: `moves too far to judge: ${tooFar} of its size, further than a linear analysis can follow`,
+      brief: "moves too far to judge",
+    }
+  const loaded = record.displacement !== null || record.loadFactor !== null
+  return record.motion === null && loaded
+    ? {
+        reason:
+          "was run before Loadpath checked how far a part moves; run this version again to count it",
+        brief: "needs a re-run",
+      }
+    : null
+}
+
 /** Why `record` cannot be best, untrusted first; null when it can. */
 const whyNot = (
   record: CandidateRecord,
@@ -289,7 +315,7 @@ const whyNot = (
       : { reason: `has no ${quantity} to compare`, brief: `no ${quantity}` }
   }
   const missed = constraints.find((c) => !c.met)
-  if (missed === undefined) return null
+  if (missed === undefined) return whyMotion(record)
   const name = CONSTRAINT_NAME[missed.quantity]
   return missed.value === null
     ? { reason: `has no ${name} to judge`, brief: `no ${name}` }

@@ -1,4 +1,10 @@
-import { VERDICT_OUTCOMES, materialLibrary, parseQuantity } from "@loadpath/contracts"
+import {
+  VERDICT_OUTCOMES,
+  materialLibrary,
+  parseQuantity,
+  NO_MOTION,
+  smallMotion,
+} from "@loadpath/contracts"
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 import type { StaticCriteria } from "../src/model"
@@ -28,7 +34,7 @@ const verdictInput = (i: {
   displacement: i.displacement,
   peakVonMises: i.minSf === null || AL.yield === null ? null : AL.yield / i.minSf,
   material: AL,
-  motion: { kind: "small", partSize: 78 },
+  motion: smallMotion(i.displacement, 78),
 })
 
 /** Every combination of the two criteria, plus a part that yields and one without a safety factor. */
@@ -165,9 +171,9 @@ describe("verdict headline", () => {
     expect(v.headline).toBe(
       "No verdict: the part moves 279 % of its size, further than a linear analysis can follow.",
     )
-    expect(verdictTitle(v.outcome, verdictCriteria(typo))).toBe("Moves too far to judge")
+    expect(verdictTitle(v.outcome, verdictCriteria(typo), v.motion)).toBe("Moves too far to judge")
     expect(verdictOf({ ...typo, motion: { kind: "large" } }).outcome).toBe("holds")
-    expect(verdictOf({ ...typo, displacement: 7 }).outcome).toBe("holds")
+    expect(verdictOf({ ...typo, motion: smallMotion(7, 78) }).outcome).toBe("holds")
     expect(verdictOf({ ...typo, minSf: 1.36 }).outcome).toBe("fails")
   })
 
@@ -185,7 +191,7 @@ describe("verdict title", () => {
   it("names what fails, worst first, and never carries a colon or a number", () => {
     for (const { input } of cases()) {
       const v = verdictOf(input)
-      const t = verdictTitle(v.outcome, verdictCriteria(input))
+      const t = verdictTitle(v.outcome, verdictCriteria(input), v.motion)
       expect(t, v.headline).not.toMatch(/[:\d]/)
       const word = VERDICT_WORD[v.outcome]
       if (word !== null) expect(t.startsWith(word), t).toBe(true)
@@ -198,12 +204,12 @@ describe("verdict title", () => {
       displacement: 4.94,
       maxDisplacement: LIMIT,
     })
-    expect(verdictTitle("fails", verdictCriteria(both))).toBe(
+    expect(verdictTitle("fails", verdictCriteria(both), both.motion)).toBe(
       "Fails on displacement and safety factor",
     )
     const holds = verdictInput({ minSf: 3.2, target: 2, displacement: 0.18, maxDisplacement: null })
-    expect(verdictTitle("holds", verdictCriteria(holds))).toBe("Holds")
-    expect(verdictTitle("unchecked", [])).toBe("No pass/fail criteria set")
-    expect(verdictTitle("refused", [])).toBe("No result")
+    expect(verdictTitle("holds", verdictCriteria(holds), holds.motion)).toBe("Holds")
+    expect(verdictTitle("unchecked", [], NO_MOTION)).toBe("No pass/fail criteria set")
+    expect(verdictTitle("refused", [], null)).toBe("No result")
   })
 })

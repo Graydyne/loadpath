@@ -106,6 +106,55 @@ describe("a fatigue study of a uniformly stressed bar", () => {
   })
 })
 
+describe("a fatigue study of a part that moves too far for a linear analysis", () => {
+  const settings = {
+    analysis: { type: "fatigue", surface: "polished", reliability: 0.5, loading: "bending" },
+    minLife: "1e5",
+  }
+  // 30 kpsi of stress: well inside the life required, whatever the modulus.
+  const force = `${30 * KSI * 100} N`
+  const NO_VERDICT =
+    /^No verdict: the part moves [\d.,]+ % of its size, further than a linear analysis can follow\.$/
+
+  /** A spectrum whose largest block is `scale` times the study's loads. */
+  const block = (scale: number) => ({
+    ...settings,
+    analysis: {
+      ...settings.analysis,
+      blocks: [
+        { scale: 0.5, cycle: { kind: "reversed" }, cycles: "1e3" },
+        { scale, cycle: { kind: "reversed" }, cycles: "1e3" },
+      ],
+    },
+    minLife: null,
+  })
+
+  const judged = async (E: string, more: Record<string, unknown> = settings) => {
+    const session = await axialBar({ ...steel1050, E }, force, more)
+    await ok(session, { cmd: "study.run" })
+    return summaryOf("fatigue", await answer(session, { cmd: "results.summary" }))
+  }
+
+  it("gives no verdict on a life it cannot stand behind", async () => {
+    // GPa typed as MPa: the stress and the life stay the same, the part doubles in length.
+    const s = await judged("207 MPa")
+    expect(s.safetyFactor).toBeGreaterThan(1)
+    expect(s.verdict).toMatchObject({ outcome: "unchecked", pass: null })
+    expect(s.verdict.headline).toMatch(NO_VERDICT)
+    expect(s.verdict.notes.join(" ")).toContain("Check the load and modulus units.")
+  })
+
+  it("judges the motion at a spectrum's largest block, not at the study's loads", async () => {
+    // 207 MPa over 3000 MPa stretches it by 6.9 % at the study's loads; half as much again is 10.3 %.
+    const E = "3000 MPa"
+    expect((await judged(E, block(1))).verdict.outcome).toBe("holds")
+    const far = await judged(E, block(1.5))
+    expect(far.safetyFactor).toBeGreaterThan(1)
+    expect(far.verdict).toMatchObject({ outcome: "unchecked", pass: null })
+    expect(far.verdict.headline).toMatch(NO_VERDICT)
+  })
+})
+
 describe("a fatigue study of a part with a sharp inside corner", () => {
   it("never reads the life at the singular corner: it governs at the trusted peak", async () => {
     const session = newSession()

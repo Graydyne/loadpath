@@ -35,6 +35,7 @@ const summary = (solver: ResultSummary["quality"]["checks"][number]): ResultSumm
     headline: "Holds: safety factor 2.30 against a target of 2.",
     detail: "",
     pass: true,
+    motion: { kind: "small", share: 0.001 },
     notes: [],
   },
   quality: {

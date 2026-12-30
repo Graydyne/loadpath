@@ -439,6 +439,31 @@ regions. It is null when there is no minimum safety factor. The below-target vie
 "belowTarget"`) draws the same split in two colours, red below and grey at or above, and its
 legend states the share.
 
+## Parts that move too far to judge
+
+A linear analysis writes equilibrium on the undeformed shape, so its numbers mean nothing once the
+part has moved a good part of its own size. Every verdict therefore carries how far the part moves
+(`verdict.motion`): the largest displacement over the bounding-box diagonal. Above 10 % nothing
+passes: a part that would have held gets "No verdict: the part moves 279 % of its size, further
+than a linear analysis can follow." A part that fails still fails. The usual cause is a modulus
+typed in MPa for GPa, which leaves the stress as it was and moves the part 1000 times further.
+
+- **Static and thermal stress** judge the displacement of the run; a scaled sweep row, that
+  displacement scaled. With large deformation on, the solve follows the part and no limit applies.
+- **Fatigue** judges the displacement at the spectrum's largest block, since each block is the one
+  solve scaled.
+- **Buckling** judges the displacement under the study's loads: the factors are those of the
+  undeformed shape.
+- **Frequency and heat studies** have no load that moves the part, so no limit applies.
+- **The design loop** lists such a version as one that moves too far to judge, never as best. A
+  candidate measured before Loadpath kept its motion is listed too, and counts once it is run again.
+- **Results kept by an older Loadpath** are judged on opening, from their own displacement. A
+  buckling run kept none, so one that held then reads as no verdict until it is run again.
+
+A pass is only ever made by `passingVerdict` (`packages/study/src/verdict.ts`), which asks for the
+motion. `--assert "sf>=2"` checks that one number and can pass on such a part; `--assert pass`
+checks the verdict and cannot.
+
 ## Plastic strain (static study with plasticity)
 
 With plasticity on, the metal yields along its true stress-strain curve (isotropic hardening,

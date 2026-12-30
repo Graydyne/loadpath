@@ -74,7 +74,9 @@ and the output says that nothing shows in the app.
 Options:
   --out <file>        Save the study as a *.loadpath.json file at the end
   --assert <expr>     Check a result; repeatable. "sf>=2", "disp<=0.5mm", "vm<200MPa",
-                      "quality!=red", "pass" (the verdict passes the study's criteria)
+                      "quality!=red", "pass" (the verdict passes the study's criteria).
+                      A comparison checks its one number; only "pass" checks the verdict,
+                      which does not pass a part that moves too far to judge
   --author <name>     Author recorded for the script's changes (default: "command line")
   --sweep-limit <n>   Largest study.sweep the script may run (default 25)
   --headless          Run in this process, without the app: for CI and batch work

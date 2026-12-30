@@ -54,7 +54,14 @@ function summary(): StaticSummary {
   return {
     analysis: "static",
     status: "ok",
-    verdict: { outcome: "unchecked", headline: "", detail: "", pass: null, notes: [] },
+    verdict: {
+      outcome: "unchecked",
+      headline: "",
+      detail: "",
+      pass: null,
+      motion: { kind: "small", share: 0.001 },
+      notes: [],
+    },
     quality: { badge: "amber", checks: [] },
     peaks: {
       governing: { at, region: "", faces: ["f1" as FaceId] },

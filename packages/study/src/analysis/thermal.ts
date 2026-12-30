@@ -1,6 +1,6 @@
-import { type CriteriaOf, formatNumber, formatQuantity } from "@loadpath/contracts"
+import { type CriteriaOf, NO_MOTION, formatNumber, formatQuantity } from "@loadpath/contracts"
 import type { Verdict } from "../verdict"
-import { VERDICT_PASS } from "../verdict"
+import { VERDICT_PASS, passingVerdict } from "../verdict"
 
 /*
  * The verdicts of the heat studies (docs/specs/study-types/05 §7 and 08 §7): the hottest point
@@ -38,18 +38,16 @@ export const thermalVerdictOf = ({ criteria, peak }: ThermalVerdictInput): Verdi
       outcome: "unchecked",
       headline: `The hottest point is ${temperatureWords(peak)}. Set a temperature limit to judge it.`,
       pass: VERDICT_PASS.unchecked,
+      motion: NO_MOTION,
     }
   if (peak > limit.value)
     return {
       outcome: "fails",
       headline: `Fails: ${hottest}, ${formatNumber(peak - limit.value)} K over the ${limit.text} limit.`,
       pass: VERDICT_PASS.fails,
+      motion: NO_MOTION,
     }
-  return {
-    outcome: "holds",
-    headline: `Holds: ${hottest}, under the ${limit.text} limit.`,
-    pass: VERDICT_PASS.holds,
-  }
+  return passingVerdict("holds", `Holds: ${hottest}, under the ${limit.text} limit.`, NO_MOTION)
 }
 
 export interface TransientVerdictInput {
@@ -78,16 +76,18 @@ export const transientVerdictOf = ({
       outcome: "unchecked",
       headline: `The hottest point reaches ${temperatureWords(peak.value)} ${by}. Set a temperature limit to judge it.`,
       pass: VERDICT_PASS.unchecked,
+      motion: NO_MOTION,
     }
   if (firstExceeds !== null)
     return {
       outcome: "fails",
       headline: `Fails: reaches the ${limit.text} limit after ${durationWords(firstExceeds)}, and ${temperatureWords(peak.value)} ${by}.`,
       pass: VERDICT_PASS.fails,
+      motion: NO_MOTION,
     }
-  return {
-    outcome: "holds",
-    headline: `Holds: the hottest point reaches ${temperatureWords(peak.value)} ${by}, under the ${limit.text} limit.`,
-    pass: VERDICT_PASS.holds,
-  }
+  return passingVerdict(
+    "holds",
+    `Holds: the hottest point reaches ${temperatureWords(peak.value)} ${by}, under the ${limit.text} limit.`,
+    NO_MOTION,
+  )
 }

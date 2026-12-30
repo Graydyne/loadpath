@@ -47,7 +47,11 @@ describe("frequency verdict", () => {
 })
 
 describe("buckling verdict", () => {
-  const base = { criticalLoads: [{ name: "Force-1", value: "745 N" }], yieldFactor: null }
+  const base = {
+    criticalLoads: [{ name: "Force-1", value: "745 N" }],
+    yieldFactor: null,
+    motion: { kind: "small", share: 0.01 } as const,
+  }
 
   it("buckles below 1 whatever the target, and names the load each must stay under", () => {
     const v = bucklingVerdictOf({ ...base, criteria: { minLoadFactor: null }, factor: 0.62 })

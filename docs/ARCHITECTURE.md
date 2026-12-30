@@ -1087,6 +1087,8 @@ interface StaticSummary {
     headline: string // holds or not, safety factor, deflection limit
     detail: string // one short sentence: where it is weakest (or why there are no numbers)
     pass: boolean | null
+    // The largest displacement over the part's size; null when refused or kept before it was judged
+    motion: { kind: "none" } | { kind: "small"; share: number } | { kind: "large" } | null
     notes: string[] // short sentences said nowhere else: printed material, no target set, what to try
   }
   quality: {
@@ -1327,7 +1329,8 @@ false` if the global peak is one) and the verdict explains it and suggests a fil
   when read, against the goal and criteria as they are now, so a new goal re-ranks without a run:
   a candidate is eligible when it is trusted or trusted with caveats and meets every constraint,
   and the best is the best eligible one. A run whose every hot spot is a sharp corner has no
-  trusted peak and so no safety factor, and cannot count. The list is kept beside the study in
+  trusted peak and so no safety factor, and cannot count; nor can one that moves further than its
+  analysis can follow, or a loaded one recorded before its motion was. The list is kept beside the study in
   `<study>.loadpath.results/candidates.json` (written after each run and on save, read on open,
   at most 200, the best never dropped). Summaries carry `design` (`standingOf`: "Candidate 6:
   212 g, safety factor 2.04 (target ≥ 2). New best, 9% lighter than candidate 4." or "Candidate 7
@@ -1520,8 +1523,9 @@ headline's opening verb come from it through exhaustive maps (`verdictOf` in `@l
 means at least one is not. `yields` ("Yields:", pass false) means the trusted safety factor is
 below 1, target or not. `belowStandard` ("Holds, below company standard:", pass false) means
 it holds its own target but departs from the company standards (above). `unchecked` (pass
-null) means nothing could be judged: no criteria, or
-no safety factor. `refused` (pass null) means there are no trusted numbers. A failing headline
+null) means nothing could be judged: no criteria, no safety factor, or a part that moves further
+than its analysis can follow (`verdict.motion`, contracts `motion.ts`; a pass is only made by
+`passingVerdict`, which checks it). `refused` (pass null) means there are no trusted numbers. A failing headline
 names every failing criterion, worst first: the one furthest past its limit, measured as
 target/SF for strength and displacement/limit for stiffness. Example: "Fails: displacement
 4.94 mm against a 3 mm limit, and safety factor 1.36 against a target of 2." The MCP summary and

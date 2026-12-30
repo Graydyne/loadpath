@@ -44,7 +44,7 @@ export const projectVerdictText = (verdict: ProjectVerdict): string => {
   if (verdict.state === "stale") return "Needs a re-run"
   const word = OUTCOME_WORD[verdict.outcome]
   if (word === null)
-    return verdict.outcome === "refused" ? "No trusted result" : "Solved, no target"
+    return verdict.outcome === "refused" ? "No trusted result" : "Solved, no verdict"
   return verdict.safetyFactor === null
     ? word
     : `${word}, safety factor ${formatFactor(verdict.safetyFactor)}`

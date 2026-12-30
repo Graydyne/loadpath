@@ -8,7 +8,7 @@ import {
   staticSummaryOf,
 } from "@loadpath/contracts"
 import type { VolumeMesh } from "@loadpath/mesher-gmsh"
-import { VERDICT_PASS, badgeOf, itemsOf, thermalVerdictOf } from "@loadpath/study"
+import { VERDICT_PASS, badgeOf, itemsOf, refusedVerdict, thermalVerdictOf } from "@loadpath/study"
 import { Result } from "effect"
 import {
   type Check,
@@ -184,14 +184,10 @@ export const runThermalStress = async (
           ? status
           : "warning",
     verdict: balanceFailed
-      ? {
-          outcome: "refused",
-          headline:
-            "No stress: heat in and out of the heat solve do not balance, so its temperatures are not trusted.",
-          detail: heat?.check.message ?? "",
-          pass: VERDICT_PASS.refused,
-          notes: [],
-        }
+      ? refusedVerdict(
+          "No stress: heat in and out of the heat solve do not balance, so its temperatures are not trusted.",
+          heat?.check.message ?? "",
+        )
       : status === "refused"
         ? verdict
         : (() => {

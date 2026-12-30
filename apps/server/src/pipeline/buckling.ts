@@ -4,20 +4,23 @@ import {
   type LoadpathError,
   type RunInfo,
   formatNumber,
+  smallMotion,
 } from "@loadpath/contracts"
 import { solve, solveLinearStatic } from "@loadpath/solver-calculix"
 import {
   NOT_HELD_HEADLINE,
-  VERDICT_PASS,
   badgeOf,
   bucklingVerdictOf,
   itemLabel,
   itemsOf,
+  refusedVerdict,
+  responseNotes,
   safetyFactorOf,
 } from "@loadpath/study"
 import { Result } from "effect"
 import { type Check, UNITS, prepare, shapeWords } from "./eigen.ts"
 import { weakestMaterial } from "./body-materials.ts"
+import { displacementMagnitude } from "./fields.ts"
 import { regionAt } from "./regions.ts"
 import { type Analysis, type AnalysisInput, fromAdapter, run, runOf } from "./run.ts"
 import { equilibriumCheck, meshCheck, solverCheck } from "./summary.ts"
@@ -40,7 +43,7 @@ const refused = (
 ): BucklingSummary => ({
   analysis: "buckling",
   status: "refused",
-  verdict: { outcome: "refused", headline, detail, pass: VERDICT_PASS.refused, notes: [] },
+  verdict: refusedVerdict(headline, detail, []),
   quality: { badge: "red", checks: [...checks] },
   mesh,
   run: runInfo,
@@ -161,12 +164,22 @@ export const runBuckling = async (
   const yieldFactor =
     strength === null || !(peakStress > 0) ? null : safetyFactorOf(strength, peakStress)
 
+  const moved = displacementMagnitude(statics.displacement).reduce((m, v) => Math.max(m, v), 0)
+  const motion = smallMotion(moved, input.ready.geometry.diagonal)
   const verdict = bucklingVerdictOf({
     criteria: analysis.criteria,
     factor: lowest.factor,
     yieldFactor,
     criticalLoads,
+    motion,
   })
+  const said = responseNotes({
+    study: input.ready.study,
+    minSf: null,
+    displacement: moved,
+    motion,
+  })
+  const fix = said.fix ?? verdict.fix
   const badge = badgeOf(checks)
   return done({
     analysis: "buckling",
@@ -176,8 +189,9 @@ export const runBuckling = async (
       headline: verdict.headline,
       detail: `Mode 1: ${factors[0]?.motion ?? ""}.`,
       pass: verdict.pass,
-      notes: [...verdict.notes],
-      ...(verdict.fix === undefined ? {} : { fix: verdict.fix }),
+      motion,
+      notes: [...said.notes, ...verdict.notes],
+      ...(fix === undefined ? {} : { fix }),
     },
     quality: { badge, checks },
     mesh,

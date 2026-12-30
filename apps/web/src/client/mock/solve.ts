@@ -13,6 +13,7 @@ import {
   VersionSchema,
   runInfo,
   Vec3Schema,
+  smallMotion,
 } from "@loadpath/contracts"
 import type { ReadyStudy } from "@loadpath/session-core"
 import {
@@ -403,7 +404,7 @@ export function judge(i: JudgeInput): StaticSummary {
     criteria: i.criteria,
     minSf: sfMin,
     displacement: i.dispPeak,
-    motion: { kind: "small", partSize: i.partSize },
+    motion: smallMotion(i.dispPeak, i.partSize),
     peakVonMises: i.trustedPeak,
     material: i.material,
   })

@@ -49,6 +49,7 @@ const record = (n: number, over: Partial<CandidateRecord>): CandidateRecord => (
   probe: null,
   frequency: null,
   loadFactor: null,
+  motion: { kind: "small", share: 0.001 },
   ...over,
 })
 const LIMITS = {

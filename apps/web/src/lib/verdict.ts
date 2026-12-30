@@ -111,10 +111,10 @@ const restatesFix = (note: string): boolean => /^Set a target\b/i.test(note)
  * The card's short title from study's verdict model, with a temperature failure named: a heat
  * type that fails on no other criterion failed on its temperature limit.
  */
-function cardTitle(outcome: ResultSummary["verdict"]["outcome"], n: VerdictNumbers): string {
+function cardTitle({ outcome, motion }: ResultSummary["verdict"], n: VerdictNumbers): string {
   const failing = n.order.some((c) => c.state === "fail")
   if (outcome === "fails" && n.judgesTemperature && !failing) return "Fails on temperature"
-  return verdictTitle(outcome, n.order)
+  return verdictTitle(outcome, n.order, motion)
 }
 
 /** The verdict as the card shows it, judged against the limits the run itself was solved with. */
@@ -135,7 +135,7 @@ export function verdictView(s: ResultSummary): VerdictView {
   const refused = s.verdict.outcome === "refused"
   return {
     headline: splitHeadline(s.verdict.outcome, tidyNumbers(s.verdict.headline)),
-    title: splitHeadline(s.verdict.outcome, cardTitle(s.verdict.outcome, numbers)),
+    title: splitHeadline(s.verdict.outcome, cardTitle(s.verdict, numbers)),
     // A refused run has no numbers: its facts are the reason the server gives.
     facts: refused
       ? [tidyNumbers(capitalise(s.verdict.headline.replace(/^[^:]*:\s*/, "")))]

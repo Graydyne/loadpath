@@ -100,7 +100,7 @@ weaker across layers than the result assumes. Offer `report_export` for a sharea
   the names.
 - For a load or criterion sweep, `study_sweep` runs every value in one call.
 - Without the MCP tools, the `loadpath` CLI runs the same commands from a JSON script
-  (`loadpath run study.json --assert "sf>=2"`), in the app and in a tab of its own; leave out
+  (`loadpath run study.json --assert pass`), in the app and in a tab of its own; leave out
   `--headless` unless it is CI or batch work. Captured output is one JSON document, whose `ranIn`
   says where it ran; add `--human` only to show a person the text.
 - Geometry changes come from the CAD tool: re-export the STEP to the same path and call

@@ -12,7 +12,7 @@ import {
   describeFreeMotion,
   solve,
 } from "@loadpath/solver-calculix"
-import { VERDICT_PASS, badgeOf, modalVerdictOf, modePairs } from "@loadpath/study"
+import { badgeOf, modalVerdictOf, modePairs, refusedVerdict } from "@loadpath/study"
 import { Result } from "effect"
 import { type Check, UNITS, prepare, shapeWords } from "./eigen.ts"
 import { type Analysis, type AnalysisInput, fromAdapter, run, runOf } from "./run.ts"
@@ -58,7 +58,7 @@ const refused = (
 ): ModalSummary => ({
   analysis: "modal",
   status: "refused",
-  verdict: { outcome: "refused", headline, detail, pass: VERDICT_PASS.refused, notes: [] },
+  verdict: refusedVerdict(headline, detail, []),
   quality: { badge: "red", checks: [...checks] },
   mesh,
   run: runInfo,
@@ -229,6 +229,7 @@ export const runModal = async (
       headline: verdict.headline,
       detail: `Mode 1, ${formatNumber(first.frequency)} Hz: ${modes[0]?.motion ?? ""}.`,
       pass: verdict.pass,
+      motion: verdict.motion,
       notes,
       ...(verdict.fix === undefined ? {} : { fix: verdict.fix }),
     },

@@ -25,7 +25,7 @@ describe("project words", () => {
     ).toBe("No trusted result")
     expect(
       projectVerdictText({ state: "current", outcome: "unchecked", safetyFactor: null, ...run }),
-    ).toBe("Solved, no target")
+    ).toBe("Solved, no verdict")
   })
 
   it("say when a project changed in plain words, by calendar day", () => {

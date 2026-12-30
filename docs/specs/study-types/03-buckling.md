@@ -184,6 +184,7 @@ linearly). Notes:
 | fails     | design factor < target, ≥ 1                                         | "Fails: buckles at 2.1× the load (knockdown 0.75), against a target of 3."                                                                        |
 | buckles   | design factor < 1                                                   | "Buckles: at 0.62× the load. Force-1 must stay under 745 N." (always failing, target or not)                                                      |
 | unchecked | no target, factor ≥ 1                                               | "Buckles at 2.8× the load." with the target `fix`                                                                                                 |
+| unchecked | factor ≥ target, but the loads move the part over 10 % of its size  | "No verdict: the part moves 12 % of its size, further than a linear analysis can follow."                                                         |
 | refused   | no positive factor found, or mode 1 is a load-introduction artefact | "No buckling factor: every mode found needs the load reversed." / "Mode 1 is a local crumple where the load meets the top face; spread the load." |
 
 **Trust checks.**

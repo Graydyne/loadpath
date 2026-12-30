@@ -1,13 +1,14 @@
 import {
   type SlipQuantity,
   type SuggestedFix,
+  type Motion,
   commandQuantity,
   formatNumber,
+  pastSmallMotion,
 } from "@loadpath/contracts"
 import { LOAD_STUDY } from "./kinds/loads"
 import { type Study, itemsOf } from "./model"
 import { SAFETY_FACTOR_CAP } from "./safety-factor"
-import { type MotionModel, pastSmallMotion } from "./verdict"
 
 /*
  * Spec 51 L6 and L7: what a solved part's response says about its inputs. Neither is a quality
@@ -50,7 +51,7 @@ export interface ResponseInput {
   readonly minSf: number | null
   /** The largest displacement, mm. */
   readonly displacement: number
-  readonly motion: MotionModel
+  readonly motion: Motion
 }
 
 /** The notes L6 and L7 add to a solved verdict, and the fix for the first. */
@@ -65,7 +66,7 @@ export const responseNotes = (
     )
     fix = scaledLoad(input.study, 1000)
   }
-  const tooFar = pastSmallMotion(input.displacement, input.motion)
+  const tooFar = pastSmallMotion(input.motion)
   if (tooFar !== null) {
     notes.push(
       `The part moves ${formatNumber(input.displacement, 3)} mm, ${tooFar} of its size. A linear analysis cannot follow that. Check the load and modulus units. If they are right, the real part would deform beyond this model.`,

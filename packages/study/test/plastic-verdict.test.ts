@@ -14,7 +14,7 @@ const base: VerdictInput = {
   displacement: 0.3,
   peakVonMises: 260,
   minSf: 0.96,
-  motion: { kind: "small", partSize: 100 } as const,
+  motion: { kind: "small", share: 0.003 },
   material: {
     name: "Steel S355",
     yield: Result.getOrThrow(parseQuantity("250 MPa", "pressure")).value,
@@ -58,6 +58,7 @@ describe("a plastic verdict", () => {
           ...base,
           plastic: { peak: { value: 0.072, region: "x" }, limit: code, permanentSet: null },
         }),
+        v.motion,
       ),
     ).toBe("Fails on plastic strain")
   })

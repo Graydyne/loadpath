@@ -1,12 +1,14 @@
 import {
   type MaterialProperties,
   type GoverningPoint,
+  type Motion,
   type PlasticLimit,
   type ResultSummary,
   type SuggestedFix,
   type VerdictOutcome,
   formatFactor,
   formatNumber,
+  pastSmallMotion,
   plasticLimitWords,
 } from "@loadpath/contracts"
 import type { StaticCriteria } from "./model"
@@ -36,8 +38,8 @@ export interface VerdictInput {
   readonly minSf: number | null
   /** Largest displacement, mm. */
   readonly displacement: number
-  /** How far the analysis can follow the part. Required, so that no caller can leave it out. */
-  readonly motion: MotionModel
+  /** How far the part moves against what the analysis can follow. */
+  readonly motion: Motion
   /** Trusted peak von Mises, MPa; null when every hot spot is singular. */
   readonly peakVonMises: number | null
   readonly material: Pick<MaterialProperties, "name" | "yield">
@@ -48,24 +50,6 @@ export interface VerdictInput {
    */
   readonly plastic?: PlasticVerdictInput
 }
-
-/**
- * What the analysis assumes about how far the part moves: small motion, judged against the part's
- * size (its bounding-box diagonal, mm), or large deformation, which follows it.
- */
-export type MotionModel =
-  { readonly kind: "small"; readonly partSize: number } | { readonly kind: "large" }
-
-/** Above this fraction of its size a part moves further than a linear analysis can follow. */
-const LARGE_DISPLACEMENT = 0.1
-
-/** How far the part moves as a share of its size ("279 %"), when that is too far to follow. */
-export const pastSmallMotion = (displacement: number, motion: MotionModel): string | null =>
-  motion.kind === "small" &&
-  motion.partSize > 0 &&
-  displacement / motion.partSize > LARGE_DISPLACEMENT
-    ? `${formatNumber((displacement / motion.partSize) * 100, 2)} %`
-    : null
 
 /** What a plastic run's verdict reads: the governing plastic strain, its limit, the set left. */
 export interface PlasticVerdictInput {
@@ -92,11 +76,23 @@ export type JointSeparation =
   | { readonly state: "separated"; readonly where: string }
   | { readonly state: "unknown"; readonly why: string }
 
-export interface Verdict {
-  readonly outcome: VerdictOutcome
-  readonly headline: string
-  readonly pass: boolean | null
-}
+declare const followed: unique symbol
+/** A motion the analysis can follow: only `passingVerdict` finds out, so only it can pass a part. */
+type FollowedMotion = Motion & { readonly [followed]: true }
+const isFollowed = (motion: Motion): motion is FollowedMotion => pastSmallMotion(motion) === null
+
+/**
+ * What a study type's numbers say. A pass needs a motion shown to be one the analysis can follow,
+ * so a new study type cannot pass a part without saying how far it moves.
+ */
+export type Verdict = { readonly headline: string } & (
+  | { readonly outcome: PassingOutcome; readonly pass: true; readonly motion: FollowedMotion }
+  | {
+      readonly outcome: Exclude<VerdictOutcome, PassingOutcome>
+      readonly pass: false | null
+      readonly motion: Motion
+    }
+)
 
 /** Why kept results are out of date when the study changed after them: the one wording. */
 export const STALE_CHANGED = "The study changed since this run."
@@ -116,7 +112,7 @@ export const VERDICT_WORD: { readonly [K in VerdictOutcome]: string | null } = {
   unchecked: null,
   refused: null,
 }
-export const VERDICT_PASS: { readonly [K in VerdictOutcome]: boolean | null } = {
+export const VERDICT_PASS = {
   holds: true,
   belowStandard: false,
   fails: false,
@@ -125,7 +121,44 @@ export const VERDICT_PASS: { readonly [K in VerdictOutcome]: boolean | null } = 
   buckles: false,
   unchecked: null,
   refused: null,
-}
+} as const satisfies { readonly [K in VerdictOutcome]: boolean | null }
+
+/** The outcomes that pass a part. */
+export type PassingOutcome = {
+  [K in VerdictOutcome]: (typeof VERDICT_PASS)[K] extends true ? K : never
+}[VerdictOutcome]
+
+/**
+ * The only way to pass a part: `outcome` when the analysis can follow its motion, else no verdict.
+ * A failure is not asked: what fails at small motion is not saved by moving further.
+ */
+export const passingVerdict = (
+  outcome: PassingOutcome,
+  headline: string,
+  motion: Motion,
+): Verdict =>
+  isFollowed(motion)
+    ? { outcome, headline, pass: VERDICT_PASS[outcome], motion }
+    : {
+        outcome: "unchecked",
+        headline: `No verdict: the part moves ${pastSmallMotion(motion) ?? "too much"} of its size, further than a linear analysis can follow.`,
+        pass: VERDICT_PASS.unchecked,
+        motion,
+      }
+
+/** The verdict of a run with no trusted numbers, and so no motion to say. */
+export const refusedVerdict = (
+  headline: string,
+  detail: string,
+  notes: readonly string[] = [],
+): ResultSummary["verdict"] => ({
+  outcome: "refused",
+  headline,
+  detail,
+  pass: VERDICT_PASS.refused,
+  motion: null,
+  notes,
+})
 
 /** What a verdict is judged on. */
 type CriterionId = "safetyFactor" | "displacement" | "separation" | "plasticStrain"
@@ -240,30 +273,33 @@ export const verdictOf = (input: VerdictInput): Verdict => {
   const passing = all.filter((c) => c.state === "pass")
   const unknown = all.some((c) => c.state === "unknown")
   const yielded = input.plastic !== undefined && input.plastic.peak !== null
-  const tooFar = pastSmallMotion(input.displacement, input.motion)
-  const outcome: VerdictOutcome =
+  const { motion } = input
+  const failed =
     input.minSf !== null && input.minSf < 1 && input.plastic === undefined
       ? "yields"
       : failing.length > 0
         ? "fails"
-        : unknown || passing.length === 0 || tooFar !== null
-          ? "unchecked"
-          : yielded
-            ? "yieldsLocally"
-            : "holds"
-  const word = VERDICT_WORD[outcome]
-  const headline = (() => {
-    if (word !== null)
-      return sentence(word, outcome === "holds" || outcome === "yieldsLocally" ? passing : failing)
-    const known = passing.length === 0 ? "" : ` ${capitalised(sentence("", passing).slice(2))}`
-    const separation = all.find((c) => c.id === "separation" && c.state === "unknown")
-    if (separation !== undefined) return `No verdict: ${separation.text}.${known}`
-    if (input.minSf === null) return `${noSafetyFactor(input)}${known}`
-    if (tooFar !== null && passing.length > 0)
-      return `No verdict: the part moves ${tooFar} of its size, further than a linear analysis can follow.`
-    return `No pass/fail criteria set: minimum safety factor ${formatFactor(input.minSf)}.`
-  })()
-  return { outcome, headline, pass: VERDICT_PASS[outcome] }
+        : null
+  if (failed !== null)
+    return {
+      outcome: failed,
+      headline: sentence(VERDICT_WORD[failed] ?? "", failing),
+      pass: VERDICT_PASS[failed],
+      motion,
+    }
+  if (!unknown && passing.length > 0) {
+    const outcome = yielded ? "yieldsLocally" : "holds"
+    return passingVerdict(outcome, sentence(VERDICT_WORD[outcome] ?? "", passing), motion)
+  }
+  const known = passing.length === 0 ? "" : ` ${capitalised(sentence("", passing).slice(2))}`
+  const separation = all.find((c) => c.id === "separation" && c.state === "unknown")
+  const headline =
+    separation !== undefined
+      ? `No verdict: ${separation.text}.${known}`
+      : input.minSf === null
+        ? `${noSafetyFactor(input)}${known}`
+        : `No pass/fail criteria set: minimum safety factor ${formatFactor(input.minSf)}.`
+  return { outcome: "unchecked", headline, pass: VERDICT_PASS.unchecked, motion }
 }
 
 /** Every criterion that applies, failures first and worst first, then the rest in order. */
@@ -291,6 +327,7 @@ const CRITERION_NAME: { readonly [K in CriterionId]: string } = {
 export const verdictTitle = (
   outcome: VerdictOutcome,
   criteria: readonly CriterionState[],
+  motion: Motion | null,
 ): string => {
   const names = (state: CriterionState["state"]) =>
     criteria.filter((c) => c.state === state).map((c) => CRITERION_NAME[c.id])
@@ -312,7 +349,7 @@ export const verdictTitle = (
         ? "Joint separation not judged"
         : criteria.some((c) => c.state === "unknown")
           ? "No safety factor"
-          : criteria.length > 0
+          : pastSmallMotion(motion) !== null
             ? "Moves too far to judge"
             : "No pass/fail criteria set"
     case "refused":

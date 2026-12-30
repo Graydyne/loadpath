@@ -1,5 +1,6 @@
 import { copyFileSync, existsSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { materialLibrary } from "@loadpath/contracts"
 import { describe, expect, it } from "vitest"
 import { EXAMPLES, ok, tempDir, testSession } from "./helpers.ts"
 
@@ -84,6 +85,39 @@ describe("the design loop", () => {
     copyFileSync(variant("fillet-added"), part)
     await ok(reopened, { cmd: "study.run", reimport: true })
     expect(reopened.snapshot().design?.candidates.at(-1)?.n).toBe(5)
+  })
+
+  it("never makes a version best that moves too far for a linear analysis", async () => {
+    const dir = tempDir()
+    const part = join(dir, "plate.step")
+    copyFileSync(variant("hole-removed"), part)
+    const session = testSession({ workDir: dir })
+    await ok(session, { cmd: "geometry.import", path: part })
+    await ok(session, { cmd: "study.apply", commands: SETUP })
+    const { E, nu, yield: yieldStrength } = materialLibrary["al-6061-t6"]
+    // 6061-T6 with its modulus in MPa: the same stress and safety factor, 1000 times the motion.
+    await ok(session, {
+      cmd: "material.assign",
+      custom: {
+        name: "Typo",
+        E: `${E / 1000} MPa`,
+        nu,
+        density: "2.7 g/cm^3",
+        yield: `${yieldStrength} MPa`,
+      },
+    })
+    await ok(session, { cmd: "study.goal", goal: { minimise: "mass" } })
+    await ok(session, { cmd: "study.run" })
+    const { design, results } = session.snapshot()
+    expect(results?.summary.verdict.outcome).toBe("unchecked")
+    expect(design?.best).toBeNull()
+    expect(design?.candidates[0]).toMatchObject({
+      eligible: false,
+      brief: "moves too far to judge",
+    })
+    expect(results?.summary.design?.line).toMatch(
+      /^Candidate 1: 270 g; it moves too far to judge: [\d.,]+ % of its size, further than a linear analysis can follow\. No candidate meets the goal yet\.$/,
+    )
   })
 
   it("opens a study whose kept candidates another version wrote, without them", async () => {

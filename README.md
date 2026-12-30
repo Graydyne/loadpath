@@ -112,7 +112,7 @@ Or work from the command line. A study is a JSON list of the same commands the a
 
 ```sh
 node apps/cli/bin/loadpath.js commands                          # every command, with examples
-node apps/cli/bin/loadpath.js run study.json --assert "sf>=2"   # exit code 3 if the part fails
+node apps/cli/bin/loadpath.js run study.json --assert pass      # exit code 3 unless the verdict passes
 ```
 
 With the Loadpath app installed, `run` (and `sweep`, `converge`, `render`, `report` and `export`) works in the app, in a tab of its own behind the one you have open, so you see the part, the run and the verdict. `--headless` keeps it out of the app and is meant for CI and batch work; `$CI` does the same. The output always says where it ran (`ranIn` in the JSON). To have an assistant work with you, connect it over MCP (below) rather than having it run the CLI.

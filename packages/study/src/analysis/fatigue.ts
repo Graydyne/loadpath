@@ -1,5 +1,11 @@
-import { cyclesText, formatFactor, formatNumber, formatPercent } from "@loadpath/contracts"
-import { VERDICT_PASS } from "../verdict"
+import {
+  type Motion,
+  cyclesText,
+  formatFactor,
+  formatNumber,
+  formatPercent,
+} from "@loadpath/contracts"
+import { VERDICT_PASS, passingVerdict } from "../verdict"
 import type { ModalVerdict } from "./modal"
 import type { Life } from "../fatigue/evaluate"
 
@@ -26,6 +32,8 @@ export interface FatigueVerdictInput {
   readonly place: string
   /** The trusted peak's static safety factor at the largest block (yield / von Mises). */
   readonly firstCycleFactor: number | null
+  /** How far the largest block moves the part. */
+  readonly motion: Motion
 }
 
 /** "1 million cycles", "1 cycle". */
@@ -52,11 +60,13 @@ export const LOW_CYCLE =
 
 export const fatigueVerdictOf = (v: FatigueVerdictInput): ModalVerdict => {
   const notes: string[] = []
+  const { motion } = v
   if (v.firstCycleFactor !== null && v.firstCycleFactor < 1)
     return {
       outcome: "fails",
       headline: `Fails: it yields on the first cycle at ${v.place} (static safety factor ${formatFactor(v.firstCycleFactor)}), so stress-life does not apply.`,
       pass: VERDICT_PASS.fails,
+      motion,
       notes: [LOW_CYCLE],
     }
   const life = lifeWords(v.life, v.place)
@@ -67,12 +77,14 @@ export const fatigueVerdictOf = (v: FatigueVerdictInput): ModalVerdict => {
           outcome: "fails",
           headline: `Fails: ${life}, against ${cycles(required)} required.`,
           pass: VERDICT_PASS.fails,
+          motion,
           notes: [LOW_CYCLE],
         }
       : {
           outcome: "unchecked",
           headline: `${capital(life)}: below the range stress-life covers.`,
           pass: VERDICT_PASS.unchecked,
+          motion,
           notes: [LOW_CYCLE],
         }
   }
@@ -81,6 +93,7 @@ export const fatigueVerdictOf = (v: FatigueVerdictInput): ModalVerdict => {
       outcome: "unchecked",
       headline: `${capital(life)}. Set the cycles it must last to judge it.`,
       pass: VERDICT_PASS.unchecked,
+      motion,
       notes,
       fix: { cmd: "study.set", minLife: "1e6" },
     }
@@ -93,6 +106,7 @@ export const fatigueVerdictOf = (v: FatigueVerdictInput): ModalVerdict => {
       outcome: "unchecked",
       headline: `${capital(life)}; Loadpath cannot judge ${duty}: it is past the end of the curve's range.`,
       pass: VERDICT_PASS.unchecked,
+      motion,
       notes,
     }
   const sf = v.safetyFactor
@@ -101,9 +115,7 @@ export const fatigueVerdictOf = (v: FatigueVerdictInput): ModalVerdict => {
     spectrum && v.damage !== null ? `, Miner's damage ${formatNumber(v.damage, 2)} of 1` : ""
   if (sf >= v.target)
     return {
-      outcome: "holds",
-      headline: `Holds: ${life} (${duty})${damage}, ${factor}.`,
-      pass: VERDICT_PASS.holds,
+      ...passingVerdict("holds", `Holds: ${life} (${duty})${damage}, ${factor}.`, motion),
       notes,
     }
   // Below the target: the cut in peak stress that would reach it (life goes with stress, not load).
@@ -112,6 +124,7 @@ export const fatigueVerdictOf = (v: FatigueVerdictInput): ModalVerdict => {
     outcome: "fails",
     headline: `Fails: ${life} (${duty})${damage}, ${factor}. Cut the peak stress there by ${formatPercent(cut)} to reach it.`,
     pass: VERDICT_PASS.fails,
+    motion,
     notes,
   }
 }

@@ -8,7 +8,7 @@ import {
 } from "@loadpath/contracts"
 import { ccxVersion } from "@loadpath/solver-calculix"
 import {
-  VERDICT_PASS,
+  refusedVerdict,
   badgeOf,
   durationWords,
   itemsOf,
@@ -312,16 +312,12 @@ export const runTransientThermal = async (
             detail: `Hottest at ${hottest.region}, ${peakFrame.time >= duration * (1 - 1e-9) ? "at the end of the run" : `after ${durationWords(peakFrame.time)}`}.`,
             notes,
           }
-        : {
-            outcome: "refused",
-            headline:
-              refused.id === "heatBalance"
-                ? "No temperatures: the heat stored does not match the heat in and out, so the result is not trusted."
-                : "No temperatures: the mesh failed its quality check.",
-            detail: refused.message,
-            pass: VERDICT_PASS.refused,
-            notes: [],
-          },
+        : refusedVerdict(
+            refused.id === "heatBalance"
+              ? "No temperatures: the heat stored does not match the heat in and out, so the result is not trusted."
+              : "No temperatures: the mesh failed its quality check.",
+            refused.message,
+          ),
     quality: { badge: refused === undefined ? badge : "red", checks },
     mesh: meshInfo,
     run: runInfo,

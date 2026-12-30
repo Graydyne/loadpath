@@ -43,8 +43,7 @@ export const verdictWord = (
 
 /** The line every results response starts with. */
 export const verdictLine = (s: ResultSummary): string => {
-  const word = verdictWord(s.status, s.verdict.pass)
-  return `${word}${word === "NO PASS/FAIL" ? " (no criteria set)" : ""}, quality ${s.quality.badge}. ${s.verdict.headline}`
+  return `${verdictWord(s.status, s.verdict.pass)}, quality ${s.quality.badge}. ${s.verdict.headline}`
 }
 
 const QUOTE_RULE =

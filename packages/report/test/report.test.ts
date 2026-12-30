@@ -157,6 +157,7 @@ describe("buildReport", () => {
             headline: "No result: the part can move freely.",
             detail: "Add a fixture.",
             pass: null,
+            motion: null,
             notes: [],
           },
           quality: {

@@ -1,12 +1,12 @@
-import { type CriteriaOf, type SuggestedFix, formatNumber } from "@loadpath/contracts"
+import { type CriteriaOf, NO_MOTION, type SuggestedFix, formatNumber } from "@loadpath/contracts"
 import type { Verdict } from "../verdict"
-import { VERDICT_PASS } from "../verdict"
+import { VERDICT_PASS, passingVerdict } from "../verdict"
 
 /*
  * The frequency study's verdict (docs/specs/study-types/02 §7), judged on the elastic modes only:
  * the first mode against `minFrequency`, every mode against the `avoid` bands. Without a criterion
  * the verdict is unchecked: a natural frequency is neither good nor bad until something shakes
- * the part, so there is no safety factor here.
+ * the part, so there is no safety factor here, and no load moves it.
  */
 
 export interface ModalVerdictInput {
@@ -15,7 +15,7 @@ export interface ModalVerdictInput {
   readonly modes: readonly [{ readonly frequency: number }, ...{ readonly frequency: number }[]]
 }
 
-export interface ModalVerdict extends Verdict {
+export type ModalVerdict = Verdict & {
   readonly notes: readonly string[]
   readonly fix?: SuggestedFix
 }
@@ -68,20 +68,20 @@ export const modalVerdictOf = ({ criteria, modes }: ModalVerdictInput): ModalVer
       outcome: "fails",
       headline: `Fails: ${worst.map((f) => f.text).join(", and ")}.`,
       pass: VERDICT_PASS.fails,
+      motion: NO_MOTION,
       notes: [],
     }
   }
   if (passes.length > 0)
     return {
-      outcome: "holds",
-      headline: `Holds: ${passes.join(", and ")}.`,
-      pass: VERDICT_PASS.holds,
+      ...passingVerdict("holds", `Holds: ${passes.join(", and ")}.`, NO_MOTION),
       notes: [],
     }
   return {
     outcome: "unchecked",
     headline: `The first mode is ${hz(f1)}. Set a minimum frequency or a band to avoid to judge it.`,
     pass: VERDICT_PASS.unchecked,
+    motion: NO_MOTION,
     notes: [],
     fix: { cmd: "study.set", minFrequency: `${formatNumber(f1 / 2)} Hz` },
   }

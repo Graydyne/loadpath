@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { type FaceId, type StaticSummary, type RunInfo, VersionSchema } from "@loadpath/contracts"
+import { bucklingFixture } from "../src/gallery/fixtures"
 import { verdictView } from "../src/lib/verdict"
 
 const TEST_RUN: RunInfo = {
@@ -29,6 +30,7 @@ function summary(over: Partial<StaticSummary> = {}): StaticSummary {
       headline: "Holds: safety factor 4.44 against a target of 2.",
       detail: "Weakest at the inside face of hole3. More text that should not show.",
       pass: true,
+      motion: { kind: "small", share: 0.001 },
       notes: ["Deflection 0.118765 mm is within the 0.5 mm limit."],
     },
     quality: {
@@ -105,6 +107,7 @@ const verdict = (
   headline,
   detail: "",
   pass: outcome === "holds" ? true : outcome === "fails" || outcome === "yields" ? false : null,
+  motion: { kind: "small", share: 0.001 },
   notes: [],
 })
 const view = (over: Partial<StaticSummary>, limit: Limit = criteria.maxDisplacement) =>
@@ -258,6 +261,20 @@ describe("verdictView", () => {
     expect(text).not.toMatch(/\d{4}|\de\d/)
   })
 
+  it("titles a buckling part that moves too far, not as one with no criteria", () => {
+    const base = bucklingFixture()
+    const far = verdictView({
+      ...base,
+      verdict: {
+        ...base.verdict,
+        outcome: "unchecked",
+        pass: null,
+        motion: { kind: "small", share: 0.12 },
+      },
+    })
+    expect(far.title.rest).toBe("Moves too far to judge")
+  })
+
   it("marks a fail and drops context it does not have", () => {
     const bad = verdictView(
       withLimit(
@@ -272,6 +289,7 @@ describe("verdictView", () => {
             headline: "Fails: safety factor 1.44 against a target of 2.",
             detail: "",
             pass: false,
+            motion: { kind: "small", share: 0.001 },
             notes: [],
           },
         }),

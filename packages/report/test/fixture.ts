@@ -129,6 +129,7 @@ export const summary: StaticSummary = {
     headline: "Fails: safety factor 1.42 against a target of 2.",
     detail: "Weakest at the inside corner between the base and the upright.",
     pass: false,
+    motion: { kind: "small", share: 0.001 },
     notes: ["Add a fillet of at least 3 mm at the inside corner in SolidCraft."],
   },
   quality: {

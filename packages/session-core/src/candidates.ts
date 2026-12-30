@@ -115,6 +115,7 @@ const measureRun = (
     probe: probeOf(goal, solved),
     frequency: matchSummary(summary, FIRST_FREQUENCY),
     loadFactor: matchSummary(summary, FIRST_LOAD_FACTOR),
+    motion: summary.verdict.motion,
   }
 }
 

@@ -23,6 +23,7 @@ const summary: ResultSummary = {
     headline: "Refused.",
     detail: "No numbers.",
     pass: null,
+    motion: null,
     notes: [],
   },
   quality: { badge: "red", checks: [] },

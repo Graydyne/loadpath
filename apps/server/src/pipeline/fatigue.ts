@@ -5,11 +5,11 @@ import {
   type StaticSummary,
   formatGrowth,
   formatNumber,
+  scaledMotion,
   staticSummaryOf,
 } from "@loadpath/contracts"
 import { readyMaterials } from "@loadpath/session-core"
 import {
-  VERDICT_PASS,
   badgeOf,
   curveUse,
   curveTest,
@@ -22,6 +22,8 @@ import {
   marinFactors,
   marinProduct,
   marinWords,
+  refusedVerdict,
+  responseNotes,
   signedEquivalent,
 } from "@loadpath/study"
 import { Result } from "effect"
@@ -68,7 +70,7 @@ const refused = (
 ): FatigueSummary => ({
   analysis: "fatigue",
   status: "refused",
-  verdict: { outcome: "refused", headline, detail, pass: VERDICT_PASS.refused, notes: [...notes] },
+  verdict: refusedVerdict(headline, detail, [...notes]),
   quality: { badge: "red", checks: [...checks] },
   mesh: s.mesh,
   run: s.run,
@@ -135,7 +137,8 @@ export const runFatigue = async (
   const done = (summary: FatigueSummary, withSolution = solution) =>
     Result.succeed({ ready, summary, solution: withSolution })
   const staticChecks = s.quality.checks
-  if (s.status === "refused" || solution === null)
+  const loaded = s.verdict.motion
+  if (s.status === "refused" || solution === null || loaded === null)
     return done(
       refused(s, s.verdict.headline, s.verdict.detail, staticChecks, analysis, s.verdict.notes),
       null,
@@ -219,6 +222,8 @@ export const runFatigue = async (
   const target = analysis.criteria.targetSafetyFactor ?? 1
   const maxScale = duty.blocks.reduce((x, b) => Math.max(x, b.scale), 0)
   const staticFactor = s.peaks.safetyFactor.min
+  // The part moves furthest in the largest block, and every block is the one solve scaled.
+  const motion = scaledMotion(loaded, maxScale)
   const verdict = fatigueVerdictOf({
     life: e.life,
     required: e.required,
@@ -230,8 +235,16 @@ export const runFatigue = async (
     requiredBeyondData: e.requiredBeyondData,
     place,
     firstCycleFactor: staticFactor === null || maxScale === 0 ? null : staticFactor / maxScale,
+    motion,
+  })
+  const said = responseNotes({
+    study: ready.study,
+    minSf: null,
+    displacement: (s.peaks.displacement.value ?? 0) * maxScale,
+    motion,
   })
   const notes = [
+    ...said.notes,
     ...verdict.notes,
     ...fatigueNotes({
       material: m,
@@ -242,6 +255,7 @@ export const runFatigue = async (
       life: e.life,
     }),
   ]
+  const fix = said.fix ?? verdict.fix
   const badge = badgeOf(checks)
   const life = e.life
   const summary: FatigueSummary = {
@@ -252,8 +266,9 @@ export const runFatigue = async (
       headline: verdict.headline,
       detail: `Governs at ${place}: ${STRESS_WORD[analysis.measure]} ${formatNumber(e.peak)} MPa at the study's loads.`,
       pass: verdict.pass,
+      motion,
       notes,
-      ...(verdict.fix === undefined ? {} : { fix: verdict.fix }),
+      ...(fix === undefined ? {} : { fix }),
     },
     quality: { badge, checks },
     mesh: s.mesh,

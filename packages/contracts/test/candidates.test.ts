@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import {
   AnalysisSettingsSchema,
   type CandidateRecord,
+  CandidateRecordSchema,
   type Goal,
   type GoalLimits,
   candidateVersionText,
@@ -85,8 +86,15 @@ const record = (over: Partial<CandidateRecord>): CandidateRecord => {
     probe: null,
     frequency: null,
     loadFactor: null,
+    motion: { kind: "small", share: 0.001 },
     ...over,
   }
+}
+
+/** A candidate as candidates.json held it before motion was judged. */
+const older = (over: Partial<CandidateRecord>) => {
+  const { motion: _, ...kept } = record(over)
+  return Schema.decodeUnknownSync(CandidateRecordSchema)(kept)
 }
 
 describe("ranking candidates", () => {
@@ -157,6 +165,35 @@ describe("ranking candidates", () => {
     expect(judgeCandidates(records, LIGHTER, unset).best).toBe(2)
     // Maximising the safety factor ranks the other way.
     expect(judgeCandidates(records, { maximise: "safetyFactor" }, unset).best).toBe(1)
+  })
+
+  it("never makes a candidate best that moves too far for a linear analysis", () => {
+    seq = 0
+    const records = [
+      record({ massKg: 0.25 }),
+      record({ massKg: 0.15, displacement: 218, motion: { kind: "small", share: 2.79 } }),
+      // The same motion is no trouble to an analysis that follows it.
+      record({ massKg: 0.2, displacement: 218, motion: { kind: "large" } }),
+    ]
+    const state = judgeCandidates(records, LIGHTER, LIMITS)
+    expect(state.best).toBe(3)
+    expect(state.candidates[1]).toMatchObject({ eligible: false, brief: "moves too far to judge" })
+    expect(standingOf(state, 2, { before: 3, again: false })?.line).toBe(
+      "Candidate 2 would be lighter (150 g) but moves too far to judge: 279 % of its size, further than a linear analysis can follow. Best is still candidate 3 (200 g).",
+    )
+  })
+
+  it("lists a loaded candidate kept before motion was judged, but counts it only once run again", () => {
+    seq = 0
+    const statics = judgeCandidates([older({})], LIGHTER, LIMITS)
+    expect(statics.best).toBeNull()
+    expect(standingOf(statics, 1, { before: null, again: false })?.line).toBe(
+      "Candidate 1: 250 g; it was run before Loadpath checked how far a part moves; run this version again to count it. No candidate meets the goal yet.",
+    )
+    // No load moves a part in a frequency study, so its older candidates count as they did.
+    const unloaded = { displacement: null, safetyFactor: null, peakStress: null, frequency: 312 }
+    const none = { ...LIMITS, safetyFactor: null }
+    expect(judgeCandidates([older(unloaded)], { maximise: "frequency" }, none).best).toBe(2)
   })
 
   it("says no candidate meets the goal when none does", () => {

@@ -278,6 +278,7 @@ describe("the verdict", () => {
     requiredBeyondData: false,
     place: "the fillet",
     firstCycleFactor: 3,
+    motion: { kind: "small", share: 0.01 } as const,
   }
 
   it("says the life, the cycles required and the safety factor", () => {
@@ -291,6 +292,18 @@ describe("the verdict", () => {
     expect(v.headline).toBe(
       "Holds: lasts about 1.2 million cycles at the fillet (1 million cycles required), fatigue safety factor 1.08.",
     )
+  })
+
+  it("passes no part its analysis cannot follow, and still fails one that falls short", () => {
+    const life = { kind: "life", cycles: 1.24e6, capped: false } as const
+    const far = { ...base, life, required: 1e6, motion: { kind: "small", share: 0.12 } } as const
+    expect(fatigueVerdictOf({ ...far, safetyFactor: 1.08 })).toMatchObject({
+      outcome: "unchecked",
+      pass: null,
+      headline:
+        "No verdict: the part moves 12 % of its size, further than a linear analysis can follow.",
+    })
+    expect(fatigueVerdictOf({ ...far, safetyFactor: 0.87 }).outcome).toBe("fails")
   })
 
   it("fails short of the required life and says how much to cut the stress", () => {

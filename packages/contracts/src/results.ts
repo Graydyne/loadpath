@@ -25,6 +25,7 @@ import { BOLT_GRADES, BOLT_SIZES } from "./bolts"
 import { CONNECTOR_KINDS } from "./commands/connector"
 import { THERMAL_KINDS } from "./commands/thermal"
 import { MeshStudySchema } from "./mesh-study"
+import { KeptMotionSchema } from "./motion"
 import { PlasticLimitSchema } from "./plastic-limit"
 import { ProgressSchema } from "./progress"
 import { StandardsStampSchema } from "./standards"
@@ -548,6 +549,8 @@ const summaryCommon = <K extends AnalysisType>(analysis: K) => ({
     /** One short sentence: where the part is weakest (or why there are no numbers). */
     detail: Schema.String,
     pass: Schema.NullOr(Schema.Boolean),
+    /** How far the part moves, as judged: past what the analysis can follow, nothing passes. */
+    motion: KeptMotionSchema,
     /**
      * Short sentences that qualify the verdict and are not said elsewhere in the summary, e.g.
      * the printed-material warning or how to set a pass/fail target. Singularities explain

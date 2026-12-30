@@ -51,6 +51,7 @@ const unconverged: ResultSummary = {
     headline: "Holds: safety factor 1.84 ≥ 1.5.",
     detail: "Weakest at the corner.",
     pass: true,
+    motion: { kind: "small", share: 0.001 },
     notes: [],
   },
   quality: {
@@ -111,6 +112,21 @@ describe("--assert", () => {
       ok: false,
       actual: "no trusted peak stress",
     })
+  })
+
+  // A comparison answers for its own number; `pass` answers for the part.
+  it("fails pass, not sf>=X, on a part that moves too far to judge", () => {
+    const far = metricsOf({
+      ...unconverged,
+      verdict: {
+        ...unconverged.verdict,
+        outcome: "unchecked",
+        pass: null,
+        motion: { kind: "small", share: 2.79 },
+      },
+    })
+    expect(evaluate(ok("pass"), far)).toMatchObject({ ok: false, actual: "NO PASS/FAIL" })
+    expect(evaluate(ok("sf>=1.5"), far)).toMatchObject({ ok: true })
   })
 
   // `loadpath sweep --assert "vm<…"` passed on an unconverged peak that `loadpath run` refused:

@@ -17,6 +17,8 @@ import {
   sub,
   type SuggestedFix,
   type Vec3,
+  type Motion,
+  smallMotion,
 } from "@loadpath/contracts"
 import { type MeshQuality, type VolumeMesh, surfaceFixSentence } from "@loadpath/mesher-gmsh"
 import { type SolveResult, resultBalance } from "@loadpath/solver-calculix"
@@ -24,7 +26,7 @@ import {
   type StaticCriteria,
   type TiedPair,
   QUALITY_REFUSAL,
-  VERDICT_PASS,
+  refusedVerdict,
   badgeOf,
   bodyWords,
   edgeName,
@@ -33,7 +35,6 @@ import {
   verdictDetail,
   verdictNotes,
   responseNotes,
-  type MotionModel,
   verdictOf,
   safetyFactorOf,
   strainText,
@@ -543,7 +544,7 @@ export const refusedSummary = (
 ): StaticSummary => ({
   analysis: "static",
   status: "refused",
-  verdict: { outcome: "refused", headline, detail, pass: VERDICT_PASS.refused, notes: [...notes] },
+  verdict: refusedVerdict(headline, detail, [...notes]),
   quality: { badge: "red", checks: [...checks] },
   peaks: {
     governing: null,
@@ -911,9 +912,9 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
   const boltSf = weakestBolt?.safetyFactor ?? null
   const boltGoverns = boltSf !== null && (minSf === null || boltSf < minSf)
   const plasticVerdict = judgedNonlinear?.verdict ?? null
-  const motion: MotionModel = deformed
+  const motion: Motion = deformed
     ? { kind: "large" }
-    : { kind: "small", partSize: ready.geometry.diagonal }
+    : smallMotion(dispValue, ready.geometry.diagonal)
   const verdict = verdictOf({
     criteria,
     motion,

@@ -167,12 +167,13 @@ target).
 
 **Verdict.**
 
-| Outcome   | When                                                            | Headline                                                                                                                                                  |
-| --------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| holds     | life ≥ target, or beyond the data and the data reach the target | "Holds: lasts about 30 million cycles, above the target of 10 million."                                                                                   |
-| fails     | life < target                                                   | "Fails: lasts about 2.1 million cycles at the inside of the crank's bend, against a target of 10 million. Cut the peak stress there by 14 % to reach it." |
-| unchecked | no target, or target beyond the curve's data                    | "Lasts more than 10 million cycles, the end of the material's test data; Loadpath cannot judge 100 million."                                              |
-| refused   | governing point singular, static not trusted, no curve          | "No fatigue life: the peak is at a sharp inside corner whose stress has no limit in this model. Give the corner its real fillet radius."                  |
+| Outcome   | When                                                                      | Headline                                                                                                                                                  |
+| --------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| holds     | life ≥ target, or beyond the data and the data reach the target           | "Holds: lasts about 30 million cycles, above the target of 10 million."                                                                                   |
+| fails     | life < target                                                             | "Fails: lasts about 2.1 million cycles at the inside of the crank's bend, against a target of 10 million. Cut the peak stress there by 14 % to reach it." |
+| unchecked | no target, or target beyond the curve's data                              | "Lasts more than 10 million cycles, the end of the material's test data; Loadpath cannot judge 100 million."                                              |
+| unchecked | life ≥ target, but the largest block moves the part over 10 % of its size | "No verdict: the part moves 12 % of its size, further than a linear analysis can follow."                                                                 |
+| refused   | governing point singular, static not trusted, no curve                    | "No fatigue life: the peak is at a sharp inside corner whose stress has no limit in this model. Give the corner its real fillet radius."                  |
 
 Also always: when the peak stress exceeds yield, the verdict fails with "It yields on the first
 cycle, so stress-life does not apply" (low-cycle fatigue is out of scope).

@@ -23,6 +23,9 @@ import {
   VersionSchema,
   LOAD_KINDS,
   SUPPORT_KINDS,
+  type Motion,
+  NO_MOTION,
+  smallMotion,
 } from "@loadpath/contracts"
 import {
   QUALITY_REFUSAL,
@@ -33,6 +36,7 @@ import {
   verdictDetail,
   verdictNotes,
   verdictOf,
+  refusedVerdict,
   safetyFactorOf,
   type StaticCriteria,
 } from "@loadpath/study"
@@ -278,7 +282,7 @@ export function summaryFixture(i: SummaryFixtureInput): StaticSummary {
     criteria: i.criteria,
     minSf: sf,
     displacement: i.displacement,
-    motion: { kind: "small", partSize: PART_SIZE },
+    motion: smallMotion(i.displacement, PART_SIZE),
     peakVonMises: i.vonMises,
     material,
     ...(plastic === null ? {} : { plastic }),
@@ -355,13 +359,11 @@ export function refusedFixture(
   return {
     analysis: "static",
     status: "refused",
-    verdict: {
-      outcome: "refused",
-      headline: o.headline ?? QUALITY_REFUSAL.headline,
-      detail: o.detail ?? QUALITY_REFUSAL.detail,
-      pass: VERDICT_PASS.refused,
-      notes: [...(o.notes ?? QUALITY_REFUSAL.notes)],
-    },
+    verdict: refusedVerdict(
+      o.headline ?? QUALITY_REFUSAL.headline,
+      o.detail ?? QUALITY_REFUSAL.detail,
+      o.notes ?? QUALITY_REFUSAL.notes,
+    ),
     quality: { badge: "red", checks: [...(o.checks ?? checksWith(EQUILIBRIUM_FAIL))] },
     peaks: {
       governing: null,
@@ -508,11 +510,13 @@ const typeVerdict = (
   outcome: "holds" | "buckles",
   headline: string,
   detail: string,
+  motion: Motion = NO_MOTION,
 ): StaticSummary["verdict"] => ({
   outcome,
   headline,
   detail,
   pass: VERDICT_PASS[outcome],
+  motion,
   notes: [],
 })
 
@@ -553,6 +557,7 @@ export function bucklingFixture(): BucklingSummary {
       "buckles",
       "Buckles: load factor 0.82 against a minimum of 1.5.",
       "The upright bows sideways first.",
+      smallMotion(0.4, PART_SIZE),
     ),
     quality: { badge: "green", checks: [...PASS_CHECKS] },
     mesh: MESH,
@@ -617,6 +622,7 @@ export function transientFixture(checks: readonly Check[] = []): TransientTherma
         "Fails: reaches 60 °C after 6 min 40 s at the top of the upright, and 72 °C by 10 min.",
       detail: "Hottest at the top of the upright.",
       pass: false,
+      motion: NO_MOTION,
       notes: [],
     },
     quality: { badge, checks: [...checks] },

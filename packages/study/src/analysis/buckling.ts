@@ -1,5 +1,5 @@
-import { type CriteriaOf, formatFactor, formatNumber } from "@loadpath/contracts"
-import { VERDICT_PASS } from "../verdict"
+import { type CriteriaOf, type Motion, formatFactor, formatNumber } from "@loadpath/contracts"
+import { VERDICT_PASS, passingVerdict } from "../verdict"
 import type { ModalVerdict } from "./modal"
 
 /*
@@ -16,6 +16,8 @@ export interface BucklingVerdictInput {
   readonly yieldFactor: number | null
   /** Each load at the critical factor, in its own unit: "Force-1 must stay under 745 N". */
   readonly criticalLoads: readonly { readonly name: string; readonly value: string }[]
+  /** How far the reference load moves the part: the factors are about its undeformed shape. */
+  readonly motion: Motion
 }
 
 export const NO_KNOCKDOWN =
@@ -46,6 +48,7 @@ export const bucklingVerdictOf = ({
   factor,
   yieldFactor,
   criticalLoads,
+  motion,
 }: BucklingVerdictInput): ModalVerdict => {
   const notes = [NO_KNOCKDOWN, ...yieldNotes(factor, yieldFactor)]
   if (factor < 1) {
@@ -54,6 +57,7 @@ export const bucklingVerdictOf = ({
       outcome: "buckles",
       headline: `Buckles: at ${times(factor)} the load.${limits === "" ? "" : ` ${limits}.`}`,
       pass: VERDICT_PASS.buckles,
+      motion,
       notes,
     }
   }
@@ -63,6 +67,7 @@ export const bucklingVerdictOf = ({
       outcome: "unchecked",
       headline: `Buckles at ${times(factor)} the load. Set a minimum load factor to judge it.`,
       pass: VERDICT_PASS.unchecked,
+      motion,
       notes,
       fix: { cmd: "study.set", minLoadFactor: 3 },
     }
@@ -74,15 +79,18 @@ export const bucklingVerdictOf = ({
     : `buckles at ${times(factor)} the load`
   return judged >= target
     ? {
-        outcome: "holds",
-        headline: `Holds: ${what}, above the target of ${formatNumber(target)}.`,
-        pass: VERDICT_PASS.holds,
+        ...passingVerdict(
+          "holds",
+          `Holds: ${what}, above the target of ${formatNumber(target)}.`,
+          motion,
+        ),
         notes,
       }
     : {
         outcome: "fails",
         headline: `Fails: ${what}, against a target of ${formatNumber(target)}.`,
         pass: VERDICT_PASS.fails,
+        motion,
         notes,
       }
 }

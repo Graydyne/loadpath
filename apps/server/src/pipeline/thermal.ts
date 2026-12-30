@@ -7,7 +7,7 @@ import {
   formatPercent,
 } from "@loadpath/contracts"
 import { ccxVersion } from "@loadpath/solver-calculix"
-import { VERDICT_PASS, badgeOf, thermalVerdictOf } from "@loadpath/study"
+import { badgeOf, refusedVerdict, thermalVerdictOf } from "@loadpath/study"
 import { Result } from "effect"
 import { UNITS } from "./eigen.ts"
 import {
@@ -209,13 +209,7 @@ export const runThermal = async (
       : {
           analysis: "thermal",
           status: "refused",
-          verdict: {
-            outcome: "refused",
-            headline: refusal.headline,
-            detail: refusal.detail,
-            pass: VERDICT_PASS.refused,
-            notes: [],
-          },
+          verdict: refusedVerdict(refusal.headline, refusal.detail),
           quality: { badge: "red", checks },
           mesh,
           run: runInfo,
