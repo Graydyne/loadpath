@@ -55,28 +55,26 @@ do the same.
 
 ### Trying an update without GitHub
 
-`--update-server=http://127.0.0.1:<port>/` points a signed build at a local server instead
-(refused on an unsigned build or any other host). Build two versions into a folder of your own,
-serve the newer one's `latest-mac.yml`, zip and blockmap, and run the older:
+`packaging/src/update-test.ts` updates one commit's app to another's from a server on this Mac:
 
 ```sh
-LOADPATH_MAC_IDENTITY="Your Name (TEAMID)" node apps/desktop/scripts/dist.ts --release \
-  --update-server=http://127.0.0.1:<port>/ -c.directories.output=<folder>/v1 \
-  -c.appId=dev.loadpath.update-test -c.productName=LoadpathUpdateTest \
-  -c.extraMetadata.productName=LoadpathUpdateTest -c.extraMetadata.version=0.1.0
-# the same with 0.1.1-test into <folder>/v2; serve <folder>/v2 on 127.0.0.1:<port>
-LOADPATH_USER_DATA=<folder>/user LOADPATH_STUDY_DIR=<folder>/studies \
-  <folder>/v1/mac-arm64/LoadpathUpdateTest.app/Contents/MacOS/LoadpathUpdateTest
+sh scripts/heavy.sh node packaging/src/update-test.ts build --dir <folder> --from v0.1.13 --to v0.1.14
+node packaging/src/update-test.ts run --dir <folder>
 ```
 
-Squirrel.Mac relaunches the new version without your environment, so that first relaunch uses
-the default folders (`~/Library/Application Support/LoadpathUpdateTest`, `~/Documents/Loadpath`):
-quit it and start it again with the same variables to see the tabs come back. A real install has
-no such variables, so its relaunch reopens the tabs itself.
+`build` makes both signed apps (not notarised) in `<folder>`, on a port it checked is free. `run`
+starts the older one: press Install, then Restart to update, in its title bar. When it says
+"updated", the newer app is open with the same folders: check its version and that the tabs came
+back. Ctrl-C, or SIGTERM to the server PID it prints, stops every process it started and deletes
+the test app's folders in `~/Library`; then delete `<folder>`.
 
-The other app id and name keep the test apart from an installed Loadpath (its Squirrel state is
-`~/Library/Caches/dev.loadpath.update-test.ShipIt`); the download cache,
-`~/Library/Caches/@loadpathdesktop-updater`, is the real app's too, so delete it afterwards.
+The test app has its own name and id (`LoadpathUpdateTest`, `dev.loadpath.update-test`), so it runs
+beside an installed Loadpath, and folders of its own. If that Loadpath is open, the test app says
+port 7878 is in use, which is expected. Squirrel.Mac opens the new version with your real `HOME`;
+the script stops that copy before it reads anything (the comment at its top says how).
+
+The build uses `--update-server=http://127.0.0.1:<port>/`, which `dist.ts` refuses on an unsigned
+build or for any other host.
 
 ## The window
 
