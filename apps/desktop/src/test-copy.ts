@@ -40,6 +40,8 @@ export const keepApart = (
   window.moveTop = nothing
   if (shown)
     window.show = function (this: Electron.BrowserWindow) {
+      // Here, not when it is made: its constructor gives it the app's title after that.
+      this.setTitle(TEST_COPY_TITLE)
       this.showInactive()
     }
   else
@@ -47,7 +49,6 @@ export const keepApart = (
       window[name] = nothing
 
   app.on("browser-window-created", (_, made) => {
-    made.setTitle(TEST_COPY_TITLE)
     made.on("page-title-updated", (event) => event.preventDefault())
     // A page nobody sees would stop drawing, and its buttons with it.
     made.webContents.setBackgroundThrottling(false)

@@ -64,6 +64,8 @@ const electron = () => {
     open: () => {
       const window = new BrowserWindow()
       created?.({}, window)
+      // Electron applies the constructor's title after it has told of the window.
+      window.title = "Loadpath"
       return { window, reveal: (name: Reveal) => void Reflect.get(window, name).call(window) }
     },
   }

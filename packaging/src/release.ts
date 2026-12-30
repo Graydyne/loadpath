@@ -328,8 +328,10 @@ const verifyMac = async (p: MacPlatform, host: Platform, signed: boolean): Promi
       // agents' configs it finds there.
       checks.push(
         ...(await withTempDir("loadpath-app-", async (root) => {
-          const app = join(mounted, "Contents", "MacOS", "Loadpath")
-          return openApp(testCopy(app, root, await freePort(), process.env), { timeoutMs: 180_000 })
+          const file = join(mounted, "Contents", "MacOS", "Loadpath")
+          return openApp(testCopy(file, root, await freePort(), process.env), {
+            timeoutMs: 180_000,
+          })
         })),
       )
     } finally {
