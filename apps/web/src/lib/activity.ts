@@ -1,4 +1,4 @@
-import { commandSpec } from "@loadpath/contracts"
+import { authorName, commandSpec, isPerson } from "@loadpath/contracts"
 import { tidyPartRefs } from "./format"
 import type { Author } from "@loadpath/contracts"
 import type { HistorySnapshot } from "../protocol/snapshot"
@@ -81,7 +81,7 @@ export function bylineOf(entry: HistorySnapshot): string {
   const what = tidyPartRefs(entry.change)
   // "Set" → "set", but an acronym or a name ("STEP", "Fixed-1") keeps its case.
   const lowered = /^[A-Z][a-z]/.test(what) ? what[0]?.toLowerCase() + what.slice(1) : what
-  return `${entry.author.name} ${lowered}`
+  return `${authorName(entry.author)} ${lowered}`
 }
 
 /**
@@ -132,14 +132,14 @@ export function shortByline(entry: HistorySnapshot): string {
   const end = ends.at(-1)
   if (end !== undefined) return `${full.slice(0, end)}.`
   const [verb = "", ...rest] = commandSpec(entry.cmd.cmd).doing.split(" ")
-  return `${entry.author.name} ${[PAST[verb] ?? verb, ...rest].join(" ")}.`
+  return `${authorName(entry.author)} ${[PAST[verb] ?? verb, ...rest].join(" ")}.`
 }
 
 /** How long the latest change stays news in the activity pill before the pill fades out. */
 export const PILL_SETTLE_MS = 5000
 
-/** Who the pill's sentence is about: an agent's spark, a person, or the history clock for runs. */
-type PillGlyph = "agent" | "person" | "history"
+/** Who the pill's sentence is about: an agent's spark, a person, a script, or the clock for runs. */
+type PillGlyph = "agent" | "person" | "script" | "history"
 
 export interface ActivityPill {
   readonly glyph: PillGlyph
@@ -151,7 +151,13 @@ export interface ActivityPill {
 
 const glyphOf = (item: ActivityItem | undefined): PillGlyph => {
   const author = item ? authorOf(item) : null
-  return author === null ? "history" : author.kind === "agent" ? "agent" : "person"
+  return author === null
+    ? "history"
+    : isPerson(author)
+      ? "person"
+      : author.kind === "agent"
+        ? "agent"
+        : "script"
 }
 
 /**

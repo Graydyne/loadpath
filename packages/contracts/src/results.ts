@@ -35,11 +35,46 @@ import { RunInfoSchema, runChangeSentence } from "./toolchain"
 // ---------------------------------------------------------------------------------------------
 // Authors and history
 
+/**
+ * Who made a change. "human": a person, in the Loadpath window. "agent": an AI agent, over the
+ * agent port or MCP. "script": the command line, whoever or whatever ran it. Which one it is comes
+ * from how the author is connected, never from what a client says. A rule asks `isPerson`, so a
+ * kind added later is refused what only a person may do.
+ */
 export const AuthorSchema = Schema.Struct({
-  kind: Schema.Literals(["human", "agent"]),
+  kind: Schema.Literals(["human", "agent", "script"]),
   name: Schema.NonEmptyString,
 }).annotate({ identifier: "Author" })
 export type Author = typeof AuthorSchema.Type
+
+/** A person: the only author who can approve, so the only one `approvedBy` can hold. */
+export const PersonSchema = Schema.Struct({
+  kind: Schema.Literal("human"),
+  name: Schema.NonEmptyString,
+}).annotate({ identifier: "Person" })
+export type Person = typeof PersonSchema.Type
+
+export const isPerson = (author: Author): author is Person => author.kind === "human"
+
+/** Who an unnamed script's changes are credited to. */
+export const COMMAND_LINE = "command line"
+
+/**
+ * An author's name wherever it stands without its kind. A script's says it is one ("Maya (script)"),
+ * so the name someone gave a script never reads as that person's own act.
+ */
+export const authorName = ({ kind, name }: Author): string =>
+  kind === "script" && name !== COMMAND_LINE ? `${name} (script)` : name
+
+/** What a client of the agent port may call itself: nothing it can send is a person. */
+export const AgentPortAuthorSchema = Schema.Struct({
+  kind: Schema.Literals(["agent", "script"]),
+  // The app calls the person at the window "You": as an agent's name, it would read as theirs.
+  name: Schema.NonEmptyString.check(
+    Schema.makeFilter((s) => !/^\s*you\s*$/i.test(s) || 'must not be "You"'),
+  ),
+}).annotate({ identifier: "AgentPortAuthor" })
+export type AgentPortAuthor = typeof AgentPortAuthorSchema.Type
 
 const IsoTimestamp = Schema.String.check(
   Schema.makeFilter((s) => !Number.isNaN(Date.parse(s)) || "must be an ISO 8601 timestamp"),
@@ -57,7 +92,7 @@ export const HistoryEntrySchema = Schema.Struct({
    */
   sentence: Schema.optionalKey(Schema.String),
   /** The person who accepted the change when an agent proposed it (proposal.accept). */
-  approvedBy: Schema.optionalKey(AuthorSchema),
+  approvedBy: Schema.optionalKey(PersonSchema),
 }).annotate({ identifier: "HistoryEntry" })
 export type HistoryEntry = typeof HistoryEntrySchema.Type
 

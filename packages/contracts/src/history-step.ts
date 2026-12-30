@@ -1,4 +1,4 @@
-import type { Author } from "./results"
+import { type Author, authorName } from "./results"
 
 /*
  * Undo and redo in words, for every client: the app's menus, palette and activity feed, and the
@@ -34,7 +34,7 @@ export const stepWords = (changes: readonly StepChange[], me: Author): string | 
   const what = lowerFirst(newest.change.replace(/\.$/, ""))
   const more = changes.length > 1 ? ` and ${CHANGES(changes.length - 1)}` : ""
   const others = [
-    ...new Set(changes.filter((c) => !sameAuthor(c.author, me)).map((c) => c.author.name)),
+    ...new Set(changes.filter((c) => !sameAuthor(c.author, me)).map((c) => authorName(c.author))),
   ]
   return `${what}${more}${others.length === 0 ? "" : ` (${others.join(", ")})`}`
 }
@@ -66,9 +66,9 @@ export const historyMoveSentence = (
 ): string => {
   const verb = direction === "undo" ? "undid" : "redid"
   const newest = changes.at(-1)
-  if (newest === undefined) return `${by.name} ${verb} a change`
+  if (newest === undefined) return `${authorName(by)} ${verb} a change`
   const others = [
-    ...new Set(changes.filter((c) => !sameAuthor(c.author, by)).map((c) => c.author.name)),
+    ...new Set(changes.filter((c) => !sameAuthor(c.author, by)).map((c) => authorName(c.author))),
   ]
   const [owner] = others
   const whose = others.length === 1 && owner !== undefined ? `${owner}'s ` : ""
@@ -79,5 +79,5 @@ export const historyMoveSentence = (
       : `${whose}${changes.length} changes`
   const more = changes.length > 1 ? ` and ${changes.length - 1} more` : ""
   const bracket = others.length > 1 ? ` (${others.join(", ")})` : ""
-  return `${by.name} ${verb} ${count}: ${what}${more}${bracket}`
+  return `${authorName(by)} ${verb} ${count}: ${what}${more}${bracket}`
 }

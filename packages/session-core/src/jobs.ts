@@ -9,6 +9,7 @@ import {
   loadpathError,
   percentOf,
   readsDuringJobText,
+  authorName,
 } from "@loadpath/contracts"
 import type { Study } from "@loadpath/study"
 import { Cause, Deferred, Effect, Exit, Fiber, Result } from "effect"
@@ -111,7 +112,7 @@ export const busyError = (job: Running): LoadpathError =>
 const runCancelled = (kind: JobKind, by: Author | null): LoadpathError =>
   loadpathError(
     "RunCancelled",
-    `The ${kind} was cancelled${by === null ? "" : ` by ${by.name}`}; the study and its last results are as they were.`,
+    `The ${kind} was cancelled${by === null ? "" : ` by ${authorName(by)}`}; the study and its last results are as they were.`,
     "Do not run it again on your own: ask the user whether to run it again.",
   )
 

@@ -23,6 +23,8 @@ import {
   hasUnsavedChanges,
   holdsNothing,
   isCommandName,
+  isHumanOnly,
+  isPerson,
   isProjectCommand,
   isRecord,
   isTabCommand,
@@ -33,6 +35,7 @@ import { agentsPaused } from "./agents.ts"
 import { type AppHost, noUpdates } from "./app-host.ts"
 import type { Blob } from "./blobs.ts"
 import type { Parked } from "./park.ts"
+import { personOnly } from "./person-only.ts"
 import { type ProjectTabs, projectCommand } from "./projects/commands.ts"
 import type { Library } from "./projects/library.ts"
 import { type Thumbnails, createThumbnails } from "./projects/thumbnails.ts"
@@ -544,7 +547,7 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
     ask: OwnTab,
     asker: Attachment,
   ): Promise<Result.Result<TabView, LoadpathError>> => {
-    if (paused !== null && ask.author.kind === "agent") return Result.fail(agentsPaused())
+    if (paused !== null) return Result.fail(agentsPaused())
     const host = options.tabs
     if (host === null) return Result.fail(Tabs.noTabs("A tab of its own"))
     let tab: Tab
@@ -683,14 +686,22 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
     }
   }
 
+  /** The author of a command answered here, unless they are paused: only people never are. */
+  const admitted = (input: unknown): Result.Result<Author, LoadpathError> =>
+    Result.flatMap(
+      decodeOrError(AuthorSchema, input, {
+        what: "author",
+        code: "InvalidAuthor",
+        example: { kind: "human", name: "Maya" },
+      }),
+      (author) =>
+        paused !== null && !isPerson(author) ? Result.fail(agentsPaused()) : Result.succeed(author),
+    )
+
   /** The app's update, from the app that lends it (AppHost); every other host has none. */
   const appUpdate = async (input: unknown, authorInput: unknown): Promise<CommandResult> => {
-    const author = decodeOrError(AuthorSchema, authorInput, {
-      what: "author",
-      code: "InvalidAuthor",
-    })
+    const author = admitted(authorInput)
     if (Result.isFailure(author)) return refused(author.failure)
-    if (paused !== null && author.success.kind === "agent") return refused(agentsPaused())
     const command = decodeCommand(input)
     if (Result.isFailure(command)) return refused(command.failure)
     const app = options.app
@@ -714,13 +725,8 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
     const cmd = isRecord(input) ? input["cmd"] : undefined
     if (cmd === "app.update") return appUpdate(input, authorInput)
     if (typeof cmd === "string" && cmd.startsWith("tab.")) {
-      const author = decodeOrError(AuthorSchema, authorInput, {
-        what: "author",
-        code: "InvalidAuthor",
-        example: { kind: "human", name: "Maya" },
-      })
+      const author = admitted(authorInput)
       if (Result.isFailure(author)) return refused(author.failure)
-      if (paused !== null && author.success.kind === "agent") return refused(agentsPaused())
       const command = decodeTab(input)
       if (Result.isFailure(command)) return refused(command.failure)
       const tab = command.success
@@ -732,18 +738,15 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
         : refused(answer.failure)
     }
     if (typeof cmd === "string" && cmd.startsWith("project.")) {
-      const author = decodeOrError(AuthorSchema, authorInput, {
-        what: "author",
-        code: "InvalidAuthor",
-        example: { kind: "human", name: "Maya" },
-      })
+      const author = admitted(authorInput)
       if (Result.isFailure(author)) return refused(author.failure)
-      if (paused !== null && author.success.kind === "agent") return refused(agentsPaused())
       const command = decodeProject(input)
       if (Result.isFailure(command)) return refused(command.failure)
+      const project = command.success
+      const no = personOnly(project.cmd, author.success)
+      if (no !== null) return refused(no)
       const host = projectTabs(pin)
       if (host === null) return refused(Tabs.noTabs(String(cmd)))
-      const project = command.success
       const answer = await (project.cmd === "project.list"
         ? projectCommand(host, project, author.success)
         : oneAtATime(() => projectCommand(host, project, author.success)))
@@ -950,6 +953,8 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
       }
       /** Why this connection may not send `cmd`: its own tab is gone, or a script's is all it has. */
       const barred = (cmd: unknown): LoadpathError | null => {
+        // Refused by who sends it, wherever it is sent (person-only.ts).
+        if (typeof cmd === "string" && isCommandName(cmd) && isHumanOnly(cmd)) return null
         if (attachment.own === null) return null
         const forTabs = typeof cmd === "string" && /^(tab|project|app)\./.test(cmd)
         if (forTabs) return attachment.own === "script" ? scriptHasOneTab(cmd) : null

@@ -6,9 +6,12 @@ import {
   type HistoryRedo,
   type HistoryUndo,
   type Imported,
+  type LoadpathError,
   type SetupCommand,
   type StudyApplied,
   type StudyApply,
+  isPerson,
+  loadpathError,
   stepError,
   ImportedSchema,
   HealedSchema,
@@ -216,6 +219,14 @@ export const healPart = (
   })
 }
 
+/** Why someone who is not a person may not redo a change a person approved: it was taken back. */
+const approvalTakenBack = (): LoadpathError =>
+  loadpathError(
+    "InvalidCommand",
+    "A person approved this change and it was undone since, so only a person can redo it.",
+    "Propose the change again (study.apply with propose), or ask the user to redo it in the Loadpath window.",
+  )
+
 /** How far a history.undo or history.redo moves. */
 const moveOf = (command: HistoryUndo | HistoryRedo): TimelineMove =>
   command.to === undefined ? { steps: command.steps ?? 1 } : { to: command.to }
@@ -231,6 +242,14 @@ export const moveHistory = (
     direction === "undo"
       ? undoMove(core.timeline, moveOf(command))
       : redoMove(core.timeline, moveOf(command))
+  // Redoing it would put the person's approval back without them.
+  if (
+    direction === "redo" &&
+    !isPerson(author) &&
+    Result.isSuccess(moved) &&
+    moved.success.entries.some((e) => e.approvedBy !== undefined)
+  )
+    return Result.fail(approvalTakenBack())
   return Result.map(moved, ({ timeline: next, entries }) => {
     moveTo(core, next)
     core.changed()

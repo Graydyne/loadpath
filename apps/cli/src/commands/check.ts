@@ -1,7 +1,7 @@
 import type { Host } from "@loadpath/tools"
 import { formatChecked } from "@loadpath/text"
 import { Result } from "effect"
-import { EXIT, HEADLESS_FLAG, defaultAuthor, report, start, toolFailure, usage } from "../cli.ts"
+import { EXIT, HEADLESS_FLAG, scriptAuthor, report, start, toolFailure, usage } from "../cli.ts"
 import { openStudy } from "../place.ts"
 
 const CHECK_HELP = `Usage: loadpath check <study.loadpath.json> [--json | --human]
@@ -25,7 +25,7 @@ export const check = async (argv: readonly string[], host: Host): Promise<number
       usage("loadpath check needs a study file.", "Run `loadpath check --help` for the usage."),
     )
   }
-  const author = defaultAuthor(undefined)
+  const author = scriptAuthor()
   const study = await openStudy(host, {
     command: "check",
     file,

@@ -1,4 +1,4 @@
-import { formatDateTime } from "@loadpath/contracts"
+import { authorName, formatDateTime } from "@loadpath/contracts"
 import { STALE_CHANGED } from "@loadpath/study"
 import type { Author, UpAxis } from "@loadpath/contracts"
 import {
@@ -332,7 +332,7 @@ function Who({ author }: { author: Author | null }) {
   if (author === null) return <span className="text-dim">Default</span>
   return (
     <span className="inline-flex items-center gap-1.5">
-      <AuthorBadge author={author} /> {author.name}
+      <AuthorBadge author={author} /> {authorName(author)}
     </span>
   )
 }
@@ -467,7 +467,7 @@ function Notes({ notes }: { notes: ReportModel["notes"] }) {
                 {n.text}
                 {n.replies.map((r, i) => (
                   <p key={i} className="mt-1">
-                    {r.author.name}: {r.text}
+                    {authorName(r.author)}: {r.text}
                   </p>
                 ))}
               </TableCell>
@@ -591,7 +591,7 @@ export function ReportToolbar({ onBack, exportMenu, openedBy }: ReportToolbarPro
       {openedBy === null ? null : (
         <span className="ml-2 flex items-center gap-1.5 text-sm">
           <AuthorBadge author={openedBy} focusable={false} />
-          {openedBy.name} opened the report
+          {authorName(openedBy)} opened the report
         </span>
       )}
       <span className="flex-1" />

@@ -18,6 +18,7 @@ import {
   summaryRunChange,
   tidyNumbers,
   toolchainRows,
+  isPerson,
 } from "@loadpath/contracts"
 import { type HeadlineParts, splitHeadline } from "@loadpath/study"
 import { REPORT_SECTIONS } from "./analysis-sections"
@@ -697,12 +698,10 @@ function setUpBy(input: ReportModelInput, rows: readonly ReportSetupRow[]): stri
   ]
   const seen = new Map<string, Author>()
   for (const a of authors) seen.set(`${a.kind}:${a.name}`, a)
-  const named = [...seen.values()].toSorted((a, b) =>
-    a.kind === b.kind ? 0 : a.kind === "human" ? -1 : 1,
-  )
+  const named = [...seen.values()].toSorted((a, b) => Number(isPerson(b)) - Number(isPerson(a)))
   return named.length === 0
     ? "Not recorded"
-    : andList(named.map((a) => `${a.name} (${a.kind === "agent" ? "agent" : "person"})`))
+    : andList(named.map((a) => `${a.name} (${isPerson(a) ? "person" : a.kind})`))
 }
 
 const field = (label: string, value: string, code = false): ReportField => ({ label, value, code })

@@ -5,7 +5,7 @@ import { Result } from "effect"
 import {
   EXIT,
   HEADLESS_FLAG,
-  defaultAuthor,
+  scriptAuthor,
   report as fail,
   start,
   toolFailure,
@@ -54,7 +54,7 @@ export const converge = async (argv: readonly string[], host: Host): Promise<num
   const study = await openStudy(host, {
     command: "converge",
     file,
-    author: defaultAuthor(undefined),
+    author: scriptAuthor(),
     headless: values.headless === true,
     out,
   })

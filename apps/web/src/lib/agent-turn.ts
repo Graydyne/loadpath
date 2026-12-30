@@ -1,4 +1,4 @@
-import type { Author } from "@loadpath/contracts"
+import { type Author, isPerson } from "@loadpath/contracts"
 import type { StudySnapshot } from "../protocol"
 
 /**
@@ -30,7 +30,7 @@ export function agentTurnAfter(
   const seen = new Set(prev?.history.map((h) => h.id))
   const fresh = next.history.filter((h) => !seen.has(h.id))
   if (fresh.length === 0) return turn
-  if (fresh.some((h) => h.author.kind !== "agent")) return new Set()
+  if (fresh.some((h) => isPerson(h.author))) return new Set()
   return new Set([...turn, ...changedRows(prev, next)])
 }
 
@@ -50,7 +50,7 @@ export function agentWorkingNow(i: {
   return i.playing || i.agentJob || i.sinceLastMs < AGENT_BUSY_MS
 }
 
-/** Whether the running job is the agent's: its run events name an agent as its author. */
+/** Whether the running job is an agent's or a script's: its run events name no person. */
 export function isAgentJob(run: { readonly state: string; readonly by?: Author }): boolean {
-  return run.state === "running" && run.by?.kind === "agent"
+  return run.state === "running" && run.by !== undefined && !isPerson(run.by)
 }

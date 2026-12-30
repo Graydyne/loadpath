@@ -170,6 +170,13 @@ export const entries: GalleryEntry[] = [
     render: () => <AuthorBadge author={{ kind: "human", name: "You" }} />,
   },
   {
+    id: "author-badge-script",
+    area: "chrome",
+    component: "AuthorBadge",
+    state: "script",
+    render: () => <AuthorBadge author={{ kind: "script", name: "Maya" }} />,
+  },
+  {
     id: "agent-mark-rest",
     area: "chrome",
     component: "AgentMark",

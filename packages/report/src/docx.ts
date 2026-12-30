@@ -1,4 +1,4 @@
-import { type Author, unitRatio } from "@loadpath/contracts"
+import { type Author, unitRatio, authorName } from "@loadpath/contracts"
 import {
   AlignmentType,
   BorderStyle,
@@ -121,7 +121,7 @@ const authorRuns = (a: Author | null): Run[] =>
           { text: a.name, bold: true, color: AGENT },
           { text: " (agent)", color: AGENT },
         ]
-      : [{ text: a.name, bold: true }]
+      : [{ text: authorName(a), bold: true }]
 
 // ---------------------------------------------------------------------------------------------
 // Tables
@@ -465,7 +465,10 @@ function notes(n: ReportDocument["notes"], w: number): Block[] {
           {
             runs: [
               r.text,
-              ...r.replies.map((x) => ({ text: ` ${x.author.name}: ${x.text}`, color: DIM })),
+              ...r.replies.map((x) => ({
+                text: ` ${authorName(x.author)}: ${x.text}`,
+                color: DIM,
+              })),
             ],
           },
           { runs: authorRuns(r.by) },

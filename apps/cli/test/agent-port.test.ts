@@ -43,7 +43,13 @@ const loadpathServer = async () => {
     printPdf: () => Promise.reject(new Error("No PDFs here.")),
     paper: "A4",
   })
-  const server = await startServer({ session, port: 0, token: "secret", connector: null })
+  const server = await startServer({
+    session,
+    port: 0,
+    token: "secret",
+    connector: null,
+    actsAs: "agent",
+  })
   cleanups.push(() => session.close())
   cleanups.push(() => server.close())
   return server.port

@@ -6,7 +6,7 @@ import { Result } from "effect"
 import {
   EXIT,
   HEADLESS_FLAG,
-  defaultAuthor,
+  scriptAuthor,
   report as fail,
   start,
   toolFailure,
@@ -65,7 +65,7 @@ export const reportIssue = async (argv: readonly string[], host: Host): Promise<
   const made = await newStudy(host, {
     command: "report-issue",
     file: path,
-    author: defaultAuthor(undefined),
+    author: scriptAuthor(),
     headless: values.headless === true,
     out,
     see: "Open the study file in Loadpath to see it.",

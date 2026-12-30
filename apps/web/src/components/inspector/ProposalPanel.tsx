@@ -1,5 +1,5 @@
 import { useId, useState } from "react"
-import { PROPOSAL_REASON_MAX, plural } from "@loadpath/contracts"
+import { PROPOSAL_REASON_MAX, plural, authorName } from "@loadpath/contracts"
 import { AgentMark } from "@/components/common/AgentMark"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
@@ -45,7 +45,7 @@ function ProposalView({
   history: number
   answer: Parameters<typeof ProposalPanel>[0]["answer"]
 }) {
-  const agent = p.by.name
+  const agent = authorName(p.by)
   const dismiss = useUi((s) => s.dismissProposal)
   const rejecting = useUi((s) => s.rejecting === p.id)
   const askReason = useUi((s) => s.askRejectReason)

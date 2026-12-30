@@ -1,7 +1,7 @@
 import { Result, Schema } from "effect"
 import { AppVersionMismatch, LoadpathErrorReplySchema } from "./errors"
 import { FaceIdSchema, ItemIdSchema } from "./geometry"
-import { AuthorSchema, CommandResultSchema, SessionEventSchema } from "./results"
+import { AgentPortAuthorSchema, CommandResultSchema, SessionEventSchema } from "./results"
 import { StudySnapshotSchema } from "./snapshot"
 import { type TabsView, TabViewSchema, TabsViewSchema } from "./tabs"
 
@@ -54,8 +54,8 @@ export type ViewerReport = typeof ViewerReportSchema.Type
  * script, or a one-shot command on a study. Without, it is an ordinary empty tab.
  */
 export const OwnTabSchema = Schema.Struct({
-  /** Who asks: an agent is refused while the person has paused agents. */
-  author: AuthorSchema,
+  /** Who asks: refused while the person has paused agents. */
+  author: AgentPortAuthorSchema,
   script: Schema.NullOr(
     Schema.Struct({
       /** The script or study file, absolute: running it again takes its tab again. */
@@ -86,7 +86,7 @@ const NoParams = Schema.Undefined
  * together. packages/contracts/test/rpc-protocol.test.ts keeps the fingerprint of the shapes this
  * number stands for and fails until both move together.
  */
-export const RPC_PROTOCOL = 19
+export const RPC_PROTOCOL = 20
 
 /**
  * What an app answers `hello` with: its Loadpath version, its RPC_PROTOCOL, and the command that
@@ -105,8 +105,9 @@ export const RPC_METHODS = {
   /** The first call on every connection: which version and protocol the app speaks. */
   hello: { params: NoParams, result: AppHelloSchema },
   /**
-   * Run one command as `author`. Both stay unknown here: the session decodes them, so a bad
-   * command is an InvalidCommand reply with its fix, not a JSON-RPC error.
+   * Run one command as `author`. Both stay unknown here: they are decoded where a bad one is an
+   * InvalidCommand or InvalidAuthor reply with its fix, not a JSON-RPC error. The agent port
+   * decodes the author with AgentPortAuthorSchema, so a client of it cannot say it is a person.
    */
   execute: {
     params: Schema.Struct({ command: Schema.Unknown, author: Schema.Unknown }),
@@ -150,6 +151,20 @@ export const RPC_METHODS = {
   },
 } as const
 
+/**
+ * Methods that speak for the person at the window: what they picked, that they moved the camera,
+ * and their answer to the restore prompt. The agent port answers them with RPC_ERROR.personOnly.
+ */
+export const PERSON_ONLY_METHODS = [
+  "select",
+  "viewer",
+  "recoveryRestore",
+  "recoveryDiscard",
+] as const satisfies readonly (keyof typeof RPC_METHODS)[]
+
+export const isPersonOnlyMethod = (name: RpcMethod): boolean =>
+  (PERSON_ONLY_METHODS as readonly RpcMethod[]).includes(name)
+
 export type RpcMethods = typeof RPC_METHODS
 export type RpcMethod = keyof RpcMethods
 export type RpcParams<M extends RpcMethod> = RpcMethods[M]["params"]["Type"]
@@ -164,6 +179,8 @@ export const RPC_ERROR = {
   methodNotFound: -32601,
   invalidParams: -32602,
   internal: -32603,
+  /** Loadpath's own: the method is the window's, not the agent port's. */
+  personOnly: -32001,
 } as const
 
 const JsonRpc = Schema.Literal("2.0")

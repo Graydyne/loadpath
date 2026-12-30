@@ -85,6 +85,26 @@ describe("writing, by default", () => {
   })
 })
 
+describe("a script", () => {
+  const script = { kind: "script", name: "Maya" } as const
+
+  it("has an agent's limits in the app", async () => {
+    const { session } = limited()
+    const path = join(tempDir("loadpath-folders-outside-"), "s.loadpath.json")
+    const error = await fail(session, { cmd: "study.save", path }, script)
+    expect(error.code).toBe("PathOutsideStudy")
+    expect(existsSync(path)).toBe(false)
+  })
+
+  it("has none in the command line's own process, where an agent still has", async () => {
+    const { session } = limited({ scriptFiles: "any" })
+    const path = join(tempDir("loadpath-folders-outside-"), "s.loadpath.json")
+    await fail(session, { cmd: "study.save", path }, claude)
+    await ok(session, { cmd: "study.save", path }, script)
+    expect(existsSync(path)).toBe(true)
+  })
+})
+
 describe("a company's write limit", () => {
   it("lets agents write only in its folders, replacing the study folder", async () => {
     const studies = tempDir("loadpath-folders-studies-")
