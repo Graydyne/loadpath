@@ -122,15 +122,17 @@ describe("where each client keeps its servers", () => {
     )
   })
 
-  it("gives GUI clients absolute paths, terminal clients the command on PATH", () => {
+  // Codex and Claude Code have desktop apps that read the same config as their terminal commands,
+  // and an app opened from the Dock has no login-shell PATH: a bare "loadpath" was not found there.
+  it("gives clients the Dock may start absolute paths, a terminal-only one the command on PATH", () => {
     const source = { command: "/bin/node", args: ["/x/loadpath.js"] }
-    expect(launchFor("claude", true, source, "darwin")).toEqual(LAUNCH)
+    expect(launchFor("gemini", true, source, "darwin")).toEqual(LAUNCH)
     expect(launchFor("codex", false, source, "darwin")).toEqual({
       command: "/bin/node",
       args: ["/x/loadpath.js", "mcp"],
     })
-    expect(launchFor("cursor", true, source, "darwin").command).toBe("/bin/node")
-    expect(launchFor("claude-desktop", true, source, "darwin").command).toBe("/bin/node")
+    for (const client of ["claude", "claude-desktop", "codex", "cursor"] as const)
+      expect(launchFor(client, true, source, "darwin").command, client).toBe("/bin/node")
   })
 
   // Inside the app the CLI was started by its launcher, through the link on PATH: GUI clients get
@@ -150,7 +152,7 @@ describe("where each client keeps its servers", () => {
       command: "/Users/maya/.local/bin/loadpath",
       args: ["mcp"],
     })
-    expect(launchFor("codex", false, app, "darwin")).toEqual({
+    expect(launchFor("codex", true, app, "darwin")).toEqual({
       command: "/Users/maya/.local/bin/loadpath",
       args: ["mcp"],
     })
@@ -177,7 +179,7 @@ describe("where each client keeps its servers", () => {
       command: "cmd",
       args: ["/d", "/c", cmd, "mcp"],
     })
-    expect(launchFor("claude", true, app, "win32")).toEqual({
+    expect(launchFor("gemini", true, app, "win32")).toEqual({
       command: "cmd",
       args: ["/d", "/c", "loadpath", "mcp"],
     })
@@ -188,7 +190,7 @@ describe("where each client keeps its servers", () => {
       args: ["C:\\x\\loadpath.js", "mcp"],
     })
     // Elsewhere nothing is wrapped.
-    expect(launchFor("claude", true, app, "linux")).toEqual(LAUNCH)
+    expect(launchFor("gemini", true, app, "linux")).toEqual(LAUNCH)
   })
 })
 

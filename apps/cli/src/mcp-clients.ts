@@ -47,7 +47,10 @@ const joinOn = (m: Machine): typeof posix.join => (m.platform === "win32" ? win3
 
 interface ClientInfo {
   readonly label: string
-  /** Started from the Dock or Start menu: no login-shell PATH, so give absolute paths. */
+  /**
+   * An app opened from the Dock or Start menu reads this config: it has no login-shell PATH, so
+   * give absolute paths. That includes a terminal client whose desktop app shares its config.
+   */
   readonly gui: boolean
   readonly path: (m: Machine) => string
   /** Paths whose presence says the client is on this computer: its folders, its app. */
@@ -75,7 +78,8 @@ const codexHome = (m: Machine) => m.env["CODEX_HOME"] ?? joinOn(m)(m.home, ".cod
 export const CLIENT_INFO: Readonly<Record<Client, ClientInfo>> = {
   claude: {
     label: "Claude Code",
-    gui: false,
+    // The desktop app's Code tab reads ~/.claude.json too (code.claude.com/docs/en/desktop).
+    gui: true,
     // User scope: the top-level mcpServers of ~/.claude.json (or of $CLAUDE_CONFIG_DIR/.claude.json).
     path: (m) => joinOn(m)(claudeDir(m), ".claude.json"),
     markers: (m) => [joinOn(m)(claudeDir(m), ".claude.json"), joinOn(m)(m.home, ".claude")],
@@ -103,7 +107,8 @@ export const CLIENT_INFO: Readonly<Record<Client, ClientInfo>> = {
   },
   codex: {
     label: "Codex",
-    gui: false,
+    // The ChatGPT desktop app shares this file (learn.chatgpt.com/docs/extend/mcp).
+    gui: true,
     path: (m) => joinOn(m)(codexHome(m), "config.toml"),
     markers: (m) => [codexHome(m)],
     format: "toml",
@@ -128,8 +133,8 @@ export const clientFound = (
 ): boolean => CLIENT_INFO[client].markers(machine).some(exists)
 
 /**
- * The launch for one client. Terminal clients run `loadpath mcp` when `loadpath` is on PATH;
- * GUI clients, and any client when it is not, get the command that started this CLI by absolute
+ * The launch for one client. Terminal-only clients run `loadpath mcp` when `loadpath` is on PATH;
+ * clients the Dock may start, and any client when it is not, get the command that started this CLI by absolute
  * path: the app's `loadpath` link or launcher (valid across app updates), or Node and the
  * checkout's script.
  */

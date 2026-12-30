@@ -293,6 +293,22 @@ const mcpClients = (machine: Machine): Check[] => {
       continue
     }
     const missing = missingParts(launch, machine)
+    // On Windows, apps get the user's PATH however they are opened.
+    if (
+      missing.length === 0 &&
+      CLIENT_INFO[client].gui &&
+      machine.platform !== "win32" &&
+      !isAbsolute(launch.command)
+    ) {
+      checks.push(
+        warn(
+          id,
+          `${label} starts \`${launch.command}\` by name. That works from a terminal, but an app opened from the Dock or a launcher may not find it, and then has no Loadpath.`,
+          `${setup} It writes the command's full path.`,
+        ),
+      )
+      continue
+    }
     const shown = [launch.command, ...launch.args].join(" ")
     checks.push(
       missing.length === 0

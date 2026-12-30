@@ -235,9 +235,28 @@ describe("loadpath doctor", () => {
     mkdirSync(join(env.machine.home, ".codex"))
     writeFileSync(
       join(env.machine.home, ".codex", "config.toml"),
-      '[mcp_servers.loadpath]\ncommand = "loadpath"\nargs = ["mcp"]\n',
+      `[mcp_servers.loadpath]\ncommand = "${join(env.machine.env["PATH"] ?? "", "loadpath")}"\nargs = ["mcp"]\n`,
     )
     expect(byId(await runDoctor(env), "mcp:codex").status).toBe("pass")
+  })
+
+  it("warns of a bare command that a client opened from the Dock could not find", async () => {
+    const env = healthy()
+    for (const dir of [".codex", ".gemini"]) mkdirSync(join(env.machine.home, dir))
+    writeFileSync(
+      join(env.machine.home, ".codex", "config.toml"),
+      '[mcp_servers.loadpath]\ncommand = "loadpath"\nargs = ["mcp"]\n',
+    )
+    const entry = { mcpServers: { loadpath: { command: "loadpath", args: ["mcp"] } } }
+    writeFileSync(join(env.machine.home, ".gemini", "settings.json"), JSON.stringify(entry))
+    const checks = await runDoctor(env)
+    expect(byId(checks, "mcp:codex")).toMatchObject({
+      status: "warn",
+      message: expect.stringContaining("Dock"),
+      fix: expect.stringContaining("loadpath mcp setup codex"),
+    })
+    // Only ever started from a terminal, which has the PATH.
+    expect(byId(checks, "mcp:gemini").status).toBe("pass")
   })
 
   it("warns when no server is running, and fails one that does not answer", async () => {
