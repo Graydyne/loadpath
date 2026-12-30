@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest"
 import {
   DEFAULT_PREFS,
   decodePrefs,
+  prefsWritten,
   projectsFolderOf,
   readPrefs,
   writePrefs,
@@ -20,6 +21,7 @@ describe("preferences", () => {
       skippedUpdate: null,
       standardsFile: null,
       agentFolders: { read: null, write: null },
+      window: null,
     })
   })
 
@@ -31,6 +33,15 @@ describe("preferences", () => {
     ["a relative projects folder", { projectsFolder: "Documents/Loadpath" }],
     ["a skipped update that is not a version", { skippedUpdate: "latest" }],
     ["a relative standards file", { standardsFile: "loadpath.standards.json" }],
+    ["a window with no size", { window: { x: 0, y: 0, width: 0, height: 600, state: "normal" } }],
+    [
+      "a window in an unknown state",
+      { window: { x: 0, y: 0, width: 800, height: 600, state: "tiny" } },
+    ],
+    [
+      "a window placed nowhere",
+      { window: { x: null, y: 0, width: 800, height: 600, state: "normal" } },
+    ],
     ["a relative agent folder", { agentFolders: { read: ["Parts"], write: null } }],
   ])("decodes %s as the defaults", (_label, raw) => {
     expect(decodePrefs(raw)).toEqual(DEFAULT_PREFS)
@@ -54,9 +65,18 @@ describe("preferences", () => {
       skippedUpdate: "0.3.0-beta.1",
       standardsFile: "/Users/maya/Work/acme/loadpath.standards.json",
       agentFolders: { read: ["/Users/maya/Parts"], write: ["/Users/maya/Studies"] },
+      window: { x: -1200, y: 25, width: 756, height: 870, state: "zoomed" },
     } as const
     await writePrefs(file, prefs)
     expect(await readPrefs(file)).toEqual(prefs)
+  })
+
+  it("ends as the last of several changes written together", async () => {
+    const file = await tempFile()
+    const themes = ["light", "dark", "light", "dark", "light"] as const
+    for (const theme of themes) void writePrefs(file, { ...DEFAULT_PREFS, theme })
+    await prefsWritten()
+    expect((await readPrefs(file)).theme).toBe("light")
   })
 
   it("keeps projects in the folder the person chose, unless the launch fixes one", () => {
@@ -66,6 +86,7 @@ describe("preferences", () => {
       skippedUpdate: null,
       standardsFile: null,
       agentFolders: { read: null, write: null },
+      window: null,
     } as const
     const launch = { workDir: "/Users/maya/Documents/Loadpath", projectsFixed: false }
     expect(projectsFolderOf(launch, DEFAULT_PREFS)).toBe("/Users/maya/Documents/Loadpath")
@@ -85,6 +106,7 @@ describe("preferences", () => {
       skippedUpdate: null,
       standardsFile: null,
       agentFolders: { read: null, write: null },
+      window: null,
     })
     await writePrefs(file, prefs)
     expect(JSON.parse(await readFile(file, "utf8"))).toEqual({
@@ -93,6 +115,7 @@ describe("preferences", () => {
       skippedUpdate: null,
       standardsFile: null,
       agentFolders: { read: null, write: null },
+      window: null,
     })
   })
 })

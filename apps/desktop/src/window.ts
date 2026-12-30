@@ -2,9 +2,11 @@ import { existsSync } from "node:fs"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 import { currentOs } from "@loadpath/tools"
+import { MIN_WINDOW } from "@loadpath/contracts/desktop"
 import { BrowserWindow, type Session, app, net, protocol, shell } from "electron"
 import { windowChrome } from "./chrome.ts"
 import type { Theme } from "./prefs.ts"
+import type { Placement } from "./window-place.ts"
 import {
   APP_SCHEME,
   type RendererSource,
@@ -78,12 +80,15 @@ export const hardenSessions = (session: Session, source: RendererSource) => {
   })
 }
 
-export const createMainWindow = (source: RendererSource, theme: Theme): BrowserWindow => {
+export const createMainWindow = (
+  source: RendererSource,
+  theme: Theme,
+  { bounds, state }: Placement,
+): BrowserWindow => {
   const window = new BrowserWindow({
-    width: 1440,
-    height: 900,
-    minWidth: 960,
-    minHeight: 600,
+    ...bounds,
+    minWidth: MIN_WINDOW.width,
+    minHeight: MIN_WINDOW.height,
     show: false,
     title: "Loadpath",
     ...windowChrome(currentOs().name, theme),
@@ -97,7 +102,12 @@ export const createMainWindow = (source: RendererSource, theme: Theme): BrowserW
       spellcheck: false,
     },
   })
-  window.once("ready-to-show", () => window.show())
+  window.once("ready-to-show", () => {
+    // Zoomed first: maximize also shows the window, so it never appears small and then grows.
+    if (state === "zoomed") window.maximize()
+    window.show()
+    if (state === "fullScreen") window.setFullScreen(true)
+  })
   void window.loadURL(rendererEntry(source))
   return window
 }

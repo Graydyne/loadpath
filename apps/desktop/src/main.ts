@@ -15,7 +15,17 @@ import {
   runHost,
 } from "@loadpath/tools"
 import { Result } from "effect"
-import { BrowserWindow, Menu, app, dialog, ipcMain, nativeTheme, session, shell } from "electron"
+import {
+  BrowserWindow,
+  Menu,
+  app,
+  dialog,
+  ipcMain,
+  nativeTheme,
+  screen,
+  session,
+  shell,
+} from "electron"
 import { enablePressableControls, keepCoveredWindowLive } from "./accessibility.ts"
 import {
   type Connections,
@@ -30,13 +40,14 @@ import { type LaunchConfig, parseLaunch } from "./launch.ts"
 import { commandLineTool } from "./command-line-tool.ts"
 import { transientLocation } from "./command-link.ts"
 import { buildMenu } from "./menu.ts"
-import { projectsFolderOf, readPrefs, writePrefs } from "./prefs.ts"
+import { prefsWritten, projectsFolderOf, readPrefs, writePrefs } from "./prefs.ts"
 import { isRendererUrl, serverAllowedOrigins } from "./protocol.ts"
 import { electronPrinter } from "./pdf.ts"
 import { startCore } from "./server.ts"
 import { followSolves, solving } from "./solves.ts"
 import { type UnsavedPrompt, createUnsavedGuard } from "./unsaved.ts"
 import { createMainWindow, hardenSessions, registerAppScheme } from "./window.ts"
+import { followPlace, placeWindow } from "./window-place.ts"
 import { electronUpdater, systemClock } from "./updates/electron.ts"
 import { fakeUpdater } from "./updates/fake.ts"
 import { checkDialog } from "./updates/check-dialog.ts"
@@ -177,7 +188,11 @@ const run = async (config: LaunchConfig, host: Host) => {
         },
         unsaved,
       }),
-    beforeRestart: () => keepTabs(core.workspace, restartTabs),
+    beforeRestart: async () => {
+      savePlace?.()
+      await prefsWritten()
+      await keepTabs(core.workspace, restartTabs)
+    },
     skipped: () => prefs.skippedUpdate,
     skip: (version) => {
       prefs = { ...prefs, skippedUpdate: version }
@@ -433,7 +448,24 @@ const run = async (config: LaunchConfig, host: Host) => {
   applyMenu()
 
   let closing = false
-  const window = createMainWindow(config.renderer, prefs.theme)
+  /** Saves where the window is now, if that has changed since the last save. */
+  let savePlace: (() => void) | null = null
+  // It opens where it was last (window-place.ts); the main display comes first.
+  const openWindow = () => {
+    const main = screen.getPrimaryDisplay()
+    const others = screen.getAllDisplays().filter((d) => d.id !== main.id)
+    const opened = createMainWindow(
+      config.renderer,
+      prefs.theme,
+      placeWindow(prefs.window, [main, ...others]),
+    )
+    savePlace = followPlace(opened, (place) => {
+      prefs = { ...prefs, window: place }
+      void writePrefs(prefsFile, prefs)
+    })
+    return opened
+  }
+  const window = openWindow()
   nativeTheme.themeSource = prefs.theme
 
   handle("setTheme", (theme) => {
@@ -527,7 +559,7 @@ const run = async (config: LaunchConfig, host: Host) => {
   if (config.screenshot !== null) screenshotAndQuit(window, config.screenshot)
 
   app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) createMainWindow(config.renderer, prefs.theme)
+    if (BrowserWindow.getAllWindows().length === 0) openWindow()
     else if (!window.isDestroyed() && !window.isVisible()) window.show()
   })
   app.on("window-all-closed", () => {
@@ -538,7 +570,8 @@ const run = async (config: LaunchConfig, host: Host) => {
     closing = true
     event.preventDefault()
     // Saved changes delete the recovery copy; unanswered ones (a signal) keep it for next launch.
-    void Promise.all(core.workspace.sessions().map((s) => s.recovery.flush()))
+    savePlace?.()
+    void Promise.all([prefsWritten(), ...core.workspace.sessions().map((s) => s.recovery.flush())])
       .catch(() => undefined)
       .then(() => core.close())
       .catch(() => undefined)

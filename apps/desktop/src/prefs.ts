@@ -9,6 +9,16 @@ export type Theme = typeof ThemeSchema.Type
 
 const AbsolutePath = Schema.String.check(Schema.makeFilter((p: string) => isAbsolute(p)))
 
+/** Where the window was: its bounds when neither zoomed nor full screen, and which it was. */
+const WindowPlaceSchema = Schema.Struct({
+  x: Schema.Int,
+  y: Schema.Int,
+  width: Schema.Int.check(Schema.isGreaterThan(0)),
+  height: Schema.Int.check(Schema.isGreaterThan(0)),
+  state: Schema.Literals(["normal", "zoomed", "fullScreen"]),
+})
+export type WindowPlace = typeof WindowPlaceSchema.Type
+
 const PrefsSchema = Schema.Struct({
   /** The UI theme, so the window's first paint matches it (no white flash). */
   theme: ThemeSchema,
@@ -30,6 +40,8 @@ const PrefsSchema = Schema.Struct({
     read: Schema.NullOr(Schema.Array(AbsolutePath)),
     write: Schema.NullOr(Schema.Array(AbsolutePath)),
   }),
+  /** Where the window was when it last moved; null: it has not (window-place.ts). */
+  window: Schema.NullOr(WindowPlaceSchema),
 })
 export type Prefs = typeof PrefsSchema.Type
 
@@ -39,6 +51,7 @@ export const DEFAULT_PREFS: Prefs = {
   skippedUpdate: null,
   standardsFile: null,
   agentFolders: { read: null, write: null },
+  window: null,
 }
 
 /**
@@ -74,6 +87,7 @@ export const decodePrefs = (raw: unknown): Prefs => {
       "agentFolders",
       DEFAULT_PREFS.agentFolders,
     ),
+    window: field(PrefsSchema.fields.window, "window", DEFAULT_PREFS.window),
   }
 }
 
@@ -97,9 +111,23 @@ export const readPrefs = async (file: string): Promise<Prefs> => {
   }
 }
 
-/** Write through a temp file and rename, so a crash never leaves half a file behind. */
-export const writePrefs = async (file: string, prefs: Prefs): Promise<void> => {
-  const tmp = `${file}.${process.pid}.tmp`
-  await writeFile(tmp, `${JSON.stringify(prefs, null, 2)}\n`, "utf8")
-  await rename(tmp, file)
+/** The write under way, if any: the next one starts after it. */
+let writing: Promise<void> = Promise.resolve()
+
+/**
+ * Write through a temp file and rename, so a crash never leaves half a file behind; one write at a
+ * time, so two changes together (the theme while the window moves) end as the later one.
+ */
+export const writePrefs = (file: string, prefs: Prefs): Promise<void> => {
+  const write = async () => {
+    const tmp = `${file}.${process.pid}.tmp`
+    await writeFile(tmp, `${JSON.stringify(prefs, null, 2)}\n`, "utf8")
+    await rename(tmp, file)
+  }
+  const written = writing.then(write)
+  writing = written.catch(() => undefined)
+  return written
 }
+
+/** Settles once every write asked for so far has ended, written or not. */
+export const prefsWritten = (): Promise<void> => writing
