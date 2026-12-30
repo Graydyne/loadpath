@@ -4,7 +4,7 @@ import { homedir } from "node:os"
 import { basename, join } from "node:path"
 import { applicationsOf } from "@loadpath/cli/mcp-clients"
 import { loadpathError, releaseNotesUrl } from "@loadpath/contracts"
-import { AGENT_PORT, type Bootstrap } from "@loadpath/contracts/desktop"
+import type { Bootstrap } from "@loadpath/contracts/desktop"
 import { envFolderLimits, mergeFolderLimits, paperFor, tabTitle } from "@loadpath/server"
 import {
   type Host,
@@ -194,7 +194,7 @@ const run = async (config: LaunchConfig, host: Host) => {
     connector: config.connector,
     tools,
     allowedOrigins: serverAllowedOrigins(config.renderer),
-    agentPort: AGENT_PORT,
+    agentPort: config.agentPort,
     tokenDir: app.getPath("userData"),
     recoveryDir: join(app.getPath("userData"), "recovery"),
     printPdf: electronPrinter,
@@ -463,7 +463,7 @@ const run = async (config: LaunchConfig, host: Host) => {
   })
   // Closing the window or quitting with unsaved changes asks Save, Don't Save or Cancel first.
   const unsaved = createUnsavedGuard({
-    sessions: core.workspace.sessions,
+    sessions: () => core.workspace.kept().map((tab) => tab.session),
     workDir: config.workDir,
     prompt: electronPrompt(() => (window.isDestroyed() ? null : window)),
   })

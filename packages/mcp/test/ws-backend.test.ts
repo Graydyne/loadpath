@@ -1,5 +1,6 @@
-import { AgentTokenMissing, NO_SELECTION, RPC_PROTOCOL } from "@loadpath/contracts"
-import { LOADPATH_VERSION } from "@loadpath/server"
+import { AgentTokenMissing, NO_SELECTION, type OwnTab, RPC_PROTOCOL } from "@loadpath/contracts"
+import { tempDir, whenDone } from "@loadpath/temp/testing"
+import { LOADPATH_VERSION, createWorkspace, startServer } from "@loadpath/server"
 import { Result, Schema } from "effect"
 import { afterEach, describe, expect, it } from "vitest"
 import { WebSocketServer } from "ws"
@@ -183,4 +184,55 @@ describe("the bridge to the app", () => {
     expect(Result.isSuccess(await backend.selection())).toBe(true)
     await backend.close()
   })
+})
+
+/** A real app's tabs and server; `cut` drops every connection, as an app quitting does. */
+const realApp = async (ask: OwnTab) => {
+  const workspace = createWorkspace({ workDir: tempDir("loadpath-own-tab-") })
+  whenDone(workspace.close)
+  const serve = (port: number) => startServer({ workspace, port, token: "t", connector: null })
+  let server = await serve(0)
+  whenDone(() => server.close())
+  const backend = bridgeTo(server.url)
+  whenDone(backend.close)
+  expect(Result.isSuccess(await backend.ownTab(ask))).toBe(true)
+  return {
+    workspace,
+    backend,
+    restart: async () => {
+      await server.close()
+      server = await serve(server.port)
+    },
+  }
+}
+const named = (n: string) => ({ cmd: "study.set", name: n }) as const
+
+describe("a tab of the connection's own", () => {
+  const agent = { kind: "agent", name: "Claude" } as const
+  const script = { file: "/work/a.json", writes: [], sweepLimit: 25 }
+
+  it("a script's commands fail after a lost connection, and never reach the shown tab", async () => {
+    const { workspace, backend, restart } = await realApp({ author: agent, script, show: false })
+    expect(Result.isSuccess(await backend.send(named("Mine"), agent))).toBe(true)
+    await restart()
+    // The first may meet the closing socket, the next would connect again.
+    for (let i = 0; i < 2; i++) {
+      const reply = await backend.send(named("Lost"), agent)
+      expect(Result.isFailure(reply) && reply.failure._tag).toBe("AppDisconnected")
+    }
+    expect(workspace.shown().snapshot().name).toBeNull()
+  }, 30_000)
+
+  it("an agent connects again to a new tab, never the shown one", async () => {
+    const { workspace, backend, restart } = await realApp({
+      author: agent,
+      script: null,
+      show: false,
+    })
+    await restart()
+    await backend.send(named("Again"), agent)
+    await backend.send(named("Again"), agent)
+    expect(workspace.shown().snapshot().name).toBeNull()
+    expect(workspace.sessions().map((s) => s.snapshot().name)).toContain("Again")
+  }, 30_000)
 })

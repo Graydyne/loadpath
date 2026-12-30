@@ -1,9 +1,9 @@
 import { Result, Schema } from "effect"
-import { AppVersionMismatch } from "./errors"
+import { AppVersionMismatch, LoadpathErrorReplySchema } from "./errors"
 import { FaceIdSchema, ItemIdSchema } from "./geometry"
-import { CommandResultSchema, SessionEventSchema } from "./results"
+import { AuthorSchema, CommandResultSchema, SessionEventSchema } from "./results"
 import { StudySnapshotSchema } from "./snapshot"
-import { type TabsView, TabsViewSchema } from "./tabs"
+import { type TabsView, TabViewSchema, TabsViewSchema } from "./tabs"
 
 /*
  * The JSON-RPC 2.0 protocol of `loadpath serve` (and the desktop app's server): one table of
@@ -48,6 +48,34 @@ export const ViewerReportSchema = Schema.Struct({ cameraTouched: Schema.Boolean 
 })
 export type ViewerReport = typeof ViewerReportSchema.Type
 
+/**
+ * A tab of a connection's own (RPC `ownTab`), so an agent's work shows in the app without touching
+ * the tab the person has in front. With `script`, the tab belongs to that file: `loadpath run` of a
+ * script, or a one-shot command on a study. Without, it is an ordinary empty tab.
+ */
+export const OwnTabSchema = Schema.Struct({
+  /** Who asks: an agent is refused while the person has paused agents. */
+  author: AuthorSchema,
+  script: Schema.NullOr(
+    Schema.Struct({
+      /** The script or study file, absolute: running it again takes its tab again. */
+      file: Schema.NonEmptyString,
+      /** Folders besides the file's own that the command line named to write in (`--out`). */
+      writes: Schema.Array(Schema.NonEmptyString),
+      sweepLimit: Schema.Int.check(Schema.isGreaterThan(0)),
+    }),
+  ),
+  /** The app was opened for this: show the tab, if the one in front holds nothing. */
+  show: Schema.Boolean,
+}).annotate({ identifier: "OwnTab" })
+export type OwnTab = typeof OwnTabSchema.Type
+
+export const OwnTabAnswerSchema = Schema.Union([
+  Schema.Struct({ ok: Schema.Literal(true), tab: TabViewSchema }),
+  Schema.Struct({ ok: Schema.Literal(false), error: LoadpathErrorReplySchema }),
+])
+export type OwnTabAnswer = typeof OwnTabAnswerSchema.Type
+
 const NoParams = Schema.Undefined
 
 /**
@@ -58,7 +86,7 @@ const NoParams = Schema.Undefined
  * together. packages/contracts/test/rpc-protocol.test.ts keeps the fingerprint of the shapes this
  * number stands for and fails until both move together.
  */
-export const RPC_PROTOCOL = 17
+export const RPC_PROTOCOL = 18
 
 /**
  * What an app answers `hello` with: its Loadpath version, its RPC_PROTOCOL, and the command that
@@ -110,6 +138,11 @@ export const RPC_METHODS = {
    * (a connection that sent `viewer`), else the one it last opened or switched to.
    */
   tabs: { params: NoParams, result: TabsViewSchema },
+  /**
+   * Open a tab for this connection behind the shown one, and work there from now on. Should the
+   * person close it, this connection's commands fail rather than go to the tab they have in front.
+   */
+  ownTab: { params: OwnTabSchema, result: OwnTabAnswerSchema },
   /** Delete the offered recovery copies. */
   recoveryDiscard: {
     params: NoParams,

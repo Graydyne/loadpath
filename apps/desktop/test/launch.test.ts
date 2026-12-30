@@ -30,10 +30,20 @@ describe("parseLaunch", () => {
           command: "node",
           args: [join("/repo", "apps", "cli", "bin", "loadpath.js"), "mcp"],
         },
+        agentPort: 7878,
         screenshot: null,
         fakeUpdate: null,
       },
     })
+  })
+
+  it("listens for agents on a port of its own from source, and never in an installed app", () => {
+    const env = { LOADPATH_AGENT_PORT: "7990" }
+    const dev = parseLaunch({ ...fromRepo, env })
+    expect(dev.ok && dev.config.agentPort).toBe(7990)
+    const installed = parseLaunch({ ...fromRepo, isPackaged: true, env })
+    expect(installed.ok && installed.config.agentPort).toBe(7878)
+    expect(parseLaunch({ ...fromRepo, env: { LOADPATH_AGENT_PORT: "x" } }).ok).toBe(false)
   })
 
   it("offers a stand-in update from source, and never in an installed app", () => {

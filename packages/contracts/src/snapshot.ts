@@ -589,6 +589,15 @@ export const hasUnsavedChanges = (
   snapshot: Pick<StudySnapshot, "revision" | "savedRevision">,
 ): boolean => snapshot.revision !== snapshot.savedRevision
 
+/** Whether the study is as a new one: no file, no part, unchanged and idle. Nothing to lose. */
+export const holdsNothing = (
+  snapshot: Pick<StudySnapshot, "file" | "geometry" | "run" | "revision" | "savedRevision">,
+): boolean =>
+  snapshot.file === null &&
+  snapshot.geometry.status === "none" &&
+  snapshot.run.state === "idle" &&
+  !hasUnsavedChanges(snapshot)
+
 /** How a snapshot that arrived relates to the one a client holds. */
 export type SnapshotOrder = "newer" | "same" | "older" | "other-session"
 

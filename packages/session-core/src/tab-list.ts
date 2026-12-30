@@ -54,6 +54,16 @@ export const open = (list: TabList, id: TabId, index?: number): TabList => {
   return zip([...ids.slice(0, at), id, ...ids.slice(at)], id, [id, ...list.used])
 }
 
+/** Open `id` at the end of the row, leaving the shown tab as it is. */
+export const openBehind = (list: TabList, id: TabId): TabList =>
+  zip([...order(list), id], list.shown, [...list.used, id])
+
+/** Put `id` in the place of `old` (an open tab), shown if `old` was. */
+export const replace = (list: TabList, old: TabId, id: TabId): TabList => {
+  const swap = (t: TabId) => (t === old ? id : t)
+  return zip(order(list).map(swap), swap(list.shown), list.used.map(swap))
+}
+
 export type Closed =
   /** The list without the tab, and where it was. */
   | { readonly kind: "closed"; readonly list: TabList; readonly index: number }

@@ -22,7 +22,9 @@ const person = { kind: "human", name: "Loadpath" } as const
 /** Write the open tabs to `file` (through a temp file, so a crash never leaves half of one). */
 export const keepTabs = async (workspace: Workspace, file: string): Promise<void> => {
   const view = workspace.tabs()
-  const tabs = tabsInOrder(view)
+  // A script's tab is made again by running the script; only the others are kept.
+  const own = new Set(workspace.kept().map((t) => t.id))
+  const tabs = tabsInOrder(view).filter((t) => own.has(t.id))
   const kept: typeof KeptSchema.Type = {
     files: tabs.map((t) => t.file),
     shown: Math.max(

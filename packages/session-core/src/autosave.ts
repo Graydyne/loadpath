@@ -34,6 +34,8 @@ export interface AutosaveConfig {
   readonly folder: () => string
   /** How long after a change made outside a command (a job ending) the study is written. */
   readonly debounceMs: number
+  /** Whether the study is not to be written now (a script's tab: workspace.ts). Default: never. */
+  readonly unkept?: () => boolean
   readonly clock: RecoveryClock
 }
 
@@ -121,6 +123,7 @@ export const createAutosave = (core: Core, config: AutosaveConfig): Autosave => 
   }
 
   const settle = async (name: string | undefined): Promise<string | null> => {
+    if (config.unkept?.() === true) return fileOf(core.file)?.path ?? null
     // A study being opened or imported is about to be replaced; its job's end writes it.
     if (core.job.state === "busy" && (core.job.kind === "open" || core.job.kind === "import"))
       return fileOf(core.file)?.path ?? null

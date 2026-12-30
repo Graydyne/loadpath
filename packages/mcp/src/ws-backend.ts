@@ -1,6 +1,7 @@
 import {
   type AppHello,
   type LoadpathError,
+  type OwnTab,
   RPC_ERROR,
   RPC_PROTOCOL,
   RpcEventSchema,
@@ -9,6 +10,7 @@ import {
   RpcResponseSchema,
   type RpcResult,
   type SessionEvent,
+  type TabView,
   acceptApp,
   decodeRpcResult,
   encodeRpcRequest,
@@ -126,6 +128,12 @@ export interface WsBackend extends BridgedBackend {
    * AppVersionMismatch when the one that answers speaks another protocol.
    */
   readonly connect: () => Promise<Result.Result<AppHello, LoadpathError>>
+  /**
+   * Work in a tab of its own from now on, never in the one the user has in front. After a lost
+   * connection, an agent gets a new tab with the next call; a script's calls all fail, because the
+   * rest of a script means nothing in another study.
+   */
+  readonly ownTab: (ask: OwnTab) => Promise<Result.Result<TabView, LoadpathError>>
 }
 
 /** The app's answer to one request: a result, or its JSON-RPC error. */
@@ -150,10 +158,20 @@ interface Accepted extends Link {
   readonly app: AppHello
 }
 
+/** An answer to `method`, decoded with the RPC table. */
+const read = <M extends RpcMethod>(
+  method: M,
+  reply: Answer,
+): Result.Result<RpcResult<M>, LoadpathError> =>
+  reply.kind === "error"
+    ? Result.fail(rejected(reply.message))
+    : Result.mapError(decodeRpcResult(method, reply.result), (e) => unreadable(method, e.message))
+
 export const wsBackend = (options: WsBackendOptions): WsBackend => {
   const listeners = new Set<(event: SessionEvent) => void>()
   let connection: Accepted | null = null
   let connecting: Promise<Result.Result<Accepted, LoadpathError>> | null = null
+  let owned: OwnTab | null = null
   let nextId = 1
 
   const onMessage = (waiting: Link["waiting"], data: unknown) => {
@@ -206,8 +224,19 @@ export const wsBackend = (options: WsBackendOptions): WsBackend => {
     return acceptApp(said, THIS_CONNECTOR)
   }
 
+  /** Ask the app on `link` for a tab of this connection's own. */
+  const takeTab = async (
+    link: Link,
+    ask: OwnTab,
+  ): Promise<Result.Result<TabView, LoadpathError>> => {
+    const reply = Result.flatMap(await exchange(link, "ownTab", ask), (a) => read("ownTab", a))
+    return Result.flatMap(reply, (r) => (r.ok ? Result.succeed(r.tab) : Result.fail(r.error)))
+  }
+
   /** Open a socket and greet its app: the connection, or why there is none. */
   const accept = async (): Promise<Result.Result<Accepted, LoadpathError>> => {
+    if (owned !== null && owned.script !== null)
+      return Result.fail(connectionLost(options.url, "the script's tab went with it"))
     const opened = await open(options)
     if (Result.isFailure(opened)) return Result.fail(opened.failure)
     const link: Link = { ws: opened.success, waiting: new Map() }
@@ -225,6 +254,13 @@ export const wsBackend = (options: WsBackendOptions): WsBackend => {
     if (Result.isFailure(greeted)) {
       ws.close()
       return Result.fail(greeted.failure)
+    }
+    if (owned !== null) {
+      const tab = await takeTab(link, { ...owned, show: false })
+      if (Result.isFailure(tab)) {
+        ws.close()
+        return Result.fail(tab.failure)
+      }
     }
     const accepted: Accepted = { ...link, app: greeted.success }
     connection = accepted
@@ -248,19 +284,19 @@ export const wsBackend = (options: WsBackendOptions): WsBackend => {
   ): Promise<Result.Result<RpcResult<M>, LoadpathError>> => {
     const live = await ensure()
     if (Result.isFailure(live)) return Result.fail(live.failure)
-    const answer = await exchange(live.success, method, params)
-    return Result.flatMap(answer, (reply) =>
-      reply.kind === "error"
-        ? Result.fail(rejected(reply.message))
-        : Result.mapError(decodeRpcResult(method, reply.result), (e) =>
-            unreadable(method, e.message),
-          ),
-    )
+    return Result.flatMap(await exchange(live.success, method, params), (a) => read(method, a))
   }
 
   return {
     mode: "bridged",
     connect: async () => Result.map(await ensure(), (accepted) => accepted.app),
+    ownTab: async (ask) => {
+      const live = await ensure()
+      if (Result.isFailure(live)) return Result.fail(live.failure)
+      const tab = await takeTab(live.success, ask)
+      if (Result.isSuccess(tab)) owned = ask
+      return tab
+    },
     send: async (command, author) =>
       Result.flatMap(await call("execute", { command, author }), (reply) =>
         reply.ok ? Result.succeed(reply.value) : Result.fail(errorFromReply(reply.error)),

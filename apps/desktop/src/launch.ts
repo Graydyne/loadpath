@@ -1,5 +1,6 @@
 import { posix, resolve, win32 } from "node:path"
 import { ReleaseVersionSchema } from "@loadpath/contracts"
+import { AGENT_PORT } from "@loadpath/contracts/desktop"
 import { CLI_DIR, commandFor, launcherName } from "@loadpath/packaging/cli-launcher"
 import type { OsName } from "@loadpath/tools"
 import { Schema } from "effect"
@@ -32,6 +33,11 @@ export interface LaunchConfig {
   readonly connector: string
   /** The same connector as an agent's config starts it: what the Connect your agent dialog writes. */
   readonly connectorLaunch: { readonly command: string; readonly args: readonly string[] }
+  /**
+   * The loopback port agents connect to: AGENT_PORT, or for an app run from source
+   * LOADPATH_AGENT_PORT, so it can run beside the installed app and be driven on its own.
+   */
+  readonly agentPort: number
   /** When set, capture the window to this PNG after load and quit (smoke test). */
   readonly screenshot: string | null
   /** A stand-in update feed for trying the update in the title bar (updates/fake.ts). */
@@ -102,6 +108,10 @@ export const parseLaunch = (input: LaunchInput): LaunchResult => {
       root: repo === null ? join(input.resourcesPath, "web") : join(repo, "apps", "web", "dist"),
     }
   }
+  const givenPort = input.isPackaged ? undefined : input.env["LOADPATH_AGENT_PORT"]
+  const agentPort = givenPort === undefined || givenPort === "" ? AGENT_PORT : Number(givenPort)
+  if (!Number.isInteger(agentPort) || agentPort < 1 || agentPort > 65535)
+    return { ok: false, error: `LOADPATH_AGENT_PORT must be 1..65535, got "${givenPort}".` }
   const screenshot = input.env["LOADPATH_SCREENSHOT"]
   const fake = input.isPackaged ? undefined : input.env["LOADPATH_FAKE_UPDATE"]
   let fakeUpdate: FakeUpdate | null = null
@@ -140,6 +150,7 @@ export const parseLaunch = (input: LaunchInput): LaunchResult => {
         script === null
           ? commandFor(input.platform, bundled, ["mcp"])
           : { command: "node", args: [script, "mcp"] },
+      agentPort,
       screenshot: screenshot === undefined || screenshot === "" ? null : resolve(screenshot),
       fakeUpdate,
     },

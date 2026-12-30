@@ -7,6 +7,7 @@ import {
   type FollowConfig,
   type Privacy,
   type RecoveryClock,
+  type ScriptSpace,
   type Session,
   type Workspace,
   makeLibrary,
@@ -204,10 +205,12 @@ export const workspaceScoped = (
     // Each tab's session in a scope of its own: ending the session (the workspace retires a closed
     // tab) closes that scope, which lets go of everything the session held.
     const runTab = Effect.runPromiseWith(yield* Effect.context())
-    const tab = (): Effect.Effect<Session> =>
+    /** A tab's session; a script's works in the script's folder and keeps nothing by itself. */
+    const tab = (script?: ScriptSpace): Effect.Effect<Session> =>
       Effect.flatMap(Scope.fork(tabsScope), (scope) => {
         opened += 1
-        return sessionIn({ ...options, scratchDir: folder(`tab-${opened}`) }, siblings).pipe(
+        const scratchDir = folder(`tab-${opened}`)
+        return sessionIn({ ...options, scratchDir }, siblings, script).pipe(
           Scope.provide(scope),
           Effect.map((session) => ({
             ...session,
@@ -230,7 +233,7 @@ export const workspaceScoped = (
           }).pipe(Effect.provide(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer)))
     const workspace = makeWorkspace({
       first: yield* tab(),
-      tabs: { open: () => runTab(tab()), closedDir: folder("closed-tabs") },
+      tabs: { open: (script) => runTab(tab(script)), closedDir: folder("closed-tabs") },
       ...(app === undefined ? {} : { app }),
       ...(projects === undefined
         ? {}
@@ -251,20 +254,23 @@ export const createWorkspace = (options: SessionOptions, app?: AppHost): Closabl
 const sessionIn = (
   options: SessionOptions & { readonly scratchDir: string },
   siblings: Set<string> | undefined,
+  script?: ScriptSpace,
 ): Effect.Effect<Session, never, Scope.Scope> =>
   Effect.gen(function* () {
     const session = yield* makeSession({
-      workDir: resolve(options.workDir),
+      workDir: resolve(script?.folder ?? options.workDir),
       scratchDir: options.scratchDir,
-      sweepLimit: options.sweepLimit ?? DEFAULT_SWEEP_LIMIT,
-      allowedRoots: (options.allowedRoots ?? []).map((root) => resolve(root)),
+      sweepLimit: script?.sweepLimit ?? options.sweepLimit ?? DEFAULT_SWEEP_LIMIT,
+      allowedRoots: [...(options.allowedRoots ?? []), ...(script?.writes ?? [])].map((root) =>
+        resolve(root),
+      ),
       agentLimits: agentLimitsOf(
         options.agentFolders ?? NO_FOLDER_LIMITS,
         options.guardedFolders ?? loadpathFolders(),
       ),
       samplesDir: resolve(options.samplesDir ?? REPO_SAMPLES),
       recovery:
-        options.recoveryDir === undefined
+        options.recoveryDir === undefined || script !== undefined
           ? null
           : {
               dir: resolve(options.recoveryDir),
@@ -283,6 +289,7 @@ const sessionIn = (
             autosave: {
               folder: () => resolve(options.workDir),
               debounceMs: AUTOSAVE_DEBOUNCE_MS,
+              ...(script === undefined ? {} : { unkept: script.unkept }),
               clock: options.recoveryClock ?? systemClock,
             },
           }),

@@ -4,6 +4,7 @@ import {
   type Command,
   type CommandResult,
   type LoadpathError,
+  type OwnTab,
   type ProjectCommand,
   type StudySnapshot,
   type TabCommand,
@@ -13,12 +14,15 @@ import {
   type UpdateView,
   type UserSelection,
   type ViewerReport,
+  accessOf,
   commandText,
   decodeCommand,
   decodeOrError,
   errorFromReply,
   errorReply,
   hasUnsavedChanges,
+  holdsNothing,
+  isCommandName,
   isProjectCommand,
   isRecord,
   isTabCommand,
@@ -41,9 +45,25 @@ import * as Tabs from "./tab-list.ts"
  * command goes to a connection's tab: an app's connection (one that reported a viewport) follows
  * the shown tab; any other connection follows it too until it opens or switches tabs itself, and
  * then stays on that tab, so a person clicking another tab never redirects an agent mid-task.
+ * A connection may also ask for a tab of its own (ownTab), opened behind the shown one: `loadpath
+ * run` works in one per script, so its work shows in the app and never in the tab a person uses.
  * Tabs share the machine because their sessions run in one process: one solver core pool and one
  * mesh memory pool (packages/solver-calculix cores.ts, packages/mesher-gmsh memory.ts).
  */
+
+/** The study folder and limits of a script's tab, as `loadpath run` without the app has them. */
+export interface ScriptSpace {
+  /** The script's folder: its relative paths resolve here, and it may write here. */
+  readonly folder: string
+  /** Other folders its command line named to write in. */
+  readonly writes: readonly string[]
+  readonly sweepLimit: number
+  /**
+   * Whether the study is not to be saved by itself now: the script holds it, or another tab has
+   * the same file open. A study a person changed is saved like any project.
+   */
+  readonly unkept: () => boolean
+}
 
 export interface WorkspaceOptions {
   /** The first tab's session. */
@@ -52,7 +72,10 @@ export interface WorkspaceOptions {
    * How new tabs are made, and where a closed tab keeps its study until it is reopened. Null for
    * a host that serves one study: the tab commands then fail with NoTabs.
    */
-  readonly tabs: { readonly open: () => Promise<Session>; readonly closedDir: string } | null
+  readonly tabs: {
+    readonly open: (script?: ScriptSpace) => Promise<Session>
+    readonly closedDir: string
+  } | null
   /** The desktop app, which answers app.update; absent for every other host. */
   readonly app?: AppHost
   /**
@@ -69,6 +92,8 @@ export interface WorkspaceClient extends SessionClient {
   readonly session: () => Session
   /** Events of this connection's tab, following it from tab to tab. */
   readonly subscribe: (listener: Listener) => () => void
+  /** Open a tab for this connection behind the shown one, and send its commands there from now on. */
+  readonly ownTab: (ask: OwnTab) => Promise<Result.Result<TabView, LoadpathError>>
 }
 
 export interface Workspace {
@@ -77,6 +102,11 @@ export interface Workspace {
   readonly shown: () => Session
   /** Every tab's session, left to right. */
   readonly sessions: () => readonly Session[]
+  /**
+   * The tabs whose study is someone's to keep, left to right: all but the script tabs nobody has
+   * changed, which running the script makes again. Quitting asks about these only.
+   */
+  readonly kept: () => readonly { readonly id: TabId; readonly session: Session }[]
   /**
    * One command from outside any connection (the desktop's menus): tab commands here,
    * agents.pause on every tab, the rest on the shown tab.
@@ -107,8 +137,25 @@ interface Tab {
   readonly session: Session
   /** Its last run or sweep failed, and nothing has happened since. */
   failed: boolean
+  /** The script whose study it holds; null for a person's or an agent's tab. */
+  script: ScriptHold | null
+  /** What a script's tab was made with, also once it is someone's. */
+  readonly space: ScriptSpace | null
   readonly stop: () => void
 }
+
+/**
+ * A script's hold on its tab. It ends when anyone else changes the study: the tab is then theirs,
+ * and no script takes it again.
+ */
+interface ScriptHold {
+  readonly file: string
+  /** The connection running the script; null once it has gone. */
+  owner: Attachment | null
+}
+
+/** Script tabs that stay open once their scripts have ended: enough to compare a few variants. */
+const MAX_SCRIPT_TABS = 3
 
 interface ClosedTab {
   readonly index: number
@@ -121,6 +168,12 @@ interface Attachment {
   viewer: ViewerReport | null
   /** The tab it opened or switched to last; null to follow the shown tab. */
   pinned: TabId | null
+  /**
+   * What it may do in a tab of its own. Null for a connection that never asked for one: when its
+   * tab goes, it follows the shown tab. Any other is refused then, so work meant for a tab a
+   * person closed never lands in the one they have in front.
+   */
+  own: "script" | "agent" | null
   /** Its connection to the session of its tab now. */
   current: { readonly tab: TabId; readonly client: SessionClient }
   readonly listeners: Set<Listener>
@@ -152,6 +205,22 @@ const notOpen = (id: TabId, open: readonly TabId[]): LoadpathError =>
     `Use one of those, or list them with ${commandText({ cmd: "tab.list" })}.`,
   )
 
+const ownTabClosed = (own: "script" | "agent"): LoadpathError =>
+  loadpathError(
+    "TabNotFound",
+    "The tab this was working in was closed in the app, so the command was not run.",
+    own === "script"
+      ? "Ask the user before running it again: a new run opens a new tab."
+      : `Ask the user before going on. To work in a new tab, send ${commandText({ cmd: "tab.open" })}.`,
+  )
+
+const scriptHasOneTab = (cmd: string): LoadpathError =>
+  loadpathError(
+    "NoTabs",
+    `${cmd} is not for a script: a script works in its own tab and leaves the user's others alone.`,
+    "Take the step out of the script. To work with the app's tabs, connect the agent with `loadpath mcp`.",
+  )
+
 const unsavedTab = (tab: TabView): LoadpathError =>
   loadpathError(
     "TabUnsaved",
@@ -181,6 +250,19 @@ const workspaceEnded = (): LoadpathError =>
   )
 
 const STEP = /\.(step|stp)$/i
+
+/** "/work/s-after-coarse.json" → "s-after-coarse". */
+const scriptTitle = (file: string): string =>
+  baseName(file).replace(/\.loadpath\.json$|\.json$/i, "")
+
+const folderOf = (file: string): string => file.slice(0, -baseName(file).length - 1) || "/"
+
+/** Whether a command, sent by someone else, makes a script's study theirs. */
+const changesStudy = (cmd: unknown): boolean => {
+  if (typeof cmd !== "string" || !isCommandName(cmd) || cmd === "study.cancel") return false
+  const access = accessOf(cmd)
+  return access !== "look" && access !== "control"
+}
 
 /** Who opens a study out of sight to draw its picture. */
 const LIBRARY: Author = { kind: "human", name: "Loadpath" }
@@ -234,7 +316,10 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
     })
   }
 
-  const add = (session: Session): Tab => {
+  const add = (
+    session: Session,
+    script: { readonly hold: ScriptHold; readonly space: ScriptSpace } | null = null,
+  ): Tab => {
     const id = nextId()
     const unsubscribe = session.subscribe((event) => {
       if (event.type === "job.ended" && (event.kind === "run" || event.kind === "sweep"))
@@ -249,6 +334,8 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
       id,
       session,
       failed: false,
+      script: script?.hold ?? null,
+      space: script?.space ?? null,
       stop: () => {
         unsubscribe()
         unwatch()
@@ -292,13 +379,14 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
   }
 
   const viewOf = (id: TabId): TabView => {
-    const { session, failed } = tabOf(id)
+    const { session, failed, script } = tabOf(id)
     const snapshot = session.snapshot()
     return {
       id,
-      title: tabTitle(snapshot),
+      title: script === null ? tabTitle(snapshot) : scriptTitle(script.file),
       file: snapshot.file,
-      unsaved: hasUnsavedChanges(snapshot),
+      // The script holds what its tab shows: closing it loses nothing.
+      unsaved: script === null && hasUnsavedChanges(snapshot),
       state: snapshot.run.state === "busy" ? "running" : failed ? "failed" : "idle",
     }
   }
@@ -332,9 +420,10 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
   /** A new tab's session, paused like the others when agents are paused. */
   const newSession = async (
     host: NonNullable<WorkspaceOptions["tabs"]>,
+    script?: ScriptSpace,
   ): Promise<Result.Result<Session, LoadpathError>> => {
     if (ended) return Result.fail(workspaceEnded())
-    const session = await host.open()
+    const session = await host.open(script)
     if (paused !== null) await session.execute({ cmd: "agents.pause", paused: true }, paused.by)
     if (standardsChoice !== null) await session.execute(standardsChoice.command, standardsChoice.by)
     return Result.succeed(session)
@@ -371,18 +460,114 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
   const dropIfBlank = async (id: TabId): Promise<void> => {
     const tab = tabs.get(id)
     if (tab === undefined) return
-    const snap = tab.session.snapshot()
-    const blank =
-      snap.file === null &&
-      snap.geometry.status === "none" &&
-      snap.run.state === "idle" &&
-      !hasUnsavedChanges(snap)
-    if (!blank) return
+    if (!holdsNothing(tab.session.snapshot())) return
     const result = Tabs.close(list, id)
     if (result.kind !== "closed") return
     const retiring = retire(tab)
     setList(result.list)
     await retiring
+  }
+
+  // ---- Script tabs: opened behind the shown tab for `loadpath run` and the CLI's other commands.
+
+  /** A script's tab nobody uses now: its script has ended, and nobody has changed it. */
+  const isFree = (tab: Tab): tab is Tab & { readonly script: ScriptHold } =>
+    tab.script !== null && tab.script.owner === null && tab.session.snapshot().run.state === "idle"
+
+  /** Close the oldest free script tabs over the limit, never the one in front. */
+  const trimScriptTabs = async (): Promise<void> => {
+    // The map keeps the order tabs were made in.
+    const held = [...tabs.values()].filter((tab) => tab.script !== null)
+    const free = held.filter((tab) => isFree(tab) && tab.id !== list.shown)
+    const closing = free.slice(0, Math.max(0, held.length - MAX_SCRIPT_TABS))
+    const retiring = closing.map((tab) => {
+      const result = Tabs.close(list, tab.id)
+      const gone = retire(tab)
+      if (result.kind === "closed") list = result.list
+      return gone
+    })
+    if (retiring.length > 0) changed()
+    await Promise.all(retiring)
+  }
+
+  /** Someone other than its script changes a script tab's study: it is theirs from now on. */
+  const claim = (id: TabId, by: Attachment | null, cmd: unknown) => {
+    const tab = tabs.get(id)
+    if (tab === undefined || tab.script === null) return
+    if (by !== null && tab.script.owner === by) return
+    if (changesStudy(cmd)) tab.script = null
+  }
+
+  const openScriptTab = async (
+    host: NonNullable<WorkspaceOptions["tabs"]>,
+    script: NonNullable<OwnTab["script"]>,
+    owner: Attachment,
+  ): Promise<Result.Result<Tab, LoadpathError>> => {
+    const space: ScriptSpace = {
+      folder: folderOf(script.file),
+      writes: script.writes,
+      sweepLimit: script.sweepLimit,
+      unkept: () => {
+        const tab = [...tabs.values()].find((t) => t.space === space)
+        if (tab === undefined || tab.script !== null) return true
+        const file = tab.session.snapshot().file
+        return (
+          file !== null &&
+          [...tabs.values()].some((t) => t !== tab && t.session.snapshot().file === file)
+        )
+      },
+    }
+    const session = await newSession(host, space)
+    if (Result.isFailure(session)) return Result.fail(session.failure)
+    // A command stopped while its tab was being made has no owner left to free it.
+    const hold = { file: script.file, owner: attachments.has(owner) ? owner : null }
+    const tab = add(session.success, { hold, space })
+    // Its last tab, or for a study file, the tab of the script that saved it.
+    const last = [...tabs.values()].find(
+      (t) =>
+        isFree(t) &&
+        t !== tab &&
+        (t.script.file === script.file || t.session.snapshot().file === script.file),
+    )
+    if (last === undefined) setList(Tabs.openBehind(list, tab.id))
+    else {
+      const replaced = Tabs.replace(list, last.id, tab.id)
+      const gone = retire(last)
+      setList(replaced)
+      await gone
+    }
+    return Result.succeed(tab)
+  }
+
+  const ownTab = async (
+    ask: OwnTab,
+    asker: Attachment,
+  ): Promise<Result.Result<TabView, LoadpathError>> => {
+    if (paused !== null && ask.author.kind === "agent") return Result.fail(agentsPaused())
+    const host = options.tabs
+    if (host === null) return Result.fail(Tabs.noTabs("A tab of its own"))
+    let tab: Tab
+    if (ask.script === null) {
+      const session = await newSession(host)
+      if (Result.isFailure(session)) return Result.fail(session.failure)
+      tab = add(session.success)
+      setList(Tabs.openBehind(list, tab.id))
+    } else {
+      const opened = await openScriptTab(host, ask.script, asker)
+      if (Result.isFailure(opened)) return Result.fail(opened.failure)
+      tab = opened.success
+    }
+    if (!attachments.has(asker)) {
+      await trimScriptTabs()
+      return Result.fail(ownTabClosed(ask.script === null ? "agent" : "script"))
+    }
+    asker.pinned = tab.id
+    asker.own = ask.script === null ? "agent" : "script"
+    if (ask.show && holdsNothing(tabOf(list.shown).session.snapshot()))
+      setList(Tabs.show(list, tab.id))
+    asker.sync()
+    await trimScriptTabs()
+    return Result.succeed(viewOf(tab.id))
   }
 
   /** Answer one tab command; `pin` is the connection that sent it, which then stays on its tab. */
@@ -422,6 +607,8 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
                 return file !== null && (file === path || file.endsWith(`/${path}`))
               })
         if (open !== undefined) {
+          // A script's tab opened by name is the opener's: they mean to work in it.
+          tabOf(open).script = null
           pin(open)
           setList(Tabs.show(list, open))
           return Result.succeed(view())
@@ -594,6 +781,11 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
   }
 
   const sessions = () => Tabs.order(list).map((id) => tabOf(id).session)
+  const kept = () =>
+    Tabs.order(list)
+      .map(tabOf)
+      .filter((tab) => tab.script === null)
+      .map(({ id, session }) => ({ id, session }))
 
   // ---- The projects library: project.* commands, pictures, and studies opened from elsewhere.
 
@@ -638,7 +830,7 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
   const pictureTimers = new Map<string, () => void>()
   const noteStudies = () => {
     if (library === null || clock === null || thumbnails === null) return
-    for (const session of sessions()) {
+    for (const { session } of kept()) {
       const file = session.snapshot().file
       if (file === null) continue
       void library.remember(file)
@@ -699,13 +891,16 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
     },
     shown: () => tabOf(list.shown).session,
     sessions,
-    execute: (command, author) =>
-      run(
+    kept,
+    execute: (command, author) => {
+      claim(list.shown, null, isRecord(command) ? command["cmd"] : undefined)
+      return run(
         command,
         author,
         () => tabOf(list.shown).session,
         () => undefined,
-      ),
+      )
+    },
     subscribe: (listener) => {
       listeners.add(listener)
       return () => listeners.delete(listener)
@@ -735,6 +930,7 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
       const attachment: Attachment = {
         viewer: null,
         pinned: null,
+        own: null,
         current: { tab: first, client: tabOf(first).session.connect() },
         listeners: new Set(),
         sync: () => {
@@ -751,11 +947,23 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
       const pin = (id: TabId | null) => {
         attachment.pinned = id
       }
+      /** Why this connection may not send `cmd`: its own tab is gone, or a script's is all it has. */
+      const barred = (cmd: unknown): LoadpathError | null => {
+        if (attachment.own === null) return null
+        const forTabs = typeof cmd === "string" && /^(tab|project|app)\./.test(cmd)
+        if (forTabs) return attachment.own === "script" ? scriptHasOneTab(cmd) : null
+        return attachment.pinned === null ? ownTabClosed(attachment.own) : null
+      }
       return {
         execute: (command, author) => {
           attachment.sync()
+          const cmd = isRecord(command) ? command["cmd"] : undefined
+          const no = barred(cmd)
+          if (no !== null) return Promise.resolve(refused(no))
+          claim(attachment.current.tab, attachment, cmd)
           return run(command, author, () => attachment.current.client, pin)
         },
+        ownTab: (ask) => oneAtATime(() => ownTab(ask, attachment)),
         select: (selection: UserSelection) => {
           attachment.sync()
           return attachment.current.client.select(selection)
@@ -783,6 +991,10 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
           stops.clear()
           attachment.current.client.close()
           attachments.delete(attachment)
+          // Its script has ended: the tab stays for the person to read, until others need the room.
+          for (const tab of tabs.values())
+            if (tab.script?.owner === attachment) tab.script.owner = null
+          void oneAtATime(trimScriptTabs)
         },
       }
     },

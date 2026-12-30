@@ -59,6 +59,7 @@ export {
 } from "./services.ts"
 export {
   type Workspace,
+  type ScriptSpace,
   type WorkspaceClient,
   type WorkspaceOptions,
   makeWorkspace,

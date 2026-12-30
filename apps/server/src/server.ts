@@ -222,6 +222,11 @@ const HANDLERS: Handlers = {
   },
   selection: async (_, c) => c.client.session().selection(),
   tabs: async (_, c) => c.workspace.tabs(),
+  ownTab: async (ask, c) =>
+    Result.match(await c.client.ownTab(ask), {
+      onSuccess: (tab) => ({ ok: true as const, tab }),
+      onFailure: (error) => ({ ok: false as const, error }),
+    }),
   recovery: async (_, c) => c.client.session().recovery.offer(),
   recoveryRestore: async (_, c) => c.client.session().recovery.restore(),
   recoveryDiscard: async (_, c) => {
