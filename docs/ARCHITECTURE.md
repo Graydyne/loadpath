@@ -1551,7 +1551,8 @@ Process mode: `loadpath serve --port 7878` serves the same session over **WebSoc
 on `127.0.0.1` only. The methods are one table, `RPC_METHODS` in `@loadpath/contracts`
 (`rpc.ts`), each with a params and a result schema: `execute { command, author }`, `snapshot`,
 `subscribe` (then `{ method: "event", params }` notifications, `RpcEventSchema`),
-`unsubscribe`, `select { faces, item }`, `selection`, `viewer { cameraTouched }` and `hello`. The server decodes params and encodes
+`unsubscribe`, `select { faces, item }`, `selection`, `viewer { cameraTouched }`, `tabs`,
+`ownTab { author, script, show }` and `hello`. The server decodes params and encodes
 results and events with it; the MCP bridge and the web client encode params and decode results
 with the same entries. Closing the socket unsubscribes. There is no other entry point: the
 desktop app starts the same server in process, and `bun run dev:server` runs `loadpath serve`.
@@ -1579,7 +1580,8 @@ app opens its agent server at every launch and closes it at quit (there is no se
 always on costs no safety: only processes on this computer can reach the port, only one that can
 read your token gets in, and web pages are turned away by the Origin check. If the desktop's port
 7878 is taken, the app still opens and its title bar says agents can't connect and why; it does
-not move to another port, because `--connect 127.0.0.1:7878` and the docs name that one.
+not move to another port, because `--connect 127.0.0.1:7878` and the docs name that one. An app run from source takes
+`LOADPATH_AGENT_PORT`, to run beside the installed one.
 
 Each agent server keeps its token in two places for as long as it runs
 (`publishAgentToken`, `agent-token-keeper.ts` in the server), so one missing file never locks
@@ -1637,8 +1639,39 @@ installed app rather than quietly working headless (`apps/cli/src/app-launch.ts`
 `/Applications/Loadpath.app`, so it stays in the background. It then tries again every 250 ms,
 reading the token file afresh, for up to 20 s; an app of another protocol counts as an answer and
 every tool says how to match. It works headless only in CI (`$CI` set), with no app to open (none
-installed, or not macOS), when `open` fails, or when the app does not answer in time, and says
-which on stderr. Tests pass a fake launcher.
+installed, or not macOS), when `open` fails, when the app does not answer in time, or when something
+holds the port and lets no agent in. Tests pass a fake launcher.
+
+**Never silently headless.** A headless session carries its reason (`Headless` in
+`packages/text/src/headless.ts`: CI, `--headless` or `LOADPATH_HEADLESS`, no app, no answer, the
+command itself), and both surfaces say it in the same words: the MCP instructions and the first reply
+(an `app` field on a JSON reply), which ask the agent to tell the user, and every CLI document and
+text (`ranIn`). `LOADPATH_HEADLESS=1` is `--headless` for everything a script starts; the test
+setup sets it, so no test can find or open the app installed on the computer.
+
+**An app that opens later** (`packages/mcp/src/app-watch.ts`). A session that is headless only because
+no app answered looks for one, opening none, at the start of each call. It moves there while its study
+holds nothing, into a tab of its own (`ownTab`), lists the app's tools (`tools/list_changed`) and says
+so. With a study in hand it never moves by itself: the reply says once to save the study and open that
+file with study_open, and that call moves. Calls enter one at a time and the session moves only when
+none is running, so two calls never land in two studies.
+
+**Commands that solve use the app** (`apps/cli/src/place.ts`). `PLACES` says for each CLI command where
+its study runs, and a command missing from it does not compile (`apps/cli/test/places.test.ts` also
+holds every session to that one file):
+
+| Command                                                  | Runs                  | Why                                                                                   |
+| -------------------------------------------------------- | --------------------- | ------------------------------------------------------------------------------------- |
+| `run`, `sweep`, `converge`, `render`, `report`, `export` | in the app            | each solves, so there is a part, progress and a verdict to see                        |
+| `check`                                                  | always in its process | it solves nothing and changes nothing: a tab would come and go for a list of problems |
+| `report-issue`                                           | always in its process | it repeats a problem apart from an app that may be part of it                         |
+
+They choose as `loadpath mcp` does (`appOrHeadless`), opening the installed app when none runs, except
+that CI never looks for one. An app of another protocol fails the command with how to match, and an app
+that pauses agents fails it with `AgentsPaused`. In the app their author is an agent's (name from
+`--author`, else "command line"), since nothing tells the app who typed the command, so the folder
+limits and pausing hold. An agent client without a Loadpath connection gets one line a day naming
+`loadpath mcp setup <client>` (`agent-hint.ts`).
 
 **Tests never touch the real folders.** The root `vitest.config.ts` points `LOADPATH_HOME` and
 `LOADPATH_USER_DATA` at a temp folder for every worker and every process a test starts, and its
@@ -1687,6 +1720,19 @@ follows VS Code's editor groups (`docs/exemplars/vscode-tabs.md`).
   stays on that tab, so a person switching tabs never redirects an agent's work. The `tabs` RPC
   method reads the tabs and a `tabs` notification follows every change. Blob ids carry their
   store, so one `/blob/:id` route serves every tab.
+- A tab of a connection's own (RPC `ownTab`): opened at the end of the row, behind the shown tab, which
+  stays shown and untouched (except in an app opened for the command, whose empty tab gives way). The
+  connection's commands go there only; when a person closes it they are refused with `TabNotFound`, and
+  never fall to the shown tab. For an agent it is an ordinary tab.
+- A script tab is an own tab that belongs to a file, the script of `loadpath run` or the study of
+  another command, and is named after it. Its session works in the file's folder (relative paths, and
+  what it may write, with the folder of `--out`) and is a fresh one each run. The same file takes its
+  tab again, in place. The last three script tabs stay, enough to compare a few variants; the oldest
+  goes when a fourth opens, but never the shown one or one still running. What a script tab holds,
+  running the script makes again: it is not autosaved, listed as a project, kept across an update or
+  asked about when closing. The first change by anyone else makes it theirs, an ordinary project tab
+  no script takes. A script cannot send `tab.*`, `project.*` or `app.*` (`NoTabs`). After a lost
+  connection a script's commands fail; an agent's connection gets a new tab.
 - `agents.pause` pauses every tab, new ones included. A session made alone (`createSession`, the
   CLI's one-shot commands, the in-browser demo) refuses tab commands with `NoTabs`.
 - Recovery copies of tabs open beside each other are siblings: none is offered as an earlier
@@ -1805,8 +1851,8 @@ an external agent (activity, cursor, author badges, pause, undo).
   .json and .jsonc only) and Choose…
   (`standardsChoose`, kept as the `standardsFile` preference and passed to every session at
   launch; the page then sends `standards.use`).
-- `apps/cli`: `loadpath run script.json`, `loadpath check`, `loadpath serve`, `loadpath mcp [--connect]`,
-  `loadpath bench`. Exit code ≠ 0 when a script fails or a `--assert "sf>=2"` fails (scenario 4).
+- `apps/cli`: `loadpath run script.json`, `loadpath check`, `loadpath serve`, `loadpath mcp [--connect]`.
+  Commands that solve work in the app when there is one ("Commands that solve use the app", above). Exit code ≠ 0 when a script fails or a `--assert "sf>=2"` fails (scenario 4).
   Agents are its main users, so a command whose stdout is not a terminal prints one JSON
   document (`--human` forces text, `--json` forces JSON, both together is a `Usage` error);
   `serve` and `mcp` print no document and keep stdout for the protocol. A failure is

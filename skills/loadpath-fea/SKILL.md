@@ -23,8 +23,9 @@ quality block as the authority.
    Codex or Gemini CLI) and restarts it; no terminal is needed. From a terminal instead:
    `loadpath mcp setup <claude-desktop|claude|cursor|codex|gemini>` (after Loadpath › Install
    Command Line Tool; from a source checkout, `node apps/cli/bin/loadpath.js mcp setup ...`; add
-   `--dry-run` to see the change first). With the running Loadpath app the agent drives the app
-   the user watches; without it, a headless session in the current folder.
+   `--dry-run` to see the change first). The MCP connection is the way to work with a person:
+   it opens the Loadpath app if need be and works there, where the user watches. When a reply says
+   the session works without the app, tell the user. `--headless` is for CI and batch work only.
 3. Read `skill_reference` (or [references/playbook.md](references/playbook.md), the same text)
    once at the start of a task: selectors, units, supports and worked examples.
 
@@ -99,7 +100,8 @@ weaker across layers than the result assumes. Offer `report_export` for a sharea
   the names.
 - For a load or criterion sweep, `study_sweep` runs every value in one call.
 - Without the MCP tools, the `loadpath` CLI runs the same commands from a JSON script
-  (`loadpath run study.json --assert "sf>=2"`). Captured output is one JSON document; add
-  `--human` only to show a person the text.
+  (`loadpath run study.json --assert "sf>=2"`), in the app and in a tab of its own; leave out
+  `--headless` unless it is CI or batch work. Captured output is one JSON document, whose `ranIn`
+  says where it ran; add `--human` only to show a person the text.
 - Geometry changes come from the CAD tool: re-export the STEP to the same path and call
   `geometry_import` again; supports and loads re-match, and the reply says what moved or was lost.

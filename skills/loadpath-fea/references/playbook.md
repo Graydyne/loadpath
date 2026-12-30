@@ -7,6 +7,10 @@ Loadpath meshes, solves with CalculiX and returns a verdict with a quality block
 factors), thermal, transient thermal or thermal stress: see "Frequency and buckling studies" and
 "Heat studies" below.
 
+- Work in the app with the user: use these MCP tools, not the `loadpath` command, whenever you have
+  them. When a reply says the session works without the app, tell the user nothing shows there;
+  when one says the app is open now, do what it says to carry on there. The command's `--headless`
+  is for CI and batch work.
 - Never report a number without its quality status.
 - Never invent a load, support or material the user did not give: ask, or state the assumption.
 - When a request needs something Loadpath cannot model, say it is not supported; never
