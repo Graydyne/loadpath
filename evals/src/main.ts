@@ -1,6 +1,6 @@
 import { mkdir } from "node:fs/promises"
-import { tmpdir } from "node:os"
-import { join, resolve } from "node:path"
+import { homedir, tmpdir } from "node:os"
+import { join, relative, resolve, sep } from "node:path"
 import { parseArgs } from "node:util"
 import { Result } from "effect"
 import { runExternal } from "./external.ts"
@@ -20,10 +20,11 @@ Commands:
   scripted      Replay each task's known-good tool calls and grade them; a task fails too when its
                 answer key is over 1 % from what the solver now gives.
   external      Prepare each task's folder and Loadpath session, then wait for an agent to do it.
-                Prints each task's TASK.md path: give one to each agent (e.g. a Claude Code
-                subagent: "Read <path> and do the task"). The agent calls Loadpath with
-                node evals/src/call.ts <folder> <tool> '<json>' and finishes by writing done.json
-                there; each task is graded as its done.json appears.
+                Prints each task's id and its TASK.md path, under a random name: give each agent
+                the path alone (e.g. a Claude Code subagent: "Read <path> and do the task"),
+                never the id or this output. The agent calls Loadpath with
+                node <folder>/call.ts <tool> '<json>' and finishes by writing done.json there;
+                each task is graded as its done.json appears, and its folder kept in --out.
                 --name <agent>   record the run in evals/results/<agent>.json and the report
                 --model <model>  the model that drove it, e.g. "Claude Opus 5.5 (claude-opus-5-5)";
                                  needed with --name
@@ -40,7 +41,8 @@ Commands:
 
 Options:
   --task <id>   Only these tasks (repeatable).
-  --out <dir>   Where task folders go (default: a new temp folder).`
+  --out <dir>   Where task folders go (default: a new temp folder; for external, a new folder in
+                ~/.cache/loadpath/evals, kept so the run can be regraded).`
 
 const say = (line: string) => process.stdout.write(`${line}\n`)
 
@@ -109,10 +111,24 @@ const main = async (): Promise<number> => {
     return 2
   }
   const tasks = selected.success
+  const started = new Date().toISOString().replaceAll(":", "-")
   const outDir = resolve(
     args.values.out ??
-      join(tmpdir(), `loadpath-evals-${new Date().toISOString().replaceAll(":", "-")}`),
+      (command === "external"
+        ? join(
+            homedir(),
+            ".cache",
+            "loadpath",
+            "evals",
+            `${args.values.name ?? "agent"}-${started}`,
+          )
+        : join(tmpdir(), `loadpath-evals-${started}`)),
   )
+  // Agents work in the temp folder: from there they must not find finished tasks by their names.
+  if (command === "external" && !relative(tmpdir(), outDir).startsWith(`..${sep}`)) {
+    process.stderr.write("error: --out must be outside the temp folder, where the agents work\n")
+    return 2
+  }
   await mkdir(outDir, { recursive: true })
   say(`Task folders in ${outDir}`)
 
@@ -129,7 +145,7 @@ const main = async (): Promise<number> => {
         return 2
       }
       const results = await scripted(tasks, outDir)
-      await recordRun(SCRIPTED, null, results)
+      await recordRun({ runner: SCRIPTED, model: null, ranAt: new Date().toISOString() }, results)
       const written = await writeReport(tasks)
       if (Result.isFailure(written)) {
         process.stderr.write(`error: ${written.failure}\n`)
@@ -166,7 +182,7 @@ const main = async (): Promise<number> => {
         say(line(r))
         explain(r)
       }
-      await recordRun(run.runner, run.model, results.success, run.ranAt)
+      await recordRun(run, results.success)
       const written = await writeReport(loaded.success)
       if (Result.isFailure(written)) {
         process.stderr.write(`error: ${written.failure}\n`)
@@ -219,7 +235,10 @@ const main = async (): Promise<number> => {
         },
       })
       if (name !== undefined && model !== undefined) {
-        await recordRun(name, model, results)
+        await recordRun(
+          { runner: name, model, ranAt: new Date().toISOString(), namesHidden: true },
+          results,
+        )
         const written = await writeReport(loaded.success)
         if (Result.isSuccess(written)) say(`Wrote ${written.success}`)
         else process.stderr.write(`error: ${written.failure}\n`)

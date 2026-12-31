@@ -84,6 +84,18 @@ describe("the report", () => {
     expect(md).toContain(`- claude, \`${plain.id}\`: verdict: verdict: fails`)
   })
 
+  it("says whether a run's agents were shown the task names, taking an old record as shown", () => {
+    const shown =
+      "names such as `trap-unit-slip` give a trap away, so its trap results were not blind."
+    const hidden = "The task names were hidden from its agents."
+    const old = renderReport(tasks, [agent, scripted])
+    expect(old.split(shown)).toHaveLength(2)
+    expect(old).not.toContain(hidden)
+    const blind = renderReport(tasks, [{ ...agent, namesHidden: true }, scripted])
+    expect(blind.split(hidden)).toHaveLength(2)
+    expect(blind).not.toContain(shown)
+  })
+
   it("says so when no agent run is recorded", () => {
     expect(renderReport(tasks, [scripted])).toContain("- No agent runs recorded yet.")
   })

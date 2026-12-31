@@ -19,7 +19,6 @@ import { type Task, loadTasks } from "../src/task.ts"
  * `eval scripted`.
  */
 
-const CALL = join(import.meta.dirname, "..", "src", "call.ts")
 const run = promisify(execFile)
 
 const ambiguous = async (): Promise<Task> => {
@@ -129,16 +128,15 @@ describe("runners", () => {
           const dir = dirname(brief)
           agent.push(
             (async () => {
-              const tools = await run(process.execPath, [CALL, dir, "tools"])
+              const tools = await run(process.execPath, [join(dir, "call.ts"), "tools"])
               expect(tools.stdout).toContain("## geometry_import")
               const imported = await run(process.execPath, [
-                CALL,
-                dir,
+                join(dir, "call.ts"),
                 "geometry_import",
                 JSON.stringify({ path: "l-bracket.step" }),
               ])
               expect(imported.stdout).toContain("hole1")
-              const failed = run(process.execPath, [CALL, dir, "no_such_tool"])
+              const failed = run(process.execPath, [join(dir, "call.ts"), "no_such_tool"])
               await expect(failed).rejects.toMatchObject({ code: 1 })
               writeFileSync(
                 join(dir, COMPLETION_FILE),
@@ -161,6 +159,9 @@ describe("runners", () => {
         calls: 2,
         errors: 1,
       })
+      // The kept folder is what `regrade` reads.
+      const again = await regrade([task], outDir, "test-agent")
+      expect(Result.isSuccess(again) && again.success).toEqual(results)
     },
   )
 

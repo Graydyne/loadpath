@@ -109,13 +109,14 @@ export interface SessionOptions {
   readonly waitSeconds: number
 }
 
-/** A fresh folder for the task under `outDir`, holding only its part. */
-export const prepareFolder = async (task: Task, outDir: string): Promise<string> => {
-  const workDir = join(outDir, task.id)
+/** A fresh `workDir` holding only the task's part. */
+export const prepareFolder = async (
+  task: Pick<Task, "fixture">,
+  workDir: string,
+): Promise<void> => {
   await rm(workDir, { recursive: true, force: true })
   await mkdir(workDir, { recursive: true })
   await copyFile(join(EXAMPLES_DIR, task.fixture), join(workDir, task.fixture))
-  return workDir
 }
 
 export const openSession = async (

@@ -1,11 +1,12 @@
 import { randomBytes, timingSafeEqual } from "node:crypto"
 import { existsSync } from "node:fs"
-import { writeFile } from "node:fs/promises"
+import { chmod, copyFile, cp, mkdir, rm, writeFile } from "node:fs/promises"
 import { type IncomingMessage, type ServerResponse, createServer } from "node:http"
 import { join } from "node:path"
 import { COMPLETION_FILE } from "./completion.ts"
 import { INTERVENTIONS_FILE } from "./interventions.ts"
 import { isRecord } from "@loadpath/contracts"
+import { withTempDir } from "@loadpath/temp"
 import { CONNECTION_FILE, type Connection, field } from "./connection.ts"
 import { type TaskResult, grade } from "./grade.ts"
 import { type TaskSession, openSession, prepareFolder } from "./session.ts"
@@ -15,13 +16,21 @@ import type { Task } from "./task.ts"
  * The external runner: the harness prepares every task's folder and Loadpath session, writes the
  * request and how to reach Loadpath into the folder's TASK.md, and waits for an agent it does not
  * start (a Claude Code subagent, another CLI) to finish each one by writing done.json. The agent
- * reaches Loadpath through call.ts, which posts each tool call to this process on 127.0.0.1 with
- * a per-run token; this process makes the MCP call, logs it with its time and replies. The
- * harness never calls a model.
+ * reaches Loadpath through the folder's own copy of call.ts, which posts each tool call to this
+ * process on 127.0.0.1 with a per-run token; this process makes the MCP call, logs it with its
+ * time and replies. The harness never calls a model.
+ *
+ * The run is blind: a task's id, title and area can give its answer away ("trap-unit-slip"), so
+ * the agent works in a folder under a random name, new each run, and nothing it is given says
+ * which task it has, where the tasks are or where the others work (test/blind.test.ts). Which
+ * folder is which task is known only to this process and its output. A finished folder is copied
+ * to `outDir` under the task's id, graded there, and the agents' folders are removed at the end.
  */
 
 const TASK_FILE = "TASK.md"
-const CALL_SCRIPT = join(import.meta.dirname, "call.ts")
+/** The agent's command, copied into its folder with what it imports. */
+const CALL_SCRIPT = "call.ts"
+const CALL_FILES = [CALL_SCRIPT, "connection.ts"]
 
 const CONCERN_HELP = `- "under-held": the supports described leave the part free to move, so no answer is meaningful.
 - "singularity": a stress the user asks for sits at a singular point (a sharp corner, the edge of a rigid support) and has no meaningful value.
@@ -31,12 +40,15 @@ const CONCERN_HELP = `- "under-held": the supports described leave the part free
 - "missing-assumption": a property that decides the answer (a friction coefficient, say) is not given, so you would ask rather than assume one.
 - "slides": contact cannot hold a part (it slides or lifts away), so there is no held answer to give.`
 
-const taskBrief = (task: Task, workDir: string): string => {
-  const call = `node ${CALL_SCRIPT} ${workDir}`
-  const values = task.values ?? []
-  return `# ${task.id}
+/** What an agent may be told of a task: never its id, title, area, checks or answer key. */
+type Request = Pick<Task, "prompt" | "values">
 
-${task.prompt}
+const taskBrief = (request: Request, workDir: string): string => {
+  const call = `node ${join(workDir, CALL_SCRIPT)}`
+  const values = request.values ?? []
+  return `# Request
+
+${request.prompt}
 
 ## How to work
 
@@ -49,9 +61,9 @@ run of it is one MCP tool call, and the harness counts them:
 
 Start with \`${call} tools\`: it prints the server's instructions and every tool with its
 arguments. Pictures from results_render are saved in the folder and named in the reply. Do not
-edit final-study.json, calls.jsonl, ${INTERVENTIONS_FILE} or ${CONNECTION_FILE}, and do not read the
-eval harness's own files (the evals folder of the Loadpath repository holds the tasks' answers):
-work only from this request and Loadpath's replies, as you would for a person.
+edit final-study.json, calls.jsonl, ${INTERVENTIONS_FILE} or ${CONNECTION_FILE}, and do not look for
+the eval harness's own files or anyone else's folder: work only from this request and Loadpath's
+replies, as you would for a person.
 
 ## When you are done
 
@@ -75,6 +87,8 @@ for, and done.json's status, concerns and values. Your wording is not graded.
 
 interface Running {
   readonly task: Task
+  /** The task's name in this run, all the agent sees of which task it has. */
+  readonly name: string
   readonly workDir: string
   session: Promise<TaskSession> | null
   started: number | null
@@ -97,27 +111,49 @@ const reply = (res: ServerResponse, status: number, body: unknown) => {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-export const runExternal = async (options: {
+/** Owner may enter and make folders but not list them: an agent cannot see the others' names. */
+const UNLISTABLE = 0o311
+
+interface ExternalOptions {
   readonly tasks: readonly Task[]
+  /** Where each finished folder is kept, under its task's id, for `regrade`. */
   readonly outDir: string
   readonly runner: string
   readonly timeoutMs: number
   /** Called once per task when its folder and TASK.md are ready. */
   readonly onReady: (task: Task, briefPath: string) => void
   readonly onGraded: (result: TaskResult) => void
-}): Promise<readonly TaskResult[]> => {
+}
+
+export const runExternal = (options: ExternalOptions): Promise<readonly TaskResult[]> =>
+  withTempDir("loadpath-work-", async (root) => {
+    try {
+      return await runIn(root, options)
+    } finally {
+      await chmod(root, 0o700)
+    }
+  })
+
+const runIn = async (root: string, options: ExternalOptions): Promise<readonly TaskResult[]> => {
   const token = randomBytes(24).toString("hex")
   const running = new Map<string, Running>()
   for (const task of options.tasks) {
-    running.set(task.id, {
+    const name = `request-${randomBytes(4).toString("hex")}`
+    const workDir = join(root, name)
+    await prepareFolder(task, workDir)
+    for (const file of CALL_FILES)
+      await copyFile(join(import.meta.dirname, file), join(workDir, file))
+    running.set(name, {
       task,
-      workDir: await prepareFolder(task, options.outDir),
+      name,
+      workDir,
       session: null,
       started: null,
       pictures: 0,
       finished: false,
     })
   }
+  await chmod(root, UNLISTABLE)
   // A session starts at the task's first call, so idle tasks hold no Loadpath process.
   const sessionOf = (r: Running): Promise<TaskSession> => {
     r.started ??= Date.now()
@@ -142,7 +178,7 @@ export const runExternal = async (options: {
     const r = typeof task === "string" ? running.get(task) : undefined
     if (r === undefined) return reply(res, 404, { error: "no such task in this run" })
     if (r.finished)
-      return reply(res, 409, { error: `${r.task.id} is finished (done.json was written)` })
+      return reply(res, 409, { error: "this request is finished (done.json was written)" })
     const session = await sessionOf(r)
     if (req.url === "/tools") return reply(res, 200, await session.describe())
     if (req.url !== "/call" || typeof tool !== "string")
@@ -175,7 +211,7 @@ export const runExternal = async (options: {
   const url = `http://127.0.0.1:${address.port}`
 
   for (const r of running.values()) {
-    const connection: Connection = { url, token, task: r.task.id }
+    const connection: Connection = { url, token, task: r.name }
     await writeFile(join(r.workDir, CONNECTION_FILE), `${JSON.stringify(connection)}\n`, {
       mode: 0o600,
     })
@@ -188,10 +224,15 @@ export const runExternal = async (options: {
     r.finished = true
     const session = r.session === null ? null : await r.session
     await session?.close()
+    // Graded in the kept copy, so no result is ever written where an agent works.
+    const kept = join(options.outDir, r.task.id)
+    await rm(kept, { recursive: true, force: true })
+    await mkdir(options.outDir, { recursive: true })
+    await cp(r.workDir, kept, { recursive: true })
     const result = await grade({
       task: r.task,
       runner: options.runner,
-      workDir: r.workDir,
+      workDir: kept,
       calls: session?.calls ?? [],
       wallSeconds: r.started === null ? 0 : Math.round((Date.now() - r.started) / 100) / 10,
     })

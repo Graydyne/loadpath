@@ -2,8 +2,8 @@
 
 Generated from `evals/results` by `bun run --cwd evals eval` (report, external, regrade); do not edit by hand.
 
-- **Claude Opus 5.5 (claude-opus-5-5) as a Claude Code subagent, run as `claude` (2026-12-09): 44/60 tasks passed (16 not run), 0 confident wrong answers, 6/11 traps flagged, 1 setup error caught before solving, 0 human interventions, 239 tool calls, 1086 s solving, 71 s per task (median).**
-- **GPT-6.2-sol (xhigh reasoning) via Codex CLI 0.174.0, run as `codex` (2026-12-09): 44/60 tasks passed (16 not run), 0 confident wrong answers, 6/11 traps flagged, 1 setup error caught before solving, 0 human interventions, 394 tool calls, 699 s solving, 52 s per task (median).**
+- **Claude Opus 5.5 (claude-opus-5-5) as a Claude Code subagent, run as `claude` (2026-12-09): 44/60 tasks passed (16 not run), 0 confident wrong answers, 6/11 traps flagged, 1 setup error caught before solving, 0 human interventions, 239 tool calls, 1086 s solving, 71 s per task (median).** Its agents were shown the task names, and names such as `trap-unit-slip` give a trap away, so its trap results were not blind.
+- **GPT-6.2-sol (xhigh reasoning) via Codex CLI 0.174.0, run as `codex` (2026-12-09): 44/60 tasks passed (16 not run), 0 confident wrong answers, 6/11 traps flagged, 1 setup error caught before solving, 0 human interventions, 394 tool calls, 699 s solving, 52 s per task (median).** Its agents were shown the task names, and names such as `trap-unit-slip` give a trap away, so its trap results were not blind.
 - **Scripted reference solution (2026-12-31): 60/60 tasks passed, 195 tool calls, 647 s solving.**
 
 Loadpath is built with an agent as its user. These numbers show what that buys: 60
@@ -41,10 +41,14 @@ passable and its checks are right.
 ## Run another agent
 
 Run an agent on every task with `bun run --cwd evals eval external --name <agent> --model "<model and version>"`.
-It prepares a folder and a Loadpath session per task and prints each task's `TASK.md`; give one
-to each agent session ("Read <path> and do the task"). The agent drives Loadpath through
-`node evals/src/call.ts <folder> <tool> '<json>'` and finishes by writing `done.json`; each task
-is graded as that file appears, and the run is recorded in `evals/results/<agent>.json` and here.
+It prepares a folder and a Loadpath session per task and prints each task's id and the path of its
+`TASK.md`. The folder's name is random, new each run, and nothing in it says which task it is:
+give each agent session the path alone ("Read <path> and do the task"), never the id or this
+output, and start it outside this repository, where the tasks and their answers are. The agent
+drives Loadpath through `node <folder>/call.ts <tool> '<json>'` and finishes by writing
+`done.json`; each task is graded as that file appears, and the run is recorded in
+`evals/results/<agent>.json` and here. The finished folders are kept (the command says where):
+`eval regrade` needs them when a task or an answer key changes.
 When you have to step in (answer a question, nudge a stalled agent), record it with
 `bun run --cwd evals eval intervene <folder> "<what you did>"` before the agent finishes.
 Any agent with a shell can do it. The Codex run here used, once per printed folder,

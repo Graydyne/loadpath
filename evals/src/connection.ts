@@ -1,6 +1,6 @@
 /*
- * How call.ts finds an external run's harness: a file in the task folder, written by the harness
- * (readable only by the user). Dependency-free, so call.ts stays runnable by any agent's shell.
+ * How call.ts finds the session it talks to: a file beside it, readable only by the user.
+ * Dependency-free: both are copied into the folder an agent works in and run there.
  */
 
 export const CONNECTION_FILE = ".eval-connection.json"

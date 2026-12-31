@@ -97,7 +97,8 @@ const staleIn = async (
 }
 
 export const runScripted = async (task: Task, outDir: string): Promise<ScriptedRun> => {
-  const workDir = await prepareFolder(task, outDir)
+  const workDir = join(outDir, task.id)
+  await prepareFolder(task, workDir)
   const session = await openSession(workDir, { agentName: "Scripted solution", waitSeconds: 600 })
   const started = Date.now()
   const captured: Record<string, number> = {}

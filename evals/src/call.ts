@@ -1,23 +1,22 @@
 #!/usr/bin/env node
-// An agent's way into an external eval run: one Loadpath tool call per run of this script.
+// Loadpath from a shell: one tool call per run of this script, which sits in the study folder.
 //
-//   node evals/src/call.ts <task folder> <tool> ['<json arguments>']
-//   node evals/src/call.ts <task folder> tools        the server's instructions and tools
+//   node call.ts <tool> ['<json arguments>']
+//   node call.ts tools        the server's instructions and tools
 //
-// It reads the folder's .eval-connection.json (written by `eval external`), posts the call to the
-// harness, prints the reply and exits 1 when the tool reported an error. No dependencies, so any
-// agent with a shell can run it.
+// It reads the connection beside it, posts the call, prints the reply and exits 1 when the tool
+// reported an error. No dependencies beyond the file beside it, so any agent with a shell can run it.
 import { readFileSync } from "node:fs"
-import { join, resolve } from "node:path"
+import { join } from "node:path"
 import { CONNECTION_FILE, field, parseConnection, text } from "./connection.ts"
 
-const [dir, tool, rawArgs] = process.argv.slice(2)
-if (dir === undefined || tool === undefined) {
-  process.stderr.write("usage: node evals/src/call.ts <task folder> <tool> ['<json arguments>']\n")
+const [tool, rawArgs] = process.argv.slice(2)
+if (tool === undefined) {
+  process.stderr.write("usage: node call.ts <tool> ['<json arguments>']\n")
   process.exit(2)
 }
 const connection = parseConnection(
-  JSON.parse(readFileSync(join(resolve(dir), CONNECTION_FILE), "utf8")),
+  JSON.parse(readFileSync(join(import.meta.dirname, CONNECTION_FILE), "utf8")),
 )
 
 let args: unknown = {}

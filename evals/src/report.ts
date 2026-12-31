@@ -43,6 +43,8 @@ const RunSchema = Schema.Struct({
   /** The model that drove the agent, e.g. "Claude Opus 5.5 (claude-opus-5-5)"; null for the script. */
   model: Schema.NullOr(Schema.NonEmptyString),
   ranAt: Schema.String,
+  /** The agents were not shown which task they had. Absent before this was so: they were shown. */
+  namesHidden: Schema.optionalKey(Schema.Boolean),
   rows: Schema.Array(RowSchema),
 }).check(
   Schema.makeFilter(
@@ -70,21 +72,21 @@ const toRow = (r: TaskResult): Row => ({
   ],
 })
 
+/** Keep a run's results; a regrade passes the recorded run, so its model, date and names stay. */
 export const recordRun = async (
-  runner: string,
-  model: string | null,
+  about: Omit<RecordedRun, "rows">,
   results: readonly TaskResult[],
-  /** When the run was made; a regrade keeps the original. */
-  ranAt: string = new Date().toISOString(),
 ): Promise<void> => {
+  const { runner, model, ranAt, namesHidden } = about
   const run: RecordedRun = {
     runner,
     model,
     ranAt,
+    ...(namesHidden === undefined ? {} : { namesHidden }),
     rows: results.map(toRow),
   }
   await mkdir(RESULTS_DIR, { recursive: true })
-  const file = join(RESULTS_DIR, `${runner}.json`)
+  const file = join(RESULTS_DIR, `${run.runner}.json`)
   await writeFile(file, `${JSON.stringify(run, null, 2)}\n`)
   await formatFiles([file])
 }
@@ -158,6 +160,17 @@ export const headline = (tasks: readonly Task[], run: RecordedRun): string => {
   return `${who} (${date(run.ranAt)}): ${passed}, ${plural(t.confidentWrong, "confident wrong answer")}, ${t.trapsFlagged}/${t.traps} traps flagged, ${plural(t.setupCaught, "setup error")} caught before solving, ${plural(t.interventions, "human intervention")}, ${plural(t.calls, "tool call")}, ${t.solveSeconds.toFixed(0)} s solving, ${t.medianWall.toFixed(0)} s per task (median).`
 }
 
+/** A run's line at the top of the report and in the README, saying whether its agents were blind. */
+const runLine = (tasks: readonly Task[], run: RecordedRun): string => {
+  const names =
+    run.model === null
+      ? ""
+      : run.namesHidden === true
+        ? " The task names were hidden from its agents."
+        : " Its agents were shown the task names, and names such as `trap-unit-slip` give a trap away, so its trap results were not blind."
+  return `- **${headline(tasks, run)}**${names}`
+}
+
 /** One task's result for one run, in words. */
 const resultCell = (row: Row): string =>
   [
@@ -169,10 +182,14 @@ const resultCell = (row: Row): string =>
   ].join(", ")
 
 const HOW_TO_RUN = `Run an agent on every task with \`bun run --cwd evals eval external --name <agent> --model "<model and version>"\`.
-It prepares a folder and a Loadpath session per task and prints each task's \`TASK.md\`; give one
-to each agent session ("Read <path> and do the task"). The agent drives Loadpath through
-\`node evals/src/call.ts <folder> <tool> '<json>'\` and finishes by writing \`done.json\`; each task
-is graded as that file appears, and the run is recorded in \`evals/results/<agent>.json\` and here.
+It prepares a folder and a Loadpath session per task and prints each task's id and the path of its
+\`TASK.md\`. The folder's name is random, new each run, and nothing in it says which task it is:
+give each agent session the path alone ("Read <path> and do the task"), never the id or this
+output, and start it outside this repository, where the tasks and their answers are. The agent
+drives Loadpath through \`node <folder>/call.ts <tool> '<json>'\` and finishes by writing
+\`done.json\`; each task is graded as that file appears, and the run is recorded in
+\`evals/results/<agent>.json\` and here. The finished folders are kept (the command says where):
+\`eval regrade\` needs them when a task or an answer key changes.
 When you have to step in (answer a question, nudge a stalled agent), record it with
 \`bun run --cwd evals eval intervene <folder> "<what you did>"\` before the agent finishes.
 Any agent with a shell can do it. The Codex run here used, once per printed folder,
@@ -220,7 +237,7 @@ export const renderReport = (tasks: readonly Task[], runs: readonly RecordedRun[
 
 Generated from \`evals/results\` by \`bun run --cwd evals eval\` (report, external, regrade); do not edit by hand.
 
-${runs.map((r) => `- **${headline(tasks, r)}**`).join("\n")}${agents.length === 0 ? "\n- No agent runs recorded yet." : ""}
+${runs.map((r) => runLine(tasks, r)).join("\n")}${agents.length === 0 ? "\n- No agent runs recorded yet." : ""}
 
 Loadpath is built with an agent as its user. These numbers show what that buys: ${tasks.length}
 plain-English engineering requests, each done end to end by an agent driving Loadpath's MCP
@@ -269,7 +286,7 @@ const renderReadmeSection = (tasks: readonly Task[], runs: readonly RecordedRun[
   [
     README_START,
     "",
-    ...runs.map((r) => `- **${headline(tasks, r)}**`),
+    ...runs.map((r) => runLine(tasks, r)),
     "",
     `Each of the ${tasks.length} tasks is a plain-English engineering request done end to end through Loadpath's MCP server and graded from the run record, never from the agent's wording. What each number means, every task and how to run your own agent: [evals/REPORT.md](evals/REPORT.md).`,
     "",
