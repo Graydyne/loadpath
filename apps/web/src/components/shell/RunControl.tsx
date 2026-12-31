@@ -265,7 +265,7 @@ export function RunControlView({
     const cancellable = studyJob(kind)
     // Inline progress, never a modal: "Solving · 1:20 left   41%" on one line, a 2px track under
     // it. The percent has its own fixed column at the end, so neither the stage word nor the digit
-    // count moves it. A run's line opens its stages as steps.
+    // count moves it: "100%" is wider than four digits. A run's line opens its stages as steps.
     const line = (
       <>
         {stage !== null ? (
@@ -283,7 +283,7 @@ export function RunControlView({
         ) : null}
         <span
           data-stable-part="percent"
-          className="tnum ml-auto w-[4ch] shrink-0 text-right"
+          className="tnum ml-auto w-[5ch] shrink-0 text-right"
           aria-hidden={waiting}
         >
           {waiting ? "" : `${total}%`}
