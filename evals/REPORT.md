@@ -47,8 +47,9 @@ give each agent session the path alone ("Read <path> and do the task"), never th
 output, and start it outside this repository, where the tasks and their answers are. The agent
 drives Loadpath through `node <folder>/call.ts <tool> '<json>'` and finishes by writing
 `done.json`; each task is graded as that file appears, and the run is recorded in
-`evals/results/<agent>.json` and here. The finished folders are kept (the command says where):
-`eval regrade` needs them when a task or an answer key changes.
+`evals/results/<agent>.json` and here. What it was graded from (the answers, the
+calls and the final study) is kept in `evals/results/evidence`: a run without it is not
+published, and `eval regrade --name <agent>` grades it again when a task or an answer key changes.
 When you have to step in (answer a question, nudge a stalled agent), record it with
 `bun run --cwd evals eval intervene <folder> "<what you did>"` before the agent finishes.
 Any agent with a shell can do it. The Codex run here used, once per printed folder,

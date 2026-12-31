@@ -2,6 +2,7 @@ import { mkdir, readFile, readdir, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { Result, Schema } from "effect"
 import { format, resolveConfig } from "prettier"
+import { type TaskEvidence, keepEvidence, readEvidence } from "./evidence.ts"
 import { formatFiles } from "./format.ts"
 import type { TaskResult } from "./grade.ts"
 import { SCRIPTED } from "./scripted.ts"
@@ -16,7 +17,7 @@ import type { Task } from "./task.ts"
  */
 
 const ROOT = join(import.meta.dirname, "..", "..")
-const RESULTS_DIR = join(import.meta.dirname, "..", "results")
+export const RESULTS_DIR = join(import.meta.dirname, "..", "results")
 export const REPORT_FILE = join(import.meta.dirname, "..", "REPORT.md")
 export const README_FILE = join(ROOT, "README.md")
 const README_START = "<!-- agent-benchmark:start -->"
@@ -45,6 +46,8 @@ const RunSchema = Schema.Struct({
   ranAt: Schema.String,
   /** The agents were not shown which task they had. Absent before this was so: they were shown. */
   namesHidden: Schema.optionalKey(Schema.Boolean),
+  /** What it was graded from is in evidence/<runner>.json, so it can be graded again. */
+  evidence: Schema.optionalKey(Schema.Literal("kept")),
   rows: Schema.Array(RowSchema),
 }).check(
   Schema.makeFilter(
@@ -72,10 +75,31 @@ const toRow = (r: TaskResult): Row => ({
   ],
 })
 
-/** Keep a run's results; a regrade passes the recorded run, so its model, date and names stay. */
+/** From when on an agent run is published only with its evidence; earlier runs did not keep it. */
+const EVIDENCE_SINCE = "2026-12-31"
+
+/** Why a run cannot be graded again from what is kept, so must not be published; null if it can. */
+const lacksEvidence = async (run: RecordedRun, dir: string): Promise<string | null> => {
+  if (run.model === null || (run.evidence === undefined && run.ranAt < EVIDENCE_SINCE)) return null
+  if (run.evidence === undefined) return "it does not keep what it was graded from"
+  const kept = await readEvidence(run.runner, dir)
+  if (Result.isFailure(kept)) return kept.failure
+  if (kept.success.ranAt !== run.ranAt) return "the evidence kept is another run's"
+  const tasks = new Set(kept.success.tasks.map((t) => t.task))
+  const without = run.rows.filter((r) => !tasks.has(r.task)).map((r) => r.task)
+  return without.length === 0 ? null : `no evidence is kept for ${without.join(", ")}`
+}
+
+/**
+ * Keep a run's results and, for an agent run, what they were graded from. A regrade passes the
+ * recorded run, so its model, date and names stay.
+ */
 export const recordRun = async (
-  about: Omit<RecordedRun, "rows">,
+  about: Omit<RecordedRun, "rows" | "evidence">,
   results: readonly TaskResult[],
+  /** Null only for the scripted solution, which can be replayed. */
+  evidence: readonly TaskEvidence[] | null,
+  dir: string = RESULTS_DIR,
 ): Promise<void> => {
   const { runner, model, ranAt, namesHidden } = about
   const run: RecordedRun = {
@@ -83,10 +107,12 @@ export const recordRun = async (
     model,
     ranAt,
     ...(namesHidden === undefined ? {} : { namesHidden }),
+    ...(evidence === null ? {} : { evidence: "kept" }),
     rows: results.map(toRow),
   }
-  await mkdir(RESULTS_DIR, { recursive: true })
-  const file = join(RESULTS_DIR, `${run.runner}.json`)
+  await mkdir(dir, { recursive: true })
+  if (evidence !== null) await keepEvidence({ runner, ranAt, tasks: evidence }, dir)
+  const file = join(dir, `${run.runner}.json`)
   await writeFile(file, `${JSON.stringify(run, null, 2)}\n`)
   await formatFiles([file])
 }
@@ -108,6 +134,8 @@ export const readRuns = async (
     if (Result.isFailure(decoded)) return Result.fail(`results/${file}: ${String(decoded.failure)}`)
     if (`${decoded.success.runner}.json` !== file)
       return Result.fail(`results/${file}: the runner must match the file name`)
+    const lacking = await lacksEvidence(decoded.success, dir)
+    if (lacking !== null) return Result.fail(`results/${file}: not published: ${lacking}`)
     runs.push(decoded.success)
   }
   // Agents by name first, then the scripted solution.
@@ -188,8 +216,9 @@ give each agent session the path alone ("Read <path> and do the task"), never th
 output, and start it outside this repository, where the tasks and their answers are. The agent
 drives Loadpath through \`node <folder>/call.ts <tool> '<json>'\` and finishes by writing
 \`done.json\`; each task is graded as that file appears, and the run is recorded in
-\`evals/results/<agent>.json\` and here. The finished folders are kept (the command says where):
-\`eval regrade\` needs them when a task or an answer key changes.
+\`evals/results/<agent>.json\` and here. What it was graded from (the answers, the
+calls and the final study) is kept in \`evals/results/evidence\`: a run without it is not
+published, and \`eval regrade --name <agent>\` grades it again when a task or an answer key changes.
 When you have to step in (answer a question, nudge a stalled agent), record it with
 \`bun run --cwd evals eval intervene <folder> "<what you did>"\` before the agent finishes.
 Any agent with a shell can do it. The Codex run here used, once per printed folder,

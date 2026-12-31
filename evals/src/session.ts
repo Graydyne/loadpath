@@ -38,16 +38,19 @@ export const loadpathServer = (
   ],
 })
 
-export interface CallRecord {
-  readonly tool: string
-  readonly isError: boolean
-  readonly ms: number
+export const CallRecordSchema = Schema.Struct({
+  tool: Schema.String,
+  /** What it was called with; absent in calls logged before arguments were. */
+  args: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
+  isError: Schema.Boolean,
+  ms: Schema.Finite,
   /**
    * The errors study_check reported at this call, for a study_check and for a refused study_run
    * or study_sweep; null for other calls. The harness asks study_check in JSON, uncounted.
    */
-  readonly checkErrors: number | null
-}
+  checkErrors: Schema.NullOr(Schema.Finite),
+})
+export type CallRecord = typeof CallRecordSchema.Type
 
 /** Calls that solve: when one is refused, study_check says whether setup errors refused it. */
 const RUN_TOOLS: ReadonlySet<string> = new Set(["study_run", "study_sweep"])
@@ -176,6 +179,7 @@ export const openSession = async (
       const ms = Math.round(performance.now() - started)
       const record: CallRecord = {
         tool,
+        args,
         isError: reply.isError,
         ms,
         checkErrors:

@@ -3,12 +3,13 @@ import { homedir, tmpdir } from "node:os"
 import { join, relative, resolve, sep } from "node:path"
 import { parseArgs } from "node:util"
 import { Result } from "effect"
+import { evidenceIn, readEvidence } from "./evidence.ts"
 import { runExternal } from "./external.ts"
 import type { TaskResult } from "./grade.ts"
 import { recordIntervention } from "./interventions.ts"
 import { keyChanges, makeReference, storeReferences } from "./references.ts"
-import { regrade } from "./regrade.ts"
-import { readRuns, recordRun, writeReport } from "./report.ts"
+import { regradeEvidence } from "./regrade.ts"
+import { RESULTS_DIR, readRuns, recordRun, writeReport } from "./report.ts"
 import { SCRIPTED, runScripted } from "./scripted.ts"
 import { type Reference, type Task, loadTasks, needsKey, selectTasks } from "./task.ts"
 
@@ -32,9 +33,10 @@ Commands:
   intervene <folder> <what>
                 Record that you stepped in on an external task (answered its question, nudged it
                 on): the run counts it as a human intervention.
-  regrade --name <agent> --out <dir>
-                Grade a recorded agent run again from its task folders with the current tasks
-                (after a task fix), keeping its model and date, and regenerate the report.
+  regrade --name <agent> [--out <dir>]
+                Grade a recorded agent run again with the current tasks (after a task or answer key
+                fix) from the evidence kept with its results, or from its task folders in --out,
+                keeping its model and date, and regenerate the report.
   references    Run the scripted solutions and store their numbers in the task files, printing how
                 each answer key changed.
   report        Run the scripted solutions, record them and regenerate evals/REPORT.md.
@@ -145,7 +147,11 @@ const main = async (): Promise<number> => {
         return 2
       }
       const results = await scripted(tasks, outDir)
-      await recordRun({ runner: SCRIPTED, model: null, ranAt: new Date().toISOString() }, results)
+      await recordRun(
+        { runner: SCRIPTED, model: null, ranAt: new Date().toISOString() },
+        results,
+        null,
+      )
       const written = await writeReport(tasks)
       if (Result.isFailure(written)) {
         process.stderr.write(`error: ${written.failure}\n`)
@@ -162,27 +168,24 @@ const main = async (): Promise<number> => {
         return 2
       }
       const run = runs.success.find((r) => r.runner === name)
-      if (
-        args.values.out === undefined ||
-        args.values.task !== undefined ||
-        run === undefined ||
-        run.model === null
-      ) {
-        process.stderr.write(
-          "error: regrade --name <recorded agent run> --out <its task folders>, every task\n",
-        )
+      if (args.values.task !== undefined || run === undefined || run.model === null) {
+        process.stderr.write("error: regrade --name <recorded agent run>, every task\n")
         return 2
       }
-      const results = await regrade(tasks, outDir, run.runner)
-      if (Result.isFailure(results)) {
-        process.stderr.write(`error: ${results.failure}\n`)
+      const evidence =
+        args.values.out === undefined
+          ? Result.map(await readEvidence(run.runner, RESULTS_DIR), (kept) => kept.tasks)
+          : await evidenceIn(tasks, outDir)
+      if (Result.isFailure(evidence)) {
+        process.stderr.write(`error: ${evidence.failure}\n`)
         return 1
       }
-      for (const r of results.success) {
+      const results = regradeEvidence(tasks, evidence.success, run.runner)
+      for (const r of results) {
         say(line(r))
         explain(r)
       }
-      await recordRun(run, results.success)
+      await recordRun(run, results, evidence.success)
       const written = await writeReport(loaded.success)
       if (Result.isFailure(written)) {
         process.stderr.write(`error: ${written.failure}\n`)
@@ -235,9 +238,15 @@ const main = async (): Promise<number> => {
         },
       })
       if (name !== undefined && model !== undefined) {
+        const evidence = await evidenceIn(tasks, outDir)
+        if (Result.isFailure(evidence)) {
+          process.stderr.write(`error: ${evidence.failure}\n`)
+          return 1
+        }
         await recordRun(
           { runner: name, model, ranAt: new Date().toISOString(), namesHidden: true },
           results,
+          evidence.success,
         )
         const written = await writeReport(loaded.success)
         if (Result.isSuccess(written)) say(`Wrote ${written.success}`)
