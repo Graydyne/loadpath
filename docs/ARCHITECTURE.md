@@ -1797,6 +1797,12 @@ follows VS Code's editor groups (`docs/exemplars/vscode-tabs.md`).
   and batch, their timers) is one record made new by `freshFollowing`, with the timers ended
   (`apps/web/src/state/session-store.ts`), and `useUi.leaveStudy` lets go of what was picked. An
   import names its tab, so "Opening the part" shows only there.
+- Probes, the section plane, the comparison and a closed proposal are the tab's (`TabFields` in
+  `ui-store.ts`): put away when its study is left and back with it (`state/tab-shown.ts`), without
+  the probes when it ran meanwhile, the section too when its part was replaced, and the comparison
+  when no earlier run is left. Closing the tab forgets them. The plot, units and theme are the
+  app's. A new field of the UI store goes in `AppFields`, `TabFields` or `StudyFields`: there is
+  nowhere else to add one.
 - Tab and project commands that change the tabs run one at a time, in the order they came, so a
   tab closed twice at once closes once and the second close answers `TabNotFound`.
 - Routing: a connection that sent `viewer` (the app) follows the shown tab. Any other connection

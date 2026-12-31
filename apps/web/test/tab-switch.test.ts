@@ -1,13 +1,9 @@
-import type { Author, SessionEvent, TabView, TabsView } from "@loadpath/contracts"
-import { TabIdSchema } from "@loadpath/contracts"
-import { Schema } from "effect"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { MockSessionClient } from "../src/client/mock/mock-session"
-import type { SessionClient } from "../src/client/session-client"
 import { attachClient, exec, importingIn, refresh, useSession } from "../src/state/session-store"
-import { tabShown } from "../src/state/tab-shown"
-import { attachTabs, shownTab } from "../src/state/tabs-store"
+import { shownTab } from "../src/state/tabs-store"
 import { useUi } from "../src/state/ui-store"
+import { claude, twoTabs } from "./two-tabs"
 
 /*
  * Two study tabs over two real sessions, behind the app's one connection, which follows the shown
@@ -15,87 +11,26 @@ import { useUi } from "../src/state/ui-store"
  * timers, a refused run) must never show on the other.
  */
 
-const claude: Author = { kind: "agent", name: "Claude" }
-
-const tab = (n: 1 | 2): TabView => ({
-  id: Schema.decodeSync(TabIdSchema)(`tab-${n}`),
-  title: `Study ${n}`,
-  file: null,
-  unsaved: false,
-  state: "idle",
-  holds: "nothing",
-})
-const showing = (n: 1 | 2): TabsView => ({
-  before: n === 2 ? [tab(1)] : [],
-  shown: tab(n),
-  after: n === 1 ? [tab(2)] : [],
-  canReopen: false,
-})
-
-async function twoTabs() {
-  const sessions = {
-    1: new MockSessionClient({ agentLatencyMs: 0, runDurationMs: 0 }),
-    2: new MockSessionClient({ agentLatencyMs: 0, runDurationMs: 0 }),
-  }
-  let shown: 1 | 2 = 1
-  const listeners = new Set<(e: SessionEvent) => void>()
-  for (const n of [1, 2] as const)
-    sessions[n].subscribe((e) => {
-      if (n === shown) for (const l of listeners) l(e)
-    })
-  const tabListeners = new Set<(view: TabsView) => void>()
-  const pushTabs = (view: TabsView) => {
-    for (const l of tabListeners) l(view)
-  }
-  const client: SessionClient = {
-    capabilities: sessions[1].capabilities,
-    projects: null,
-    recovery: sessions[1].recovery,
-    tabs: {
-      view: () => Promise.resolve(showing(shown)),
-      subscribe: (l) => {
-        tabListeners.add(l)
-        return () => tabListeners.delete(l)
-      },
-    },
-    execute: (cmd, author) => sessions[shown].execute(cmd, author),
-    snapshot: () => sessions[shown].snapshot(),
-    subscribe: (l) => {
-      listeners.add(l)
-      return () => listeners.delete(l)
-    },
-    fetchBlob: (id, dtype, signal) => sessions[shown].fetchBlob(id, dtype, signal),
-    onStatus: (l) => {
-      l({ state: "connected", url: "ws://x/" })
-      return () => undefined
-    },
-    reconnect: () => undefined,
-    close: () => undefined,
-  }
-  attachClient(client)
-  attachTabs(client, () => void tabShown())
-  await refresh()
-  pushTabs(showing(1))
+/** Something to wait at until it is opened. */
+const gate = () => {
+  const waiting = new Set<() => void>()
   return {
-    sessions,
-    show: (n: 1 | 2) => {
-      shown = n
-      pushTabs(showing(n))
+    pass: () => new Promise<void>((go) => waiting.add(go)),
+    open: () => {
+      for (const go of waiting) go()
     },
   }
 }
 
 /** Make `session` answer its commands only once the returned function is called. */
 const hold = (session: MockSessionClient): (() => void) => {
-  const waiting = new Set<() => void>()
+  const { pass, open } = gate()
   const real = session.execute.bind(session)
   vi.spyOn(session, "execute").mockImplementation(async (cmd, by) => {
-    await new Promise<void>((go) => waiting.add(go))
+    await pass()
     return real(cmd, by)
   })
-  return () => {
-    for (const go of waiting) go()
-  }
+  return open
 }
 
 const importing = () => importingIn(useSession.getState(), shownTab())
@@ -167,6 +102,25 @@ describe("switching tabs", () => {
     answer()
     expect((await run).ok).toBe(false)
     expect(useSession.getState().run.state).toBe("idle")
+  })
+
+  it("never shows the study left behind again when its reply comes late", async () => {
+    const t = await twoTabs()
+    const left = useSession.getState().session
+    const real = t.sessions[1].snapshot.bind(t.sessions[1])
+    const { pass, open } = gate()
+    vi.spyOn(t.sessions[1], "snapshot").mockImplementation(async () => {
+      await pass()
+      return real()
+    })
+    void refresh()
+    t.show(2)
+    const seen: unknown[] = []
+    const stop = useSession.subscribe((s) => seen.push(s.session))
+    open()
+    await vi.waitFor(() => expect(useSession.getState().session).not.toBeNull())
+    stop()
+    expect(seen).not.toContain(left)
   })
 
   it("leaves what was picked, previewed or being edited on the tab left behind", async () => {

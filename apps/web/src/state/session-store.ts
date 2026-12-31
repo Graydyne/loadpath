@@ -426,8 +426,10 @@ export function wantVolume(on: boolean) {
 }
 
 async function refreshOnce(c: SessionClient) {
+  const shown = stillShown()
   const res = await c.snapshot()
-  if (client !== c) return
+  // Another study is shown since: this one's reply would bring it back (tabShown asks again).
+  if (client !== c || !shown()) return
   if (!res.ok) {
     pushToast({ tone: "error", message: res.error.message, fix: res.error.fix })
     return
