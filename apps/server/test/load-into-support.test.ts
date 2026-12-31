@@ -10,7 +10,9 @@ import { EXAMPLES, answer, example, newSession, ok } from "./helpers.ts"
  * the top of the back plate, straight above the two screws: the load ran down the plate into
  * the screw holes, the arm that carries the load in use stayed unloaded, and the run held
  * comfortably. study.check said nothing. It now warns when a load's line of action runs
- * straight into a held hole across its axis.
+ * straight into a held hole across its axis, or straight down a held flat face it sits over while
+ * a larger face, which could carry it, points the same way. A load on a top face is usually
+ * right, so every sample, benchmark and eval setup below must stay quiet.
  */
 
 const CODE = "LoadIntoSupport"
@@ -24,15 +26,38 @@ const problemsOf = async ([part, ...setup]: readonly unknown[]): Promise<readonl
   return (await answer(session, { cmd: "study.check" })).problems
 }
 
-const hook = (load: unknown) => [
+const SCREWS = { cmd: "support.add", kind: "fixed", target: { query: { kind: "hole" } } }
+const WALL_FIXED = { cmd: "support.add", kind: "fixed", target: "face.-Y" }
+const WALL_SLIDING = { cmd: "support.add", kind: "sliding", target: "face.-Y" }
+
+const hook = (load: unknown, supports: readonly unknown[] = [SCREWS]) => [
   { cmd: "geometry.import", path: example("hook") },
   { cmd: "material.assign", material: "steel-1018" },
-  { cmd: "support.add", kind: "fixed", target: { query: { kind: "hole" } } },
+  ...supports,
   { cmd: "load.add", kind: "force", target: load, value: "500 N", direction: "-Z" },
 ]
+const ARM_TOP = { query: { kind: "plane", normal: "+Z", near: [15, 20, 6], count: 1 } }
 
-describe("a load that runs straight into a held hole", () => {
-  it("is a warning on the hook loaded on top of its back plate", async () => {
+/** The ways a person or agent holds the hook to its wall. */
+const HELD: readonly (readonly [string, readonly unknown[]])[] = [
+  ["its screw holes fixed", [SCREWS]],
+  ["its screw holes fixed and its wall face sliding", [SCREWS, WALL_SLIDING]],
+  ["its wall face fixed", [WALL_FIXED]],
+  ["its screw holes and its wall face fixed", [SCREWS, WALL_FIXED]],
+]
+
+describe("a load on top of the hook's back plate", () => {
+  it.each(HELD)("is one warning with %s, naming the arm", async (_, supports) => {
+    const found = (await problemsOf(hook("face.top", supports))).filter((p) => p.code === CODE)
+    expect(found).toHaveLength(1)
+    expect(found[0]?.severity).toBe("warning")
+    // The message is what the app shows a person; the fix is the agent's.
+    expect(found[0]?.message).toContain("Force-1 on the top of the −Y wall")
+    expect(found[0]?.message).toMatch(/A larger face points the same way: .+\.$/)
+    expect(found[0]?.message).not.toMatch(/\bf\d+\b/)
+  })
+
+  it("says which holes the load runs into", async () => {
     const problems = await problemsOf(hook("face.top"))
     const found = problems.find((p) => p.code === CODE)
     expect(found).toMatchObject({ severity: "warning", items: ["load-1", "support-1"] })
@@ -88,11 +113,76 @@ const samples = readSamples(
   readFileSync(join(BENCHMARKS, "sample-verdicts.json"), "utf8"),
 ).samples.filter((s) => s.setup.length > 0)
 
+/** An eval task's scripted answer: its part, then every setup command its steps apply. */
+const readTask = Schema.decodeSync(
+  Schema.fromJsonString(
+    Schema.Struct({
+      id: Schema.String,
+      fixture: Schema.String,
+      script: Schema.Struct({
+        steps: Schema.Array(
+          Schema.Struct({
+            tool: Schema.String,
+            args: Schema.Struct({
+              commands: Schema.optional(Schema.Array(Schema.Record(Schema.String, Schema.Unknown))),
+            }),
+          }),
+        ),
+      }),
+    }),
+  ),
+)
+const TASKS = join(import.meta.dirname, "..", "..", "..", "evals", "tasks")
+const tasks = readdirSync(TASKS).flatMap((file): [string, unknown[]][] => {
+  const task = readTask(readFileSync(join(TASKS, file), "utf8"))
+  const setup = task.script.steps.flatMap((s) =>
+    s.tool === "study_apply" ? (s.args.commands ?? []) : [],
+  )
+  return setup.some((c) => c["cmd"] === "load.add")
+    ? [[task.id, [{ cmd: "geometry.import", path: join(EXAMPLES, task.fixture) }, ...setup]]]
+    : []
+})
+
 describe("a load set up as intended", () => {
-  it("is quiet on the hook loaded on its arm", async () => {
-    const problems = await problemsOf(
-      hook({ query: { kind: "plane", normal: "+Z", near: [15, 20, 6], count: 1 } }),
-    )
+  it.each(HELD)("is quiet on the hook loaded on its arm with %s", async (_, supports) => {
+    const problems = await problemsOf(hook(ARM_TOP, supports))
+    expect(problems.filter((p) => p.code === CODE)).toEqual([])
+  })
+
+  it.each([
+    ["its top, held at its end", "face.-X", "face.top", "-Z"],
+    ["its far end, held at its end", "face.-X", "face.+X", "-Z"],
+    ["its top, held along its side", "face.-Y", "face.top", "-Z"],
+  ])("is quiet on the cantilever loaded on %s", async (_, held, target, direction) => {
+    const problems = await problemsOf([
+      { cmd: "geometry.import", path: example("cantilever") },
+      { cmd: "support.add", kind: "fixed", target: held },
+      { cmd: "load.add", kind: "force", target, value: "500 N", direction },
+    ])
+    expect(problems.filter((p) => p.code === CODE)).toEqual([])
+  })
+
+  it.each([
+    [
+      "pushed sideways at the top of its wall, held by its underside",
+      "l-bracket",
+      "face.bottom",
+      "face.top",
+      "+Y",
+    ],
+    ["pushed on its lip, held by its underside", "hook", "face.bottom", "face.+Y", "-Y"],
+    ["pressed on its back plate, held by one side", "hook", "face.+X", "face.top", "-Z"],
+  ])("is quiet on a part %s", async (_, part, held, target, direction) => {
+    const problems = await problemsOf([
+      { cmd: "geometry.import", path: example(part) },
+      { cmd: "support.add", kind: "fixed", target: held },
+      { cmd: "load.add", kind: "force", target, value: "500 N", direction },
+    ])
+    expect(problems.filter((p) => p.code === CODE)).toEqual([])
+  })
+
+  it.each(tasks)("is quiet on the %s eval task's own answer", async (_, script) => {
+    const problems = await problemsOf(script)
     expect(problems.filter((p) => p.code === CODE)).toEqual([])
   })
 

@@ -674,8 +674,10 @@ one table (`SLIPS` in `contracts/src/material-ranges.ts`), and carries a `comman
 one slip fits. A custom material no solid can have (density over 23 g/cm³, E over 1200 GPa, √(E/ρ)
 over 18 km/s) is refused by `material.assign` itself; one saved before that is an error problem.
 `LoadOnSupportedFace`, `LoadIntoSupport` (a force whose
-line of action runs straight into a held hole across its axis, as a hook loaded on its back
-plate's top rather than its arm: a warning), and `SlidingNeedsPlane` /
+line of action runs straight into a held hole across its axis, or that presses on the edge of a
+plate fixed by its flat side while a larger face points the same way, as a hook loaded on its back
+plate's top rather than its arm: a warning; `largerFaceSameWay` in contracts is the one rule for
+"a larger face points the same way"), and `SlidingNeedsPlane` /
 `TargetNotCylindrical` (a sliding support needs flat faces; a pinned support or bearing load needs
 cylindrical ones; `supportGeometry` in study decides, and `support.add` fails with the same codes),
 and `BearingAlongAxis` / `BearingFacesMissLoad` (a bearing load pushes across its hole, within 45° of
@@ -726,7 +728,7 @@ gap:
 | `SuspiciousMaterial`       | A custom material value its kind of material does not have (an error if no solid can).    |
 | `SuspiciousPartSize`       | The part is under 1 mm or over 20 m across: the file's length unit is probably wrong.     |
 | `LoadOnSupportedFace`      | A load acts on faces a support holds.                                                     |
-| `LoadIntoSupport`          | A load points straight at a held hole, across its axis (a warning).                       |
+| `LoadIntoSupport`          | A load goes straight into a held hole or a plate's fixed side (a warning).                |
 | `SlidingNeedsPlane`        | A sliding support is on curved faces.                                                     |
 | `TargetNotCylindrical`     | A pinned support or bearing load is not on a hole.                                        |
 | `BearingAlongAxis`         | A bearing load has a part along its hole's axis.                                          |
