@@ -142,6 +142,12 @@ the ones the log reports. Bonded coaxial pairs (a bonded press fit) use the same
 
 The gap adds no compliance in the formula; a 0.05 mm gap on a 100 mm beam is inside the 2%.
 
+Known error, accepted for now: `split-bar-tied` passes on its elongation while the stress beside its
+bond is wrong. Where the nodes of the two bonded faces do not line up, CalculiX's `*TIE` disturbs
+the stress next to the joint: the peak shown there is 119 MPa (111 MPa before 2026-12-31) where the
+exact stress is 100 MPa. The elongation frozen on that date, 0.0476288 mm, is not an improvement on
+the 0.0476246 mm before it: the exact value is 0.047619 mm, and both are off for the same reason.
+
 ## 10. Tests and the guard
 
 - Solver (`packages/solver-calculix/test/ties.test.ts`): deck text for a tie; tolerance and
