@@ -5,7 +5,7 @@ import {
   VERDICT_OUTCOMES,
 } from "@loadpath/contracts"
 import { describe, expect, it } from "vitest"
-import { summary as fixture } from "../../report/test/fixture"
+import { summary as fixture } from "../../contracts/test/summary-fixture"
 import {
   UNTRUSTED_HEADLINE,
   UNTRUSTED_NOTE,

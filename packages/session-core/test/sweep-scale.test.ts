@@ -1,7 +1,7 @@
 import type { StaticSummary } from "@loadpath/contracts"
 import { UNTRUSTED_HEADLINE, concluded } from "@loadpath/study"
 import { describe, expect, it } from "vitest"
-import { summary as fixture } from "../../report/test/fixture"
+import { summary as fixture } from "../../contracts/test/summary-fixture"
 import { applyAll, bracketStudy } from "../../study/test/helpers"
 import { rowFrom } from "../src/sweep-scale.ts"
 

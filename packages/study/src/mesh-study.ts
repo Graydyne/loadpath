@@ -3,6 +3,7 @@ import {
   type ResultSummary,
   type StaticSummary,
   formatFactor,
+  staticSummaryOf,
 } from "@loadpath/contracts"
 import { formatMeshStudy, leadQuantity, meshBandSentence } from "@loadpath/text"
 import { badgeOf, concluded, trustedVerdict } from "./verdict"
@@ -90,9 +91,10 @@ const withoutMeshStudy = (summary: StaticSummary): StaticSummary => {
 export const verdictBeforeStudy = (
   summary: ResultSummary,
 ): Pick<StaticSummary, "beforeMeshStudy"> => {
-  if (summary.analysis !== "static" || summary.meshStudy === undefined) return {}
-  if (summary.beforeMeshStudy !== undefined || summary.quality.badge !== "red") return {}
-  const before = withoutMeshStudy(summary)
+  const solved = staticSummaryOf(summary)
+  if (solved?.meshStudy === undefined || solved.beforeMeshStudy !== undefined) return {}
+  if (solved.quality.badge !== "red") return {}
+  const before = withoutMeshStudy(solved)
   return { beforeMeshStudy: trustedVerdict(before.verdict, before.quality) }
 }
 

@@ -47,7 +47,7 @@ describe("another program's words, for a person", () => {
       'Change its target with item.update, or remove it with {"cmd":"item.remove","id":"load-1"}. Check the unit too.',
       "Check the unit too.",
     ],
-    ['Assign one with {"cmd":"material.assign","material":"al-6061-t6"}.', ""],
+    ['Take it away with {"cmd":"item.remove","id":"load-1"}.', ""],
     [
       'Invalid item.update command: field "patch.value": Use a unit of force, e.g. "500 N".',
       'Use a unit of force, e.g. "500 N".',
