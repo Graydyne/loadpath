@@ -148,6 +148,24 @@ the stress next to the joint: the peak shown there is 119 MPa (111 MPa before 20
 exact stress is 100 MPa. The elongation frozen on that date, 0.0476288 mm, is not an improvement on
 the 0.0476246 mm before it: the exact value is 0.047619 mm, and both are off for the same reason.
 
+### Stress beside a bond
+
+The error is not only this bar's. Against the same meshes tied by CalculiX's face-to-face contact,
+which carries a uniform stress across such a joint exactly, `*TIE` read single places 48 % too low
+and 121 % too high on a bar, a bent bar, a doubler plate and an upright on a base. It stopped within
+2.4 element sizes of the bond, a finer mesh did not settle it, and swapping the slave side did not
+help. So the `ties` check (`apps/server/src/pipeline/bond-stress.ts`) no longer passes a bond only
+because it is connected:
+
+- Two meshes line up when every node has a partner straight across the gap, within 1 % of an element.
+  Then nothing is said.
+- Otherwise the trusted stress within 3 element sizes of the bond, on both bodies, is taken at twice
+  its reading. A low reading is never the peak, so waiting for the peak to be there would miss it.
+- The check warns when the verdict is read there, or when twice that stress would govern it. If
+  neither, it passes and says the stress there is approximate.
+
+Twice is an allowance taken from four shapes, not a bound. The numbers themselves are not changed.
+
 ## 10. Tests and the guard
 
 - Solver (`packages/solver-calculix/test/ties.test.ts`): deck text for a tie; tolerance and

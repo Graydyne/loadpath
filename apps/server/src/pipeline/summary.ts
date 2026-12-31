@@ -45,6 +45,7 @@ import { bodiesAtNode, nearestNode, regionAt } from "./regions.ts"
 import type { ReadyStudy } from "./request.ts"
 import { belowTargetShare } from "./below-target.ts"
 import { tieNotes, tiesCheck } from "./ties.ts"
+import { bondStresses, withBondStress } from "./bond-stress.ts"
 import type { ContactOutcome } from "./contact-checks.ts"
 import {
   type ContactInterface,
@@ -822,6 +823,26 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
   const elementPeak = extremes.vonMisesElement?.max
 
   // Quality checks.
+  const factors = input.fields.safetyFactor
+  const besideBonds =
+    weakestPlace === undefined
+      ? []
+      : bondStresses(mesh, solved.ties, {
+          trusted: input.fields.trusted,
+          demand: minSf === null || factors === null ? result.vonMises : factors.map((f) => 1 / f),
+          weakest: weakestPlace.node,
+        })
+  const bondChecks = tieChecks.map((c) =>
+    c !== ties || peakValue === null
+      ? c
+      : withBondStress(
+          c,
+          besideBonds,
+          minSf === null
+            ? { quantity: "vonMises", value: peakValue }
+            : { quantity: "safetyFactor", value: minSf },
+        ),
+  )
   const uncheckedNote =
     unchecked.length === 0
       ? ""
@@ -900,7 +921,7 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
     meshQuality,
     singularityCheck,
     convergence,
-    ...tieChecks,
+    ...bondChecks,
     ...(judgedNonlinear?.checks ?? []),
     ...incrementGate,
     ...(rotation === null ? [] : [rotationCheck(rotation)]),
