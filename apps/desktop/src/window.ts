@@ -4,7 +4,8 @@ import { pathToFileURL } from "node:url"
 import { currentOs } from "@loadpath/tools"
 import { MIN_WINDOW } from "@loadpath/contracts/desktop"
 import { BrowserWindow, type Session, app, net, protocol, shell } from "electron"
-import { windowChrome } from "./chrome.ts"
+import { testCopyChrome, windowChrome } from "./chrome.ts"
+import type { LaunchConfig } from "./launch.ts"
 import type { Theme } from "./prefs.ts"
 import type { Placement } from "./window-place.ts"
 import {
@@ -81,7 +82,7 @@ export const hardenSessions = (session: Session, source: RendererSource) => {
 }
 
 export const createMainWindow = (
-  source: RendererSource,
+  { renderer, testCopy }: Pick<LaunchConfig, "renderer" | "testCopy">,
   theme: Theme,
   { bounds, state }: Placement,
 ): BrowserWindow => {
@@ -91,7 +92,7 @@ export const createMainWindow = (
     minHeight: MIN_WINDOW.height,
     show: false,
     title: "Loadpath",
-    ...windowChrome(currentOs().name, theme),
+    ...(testCopy !== null ? testCopyChrome(theme) : windowChrome(currentOs().name, theme)),
     webPreferences: {
       preload: join(import.meta.dirname, "..", "preload", "preload.cjs"),
       contextIsolation: true,
@@ -108,6 +109,6 @@ export const createMainWindow = (
     window.show()
     if (state === "fullScreen") window.setFullScreen(true)
   })
-  void window.loadURL(rendererEntry(source))
+  void window.loadURL(rendererEntry(renderer))
   return window
 }

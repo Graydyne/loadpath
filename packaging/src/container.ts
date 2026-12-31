@@ -139,7 +139,7 @@ const inBuilder = (command: string, interactive = false): number => {
 /**
  * What runs on the clean Debian, each step recorded and none stopping the others (the exit code
  * says whether all passed). Chromium as root in a container needs its sandbox off, and does not
- * start at all under QEMU, which the window steps say (smoke.ts windowCheck).
+ * start at all under QEMU, which the window steps say (smoke.ts windowChecks).
  */
 export const DEB_TEST = [
   "fail=0",
@@ -148,7 +148,7 @@ export const DEB_TEST = [
   'step "deb install" test "$(readlink -f /usr/bin/loadpath)" = /opt/Loadpath/resources/cli/loadpath -a -x /opt/Loadpath/loadpath-desktop',
   'step "smoke deb" node /src/packaging/src/smoke.ts --cli /usr/bin/loadpath --platform linux-64 --app /opt/Loadpath/loadpath-desktop --report /out/smoke-deb.json',
   // The AppImage on the same machine: it runs without FUSE (extract and run) and draws.
-  "appimage() { APPIMAGE_EXTRACT_AND_RUN=1 LOADPATH_SCREENSHOT=/tmp/appimage.png LOADPATH_USER_DATA=/tmp/appimage-user LOADPATH_STUDY_DIR=/tmp/appimage-studies ELECTRON_DISABLE_SANDBOX=1 timeout 600 xvfb-run -a /opt/Loadpath.AppImage --no-sandbox --disable-gpu; test -s /tmp/appimage.png; }",
+  "appimage() { APPIMAGE_EXTRACT_AND_RUN=1 LOADPATH_SCREENSHOT=/tmp/appimage.png LOADPATH_USER_DATA=/tmp/appimage-user LOADPATH_STUDY_DIR=/tmp/appimage-studies ELECTRON_DISABLE_SANDBOX=1 timeout 600 xvfb-run -a /opt/Loadpath.AppImage --test-copy=17878 --no-sandbox --disable-gpu; test -s /tmp/appimage.png; }",
   // Under QEMU (no x86 "flags" in /proc/cpuinfo) Chromium's renderer does not start: say so.
   'if grep -q "^flags" /proc/cpuinfo; then step "appimage window" appimage; else echo "FAIL  appimage window   not verified: Chromium does not start under QEMU user-mode emulation"; fail=1; fi',
   // Removing the package takes the command away with it.

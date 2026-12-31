@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs"
 // oxlint-disable-next-line no-restricted-imports -- the account's real home folder, never its name
 import { userInfo } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { currentOs } from "../packaging/src/os.ts"
 import { cliTokenDir, desktopTokenDir } from "../apps/server/src/agent-token.ts"
 
@@ -17,6 +17,20 @@ import { cliTokenDir, desktopTokenDir } from "../apps/server/src/agent-token.ts"
 export const realUserFolders = (): readonly string[] => {
   const home = userInfo().homedir
   return [cliTokenDir({}, home), desktopTokenDir(currentOs(), {}, home)]
+}
+
+/**
+ * The socket folders in the short folder the OS keeps for the real user, where a token folder's own
+ * path is too long for a socket (packaging/src/os.ts). It is outside every temp folder, so a server
+ * a test kills would leave its socket there for good.
+ */
+export const shortSocketFolders = (): readonly string[] => {
+  const endpoint = currentOs().agentEndpoint(`/${"x".repeat(200)}`, 1)
+  if (endpoint.kind !== "socket") return []
+  const parent = dirname(endpoint.dir)
+  return list(parent)
+    .filter((name) => /^loadpath-[0-9a-f]{16}$/.test(name))
+    .map((name) => join(parent, name))
 }
 
 /** A token file's owner and token, or a socket (no owner), keyed by path. */

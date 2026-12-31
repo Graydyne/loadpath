@@ -1,6 +1,7 @@
 import { homedir } from "node:os"
-import { join, resolve } from "node:path"
+import { join } from "node:path"
 import { CLI_DIR } from "@loadpath/packaging/cli-launcher"
+import { personWords } from "@loadpath/contracts"
 import { type OsName, ProcessLayer, type ProcessOutput, runProcess } from "@loadpath/tools"
 import { Effect } from "effect"
 import { BrowserWindow, dialog } from "electron"
@@ -75,7 +76,6 @@ export const commandLineTool = (options: {
   const { resources, platform, log } = options
   if (!options.packaged || platform === "win32") return null
   const launcher = join(resources, CLI_DIR, LINK_NAME)
-  const app = platform === "darwin" ? resolve(resources, "..", "..") : resolve(resources, "..")
   return async () => {
     const transient = transientLocation(resources, process.env)
     if (transient !== null) {
@@ -91,7 +91,7 @@ export const commandLineTool = (options: {
       message: "Install the loadpath command?",
       detail: [
         "Terminals and AI agents use it to run Loadpath; `loadpath mcp setup claude` connects Claude Code.",
-        `It is a link to the command inside ${app}, so it keeps working when Loadpath updates. ~/.local/bin needs no password; /usr/local/bin is on every PATH but asks for an administrator's.`,
+        `It is a link to the command inside Loadpath, so it keeps working when Loadpath updates. ~/.local/bin needs no password; /usr/local/bin is on every PATH but asks for an administrator's.`,
       ].join("\n\n"),
       buttons: [
         "Install in ~/.local/bin",
@@ -113,13 +113,17 @@ export const commandLineTool = (options: {
     } catch (error) {
       const why = error instanceof Error ? error.message : String(error)
       log(`command line tool: ${why}`)
-      await show({ type: "error", message: "The loadpath command was not installed.", detail: why })
+      await show({
+        type: "error",
+        message: "The loadpath command was not installed.",
+        detail: personWords(why),
+      })
       return
     }
     if (outcome === null) return
     log(`command line tool: ${outcome.kind} ${outcome.link}`)
     const path = outcome.kind === "refused" ? null : await loginShellPath(platform)
-    const said = outcomeMessage(outcome, { app, home, onPath: onPath(dir, path) })
+    const said = outcomeMessage(outcome, { home, onPath: onPath(dir, path) })
     await show({ ...said, buttons: ["OK"] })
   }
 }

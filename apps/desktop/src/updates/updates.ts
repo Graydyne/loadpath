@@ -153,15 +153,18 @@ export interface Updates {
 
 const SIGNATURE = /code signature|did not pass validation|code requirement/i
 
+const DISK_FULL = /ENOSPC/
 const NETWORK = /net::ERR_|ENOTFOUND|ECONNRESET|ETIMEDOUT|EAI_AGAIN/
 
-/** The updater's error in a sentence the person can act on; a refused signature in plain words. */
+/** The updater's error in a sentence the person can act on; its own words go to the log. */
 const plainError = (message: string): string =>
   SIGNATURE.test(message)
     ? "The downloaded update was refused: it is not signed by the same developer as this app."
     : NETWORK.test(message)
       ? "Loadpath could not reach the update server. Check the internet connection, then retry."
-      : (message.split("\n")[0] ?? message).slice(0, 200)
+      : DISK_FULL.test(message)
+        ? "There is not enough free space on the disk for the update. Free some, then retry."
+        : "Something went wrong with the update. Retry, or download the new version from GitHub."
 
 const iso = (ms: number) => new Date(ms).toISOString()
 const refused = (reason: string): RestartAnswer => ({ state: "refused", reason })
@@ -287,7 +290,9 @@ export const createUpdates = (options: UpdatesOptions): Updates => {
     try {
       port.install()
     } catch (error) {
-      failed(plainError(error instanceof Error ? error.message : String(error)))
+      const why = error instanceof Error ? error.message : String(error)
+      log(`update failed: ${why}`)
+      failed(plainError(why))
       return refused("The update could not be installed.")
     }
     // Installing quits the app. Still here after the timeout, it did not happen: say so.

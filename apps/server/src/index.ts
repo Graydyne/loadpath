@@ -31,6 +31,7 @@ export {
   desktopTokenDir,
   newToken,
   readAgentToken,
+  readAgentTokenFile,
   removeAgentToken,
   writeAgentToken,
 } from "./agent-token.ts"

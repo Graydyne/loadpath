@@ -12,6 +12,7 @@ import {
   planSetup,
 } from "@loadpath/cli/mcp-clients"
 import { applyPlan } from "@loadpath/cli/mcp-config-write"
+import { personWords } from "@loadpath/contracts"
 import type { AgentClientAnswer, AgentClientStatus } from "@loadpath/contracts/desktop"
 import { Result } from "effect"
 
@@ -77,10 +78,10 @@ const statusOf = (c: Connections, client: Client, exists: Exists): AgentClientSt
     client,
     label: info.label,
     found: clientFound(client, c.machine, exists),
-    path: info.path(c.machine),
   }
   const entry = installedLaunch(client, c.machine)
-  if (Result.isFailure(entry)) return { ...base, state: "unreadable", problem: entry.failure }
+  if (Result.isFailure(entry))
+    return { ...base, state: "unreadable", problem: personWords(entry.failure) }
   if (entry.success === null) return { ...base, state: "none", problem: null }
   const broken = staleness(entry.success, c.launch, exists) === "gone"
   return { ...base, state: broken ? "broken" : "connected", problem: null }
@@ -94,7 +95,7 @@ export const clientStatuses = (
 const answer = (c: Connections, ok: boolean, said: string): AgentClientAnswer => ({
   clients: clientStatuses(c),
   ok,
-  said,
+  said: personWords(said),
 })
 
 /** Connect: the agent's config starts this app's connector; other servers are kept. */
@@ -135,7 +136,11 @@ const repairedLaunch = (entry: Launch, current: Launch): Launch => {
  * now names this app's. A sentence for each, for the app to say; files it cannot read, and
  * entries that work, are left alone.
  */
-export const repairClients = (c: Connections, exists: Exists = existsSync): readonly string[] =>
+export const repairClients = (
+  c: Connections,
+  log: (line: string) => void = () => undefined,
+  exists: Exists = existsSync,
+): readonly string[] =>
   CLIENTS.flatMap((client) => {
     if (c.transient !== null) return []
     const entry = installedLaunch(client, c.machine)
@@ -146,7 +151,8 @@ export const repairClients = (c: Connections, exists: Exists = existsSync): read
     if (Result.isFailure(planned) || Result.isFailure(applyPlan(planned.success))) return []
     const was =
       why === "gone"
-        ? `its Loadpath entry named a connector that is gone (${entry.success.command})`
-        : `its Loadpath entry named another copy of the app (${entry.success.command})`
+        ? "its Loadpath entry named a connector that is gone"
+        : "its Loadpath entry named another copy of the app"
+    log(`${client} started ${entry.success.command}`)
     return [`${planned.success.label}: ${was}; it now starts this app's.`]
   })

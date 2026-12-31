@@ -1,4 +1,4 @@
-import { chmod, mkdir, rm, stat } from "node:fs/promises"
+import { chmod, lstat, mkdir, rm, rmdir } from "node:fs/promises"
 import { type Server, type Socket, connect, createServer } from "node:net"
 import { type AgentEndpoint, type Os, currentOs } from "@loadpath/tools"
 import { Option, Schema } from "effect"
@@ -13,7 +13,8 @@ import {
 /*
  * The second way to an agent server's token, needing no file: an endpoint only the same OS user
  * can reach (`Os.agentEndpoint`). macOS and Linux: a Unix socket inside a folder of mode 0700 that
- * the user owns; connecting needs search permission on that folder, so no other user (root aside)
+ * the user owns (beside the token file, or where that path is too long for a socket, in the short
+ * folder the OS keeps for the user alone); connecting needs search permission on that folder, so no other user (root aside)
  * gets in. Windows: a named pipe, whose default ACL lets only the user, SYSTEM and Administrators
  * write to it; others may open it for reading only. A client must first write a request naming the
  * port, so a read-only client never gets an answer. Node exposes no peer credentials, so the
@@ -36,14 +37,15 @@ export interface TokenEndpoint {
 /** The socket's folder: made if missing, owned by this user, mode 0700, or this throws. */
 const privateFolder = async (dir: string): Promise<void> => {
   await mkdir(dir, { recursive: true, mode: 0o700 })
-  await chmod(dir, 0o700)
-  const info = await stat(dir)
+  const info = await lstat(dir)
+  if (!info.isDirectory()) throw new Error(`${dir} is not a folder; remove it.`)
   const uid = process.getuid?.()
   if (uid !== undefined && info.uid !== uid)
     throw new Error(`${dir} belongs to another user (uid ${info.uid}); remove it.`)
+  await chmod(dir, 0o700)
 }
 
-const prepare = async (endpoint: AgentEndpoint): Promise<void> => {
+const prepare = async (endpoint: Exclude<AgentEndpoint, { kind: "none" }>): Promise<void> => {
   if (endpoint.kind === "pipe") return
   await privateFolder(endpoint.dir)
   // Only this process can be serving this port, so a socket file here is a crashed server's.
@@ -85,6 +87,7 @@ export const serveAgentToken = async (
   os: Os = currentOs(),
 ): Promise<TokenEndpoint> => {
   const endpoint = os.agentEndpoint(dir, entry.port)
+  if (endpoint.kind === "none") throw new Error(endpoint.why)
   await prepare(endpoint)
   const server = createServer((socket) => answer(socket, entry))
   await listen(server, endpoint.path)
@@ -93,7 +96,10 @@ export const serveAgentToken = async (
     where: endpoint.path,
     close: async () => {
       await new Promise<void>((resolve) => server.close(() => resolve()))
-      if (endpoint.kind === "socket") await rm(endpoint.path, { force: true })
+      if (endpoint.kind === "pipe") return
+      await rm(endpoint.path, { force: true })
+      // Another server of this folder may have its socket there: only an empty folder goes.
+      await rmdir(endpoint.dir).catch(() => undefined)
     },
   }
 }
@@ -104,10 +110,12 @@ export const askAgentToken = (
   port: number,
   os: Os = currentOs(),
   timeoutMs = 1000,
-): Promise<AgentToken | null> =>
-  new Promise((resolve) => {
+): Promise<AgentToken | null> => {
+  const endpoint = os.agentEndpoint(dir, port)
+  if (endpoint.kind === "none") return Promise.resolve(null)
+  return new Promise((resolve) => {
     let got = ""
-    const socket = connect(os.agentEndpoint(dir, port).path)
+    const socket = connect(endpoint.path)
     const done = (entry: AgentToken | null) => {
       socket.destroy()
       resolve(entry)
@@ -121,11 +129,17 @@ export const askAgentToken = (
       done(Option.isSome(entry) && entry.value.port === port ? entry.value : null)
     })
   })
+}
+
+const endpointPath = (dir: string, port: number, os: Os): string | null => {
+  const endpoint = os.agentEndpoint(dir, port)
+  return endpoint.kind === "none" ? null : endpoint.path
+}
 
 /** Every place `findAgentToken` looks for the server on `port`, in order. */
 export const agentTokenPlaces = (dirs: readonly string[], port: number, os: Os = currentOs()) => [
   ...dirs.map((dir) => join(dir, agentTokenFile(port))),
-  ...dirs.map((dir) => os.agentEndpoint(dir, port).path),
+  ...dirs.map((dir) => endpointPath(dir, port, os)).filter((path) => path !== null),
 ]
 
 export interface FoundToken {
@@ -147,8 +161,9 @@ export const findAgentToken = async (
   const file = await readAgentTokenFile(dirs, port)
   if (file !== null) return { entry: file.entry, from: file.path, via: "file" }
   for (const dir of dirs) {
-    const entry = await askAgentToken(dir, port, os)
-    if (entry !== null) return { entry, from: os.agentEndpoint(dir, port).path, via: "endpoint" }
+    const from = endpointPath(dir, port, os)
+    const entry = from === null ? null : await askAgentToken(dir, port, os)
+    if (from !== null && entry !== null) return { entry, from, via: "endpoint" }
   }
   return null
 }

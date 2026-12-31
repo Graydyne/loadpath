@@ -74,7 +74,7 @@ describe("installLink", () => {
     symlinkSync(checkout, join(bin, "loadpath"))
     const outcome = installLink(bin, launcher)
     expect(outcome.kind).toBe("refused")
-    expect(outcome.kind === "refused" && outcome.why).toContain(`a link to ${checkout}`)
+    expect(outcome.kind === "refused" && outcome.why).toContain("a link to loadpath.js")
     expect(readlinkSync(join(bin, "loadpath"))).toBe(checkout)
 
     const other = join(root, "other")
@@ -178,15 +178,13 @@ describe("telling the person what was done", () => {
     expect(onPath("/Users/maya/.local/bin", null)).toBeNull()
   })
 
-  const context = { app: "/Applications/Loadpath.app", home: "/Users/maya" }
+  const context = { home: "/Users/maya" }
   const link = "/Users/maya/.local/bin/loadpath"
 
   it("says where the link is, and how to put its folder on PATH when it is not", () => {
     const said = outcomeMessage({ kind: "created", link }, { ...context, onPath: false })
     expect(said.message).toBe("The loadpath command is installed.")
-    expect(said.detail).toContain(
-      "~/.local/bin/loadpath now runs the command inside /Applications/Loadpath.app.",
-    )
+    expect(said.detail).toContain("~/.local/bin/loadpath now runs the command inside Loadpath.")
     expect(said.detail).toContain("~/.local/bin is not on your PATH yet")
     expect(said.detail).toContain('export PATH="$HOME/.local/bin:$PATH"')
     expect(said.detail).toContain("loadpath mcp setup claude")
@@ -194,14 +192,14 @@ describe("telling the person what was done", () => {
     expect(onIt.detail).not.toContain("export PATH")
   })
 
-  it("names the old place of a repaired link, and says when nothing changed", () => {
+  it("says a repaired link pointed at another copy, and says when nothing changed", () => {
     const old = "/Users/maya/Downloads/Loadpath.app/Contents/Resources/cli/loadpath"
     const repaired = outcomeMessage(
       { kind: "repointed", link, previous: old },
       { ...context, onPath: true },
     )
     expect(repaired.message).toBe("The loadpath command is repaired.")
-    expect(repaired.detail).toContain(`pointed at ${old}`)
+    expect(repaired.detail).toContain("pointed at another copy of Loadpath")
     expect(outcomeMessage({ kind: "unchanged", link }, { ...context, onPath: true }).message).toBe(
       "The loadpath command is already installed.",
     )

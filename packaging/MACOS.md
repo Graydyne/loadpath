@@ -63,15 +63,18 @@ node packaging/src/update-test.ts run --dir <folder>
 ```
 
 `build` makes both signed apps (not notarised) in `<folder>`, on a port it checked is free. `run`
-starts the older one: press Install, then Restart to update, in its title bar. When it says
-"updated", the newer app is open with the same folders: check its version and that the tabs came
-back. Ctrl-C, or SIGTERM to the server PID it prints, stops every process it started and deletes
-the test app's folders in `~/Library` and its launchd job (`dev.loadpath.update-test.ShipIt`); then
-delete `<folder>`.
+does the rest by itself, with nothing on your screen: it opens the older app, opens two studies and
+an empty tab, presses Install and Restart, then opens the newer app with the same folders and checks
+that it is the new version, lets an agent in and shows the same tabs. It exits 0 when all of that
+held, and always stops every process it started and deletes the test app's folders in `~/Library`
+and its launchd job (`dev.loadpath.update-test.ShipIt`); then delete `<folder>`.
 
 The test app has its own name and id (`LoadpathUpdateTest`, `dev.loadpath.update-test`), so it runs
-beside an installed Loadpath, and folders of its own. If that Loadpath is open, the test app says
-port 7878 is in use, which is expected. Squirrel.Mac opens the new version with your real `HOME`;
+beside an installed Loadpath, and folders of its own. Each app is a hidden test copy on a port of its
+own (docs/ARCHITECTURE.md, "Test copies"). Versions from before 0.1.16 do not know `--test-copy`, and
+Squirrel.Mac opens the new version without arguments, so `build` also writes another port in place
+of 7878 and the same hiding (`apps/desktop/src/test-copy.ts`) into every version: the only changes
+to a version's code. Squirrel.Mac opens the new version with your real `HOME`;
 the script stops that copy before it reads anything (the comment at its top says how).
 
 The build uses `--update-server=http://127.0.0.1:<port>/`, which `dist.ts` refuses on an unsigned

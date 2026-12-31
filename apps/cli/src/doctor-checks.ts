@@ -72,6 +72,8 @@ export interface DoctorEnv {
   readonly agentPort: number
   /** The token for 127.0.0.1:`port` as `loadpath mcp` finds it, or what is wrong. */
   readonly lookUpToken: (port: number) => Promise<TokenLookup>
+  /** Why the second way to that token, which needs no file, does not work; null when it does. */
+  readonly backupProblem: (port: number) => Promise<string | null>
 }
 
 const pass = (id: string, message: string): Check => ({ id, status: "pass", message })
@@ -378,13 +380,22 @@ const server = async (files: readonly TokenFile[], env: DoctorEnv): Promise<Chec
  * fails; a token found only through the socket warns that the file is gone. Nothing when the
  * file has it or nothing listens (the server check speaks then).
  */
-const agentPort = (port: number, lookup: TokenLookup): Check[] => {
+const agentPort = (port: number, lookup: TokenLookup, backup: string | null): Check[] => {
   const id = `agent-port:${port}`
   if (Result.isFailure(lookup)) {
     const { _tag, message, fix } = lookup.failure
     return _tag === "AgentTokenMissing" ? [fail(id, message, fix)] : []
   }
-  if (lookup.success.via === "file") return []
+  if (lookup.success.via === "file")
+    return backup === null
+      ? []
+      : [
+          warn(
+            id,
+            `Agents get the token of 127.0.0.1:${port} from its file, but the way that needs no file is not open: ${backup}.`,
+            "Nothing, while agents connect. To open it again, choose Reconnect Agents in Loadpath (in the app menu, or the agent menu in the title bar).",
+          ),
+        ]
   return [
     warn(
       id,
@@ -397,8 +408,12 @@ const agentPort = (port: number, lookup: TokenLookup): Check[] => {
 /** Every check, in the order a person would fix them. */
 export const runDoctor = async (env: DoctorEnv): Promise<readonly Check[]> => {
   const files = await tokenFiles(env.tokenDirs, env.os)
-  const port = agentPort(env.agentPort, await env.lookUpToken(env.agentPort))
   const live = files.some((f) => f.pid > 0 && env.isAlive(f.pid))
+  const port = agentPort(
+    env.agentPort,
+    await env.lookUpToken(env.agentPort),
+    live ? await env.backupProblem(env.agentPort) : null,
+  )
   return [
     node(env.nodeVersion),
     await ccx(env),

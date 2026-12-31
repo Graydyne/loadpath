@@ -1,12 +1,15 @@
 import { AgentTokenMissing, AppNotRunning } from "@loadpath/contracts"
+import { dirname } from "node:path"
 import { type Os, currentOs } from "@loadpath/tools"
 import { Result } from "effect"
 import {
   type HealthProbe,
   agentTokenPlaces,
+  askAgentToken,
   findAgentToken,
   loadpathIn,
   probeHealth,
+  readAgentTokenFile,
 } from "@loadpath/server"
 
 /*
@@ -41,6 +44,19 @@ export const realAgentPortEnv = (dirs: readonly string[]): AgentPortEnv => ({
   os: currentOs(),
   health: probeHealth,
 })
+
+/**
+ * Why agents could not get the token of the server on `port` without its file: the socket or pipe
+ * that hands it out does not answer. Null when it does.
+ */
+export const backupProblem = async (port: number, env: AgentPortEnv): Promise<string | null> => {
+  const file = await readAgentTokenFile(env.dirs, port)
+  if (file === null) return null
+  const dir = dirname(file.path)
+  if ((await askAgentToken(dir, port, env.os)) !== null) return null
+  const endpoint = env.os.agentEndpoint(dir, port)
+  return endpoint.kind === "none" ? endpoint.why : `${endpoint.path} does not answer`
+}
 
 /** The token of the server on 127.0.0.1:`port`, or what is wrong and the one step that fixes it. */
 export const lookUpToken = async (port: number, env: AgentPortEnv): Promise<TokenLookup> => {

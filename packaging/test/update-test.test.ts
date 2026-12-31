@@ -1,10 +1,35 @@
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import { describe, expect, it } from "vitest"
-import { leftJob, strayCopies, testAppFolders } from "../src/update-test.ts"
+import {
+  leftJob,
+  strayCopies,
+  testAppFolders,
+  withAgentPort,
+  withHiddenStart,
+} from "../src/update-test.ts"
 
 // The updater test runs beside the person's own Loadpath: what it kills and what it deletes must
 // only ever be the test app's.
 describe("the updater test", () => {
   const app = "/tmp/test/run/installed/LoadpathUpdateTest.app/Contents/MacOS/LoadpathUpdateTest"
+
+  // A version from before --test-copy looks for agents, and for another copy, on this constant.
+  it("builds every version with a port of its own in place of the person's", () => {
+    const contracts = readFileSync(
+      join(import.meta.dirname, "../../packages/contracts/src/desktop.ts"),
+      "utf8",
+    )
+    const built = withAgentPort(contracts, 51234)
+    expect(built).toContain("export const AGENT_PORT = 51234\n")
+    expect(built).not.toMatch(/AGENT_PORT = 7878/)
+    expect(() => withAgentPort("export const PORT = 7878\n", 51234)).toThrow(/AGENT_PORT/)
+  })
+
+  it("builds every version off the screen before anything else in it runs", () => {
+    const main = readFileSync(join(import.meta.dirname, "../../apps/desktop/src/main.ts"), "utf8")
+    expect(withHiddenStart(main).split("\n")[0]).toBe('import "./hidden-start.ts"')
+  })
 
   it("kills only a copy of the test app that it did not start", () => {
     const listing = [

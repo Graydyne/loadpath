@@ -309,6 +309,7 @@
         "@loadpath/contracts": "workspace:*",
         "@types/js-yaml": "^4.0.9",
         "js-yaml": "^4.3.2",
+        "playwright-core": "catalog:",
       },
     },
   },

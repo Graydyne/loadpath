@@ -103,7 +103,6 @@ const AGENT_CLIENTS_SEEN: AgentClients = {
       label: "Claude Code",
       found: true,
       state: "connected",
-      path: "/Users/maya/.claude.json",
       problem: null,
     },
     {
@@ -111,7 +110,6 @@ const AGENT_CLIENTS_SEEN: AgentClients = {
       label: "Claude Desktop",
       found: true,
       state: "none",
-      path: "/Users/maya/Library/Application Support/Claude/claude_desktop_config.json",
       problem: null,
     },
     {
@@ -119,7 +117,6 @@ const AGENT_CLIENTS_SEEN: AgentClients = {
       label: "Cursor",
       found: true,
       state: "broken",
-      path: "/Users/maya/.cursor/mcp.json",
       problem: null,
     },
     {
@@ -127,7 +124,6 @@ const AGENT_CLIENTS_SEEN: AgentClients = {
       label: "Codex",
       found: true,
       state: "connected",
-      path: "/Users/maya/.codex/config.toml",
       problem: null,
     },
     {
@@ -135,7 +131,6 @@ const AGENT_CLIENTS_SEEN: AgentClients = {
       label: "Gemini CLI",
       found: false,
       state: "none",
-      path: "/Users/maya/.gemini/settings.json",
       problem: null,
     },
   ],

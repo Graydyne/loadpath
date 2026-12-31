@@ -31,6 +31,11 @@ export const windowChrome = (platform: NodeJS.Platform, theme: Theme): Chrome =>
   return { backgroundColor }
 }
 
+/** A test copy keeps the system's title bar, which says what it is (test-copy.ts). */
+export const testCopyChrome = (theme: Theme): Chrome => ({
+  backgroundColor: THEME_BACKGROUND[theme],
+})
+
 export const overlay = (theme: Theme) => ({
   color: "#00000000",
   symbolColor: SYMBOL_COLOR[theme],

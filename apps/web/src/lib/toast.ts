@@ -1,3 +1,4 @@
+import { personWords } from "@loadpath/contracts"
 // oxlint-disable-next-line no-restricted-imports -- this file is the one way to sonner's toast
 import { toast } from "sonner"
 
@@ -24,7 +25,13 @@ export interface Notice {
   readonly duration?: number
 }
 
-export const notify = (notice: Notice): void => {
+export const notify = (said: Notice): void => {
+  // Many of these carry the server's own error, written for agents too: a file by its name here.
+  const notice = {
+    ...said,
+    message: personWords(said.message),
+    ...(said.description === undefined ? {} : { description: personWords(said.description) }),
+  }
   const options = {
     // Named by what it says, so the same notice again updates the toast already showing instead
     // of stacking a copy that slides in on top of it (sonner updates a toast by its id).

@@ -8,6 +8,7 @@
     "./checkout": "./src/checkout.ts",
     "./cli-launcher": "./src/cli-launcher.ts",
     "./deb-scripts": "./src/deb-scripts.ts",
+    "./isolated-cli": "./src/isolated-cli.ts",
     "./layout": "./src/layout.ts",
     "./merge-update-yml": "./src/merge-update-yml.ts",
     "./os": "./src/os.ts",
@@ -31,7 +32,8 @@
   "devDependencies": {
     "@loadpath/contracts": "workspace:*",
     "@types/js-yaml": "^4.0.9",
-    "js-yaml": "^4.3.2"
+    "js-yaml": "^4.3.2",
+    "playwright-core": "catalog:"
   },
   "license": "MIT OR Apache-2.0"
 }

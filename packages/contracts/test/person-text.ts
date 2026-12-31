@@ -1,22 +1,13 @@
+import { constants } from "node:os"
 import type { StudySnapshot } from "../src"
-import { standardsChange, standardsLine } from "../src"
+import { absolutePaths, standardsChange, standardsLine } from "../src"
 
 /*
  * Text a person reads (problems, plain sentences, status lines, toasts) never holds an absolute
  * path: a path is for agents (JSON fields such as `path` and `message`) and logs. A person gets
- * a file's name. `absolutePaths` finds what slipped through; `personText` gathers what the app
+ * a file's name. `personText` gathers what the app
  * shows a person from a snapshot. Used like report/test/read.ts `selectorSyntax`.
  */
-
-/**
- * Absolute paths in `text`, in order: "/private/tmp/x/y", "/Users/maya/Work", "C:\Work\x". A
- * unit ("N/mm^2", "g/cm^3") or a URL ("https://…/a") is not one.
- */
-export const absolutePaths = (text: string): string[] =>
-  [...text.matchAll(/(?<![\w.~/:])\/[\w.@-]+(?:\/[\w.@-]*)+|\b[A-Za-z]:\\[^\s"']+/g)].map(
-    // A sentence's full stop or comma after the path is not part of it.
-    (m) => m[0].replace(/[.,;:]+$/, ""),
-  )
 
 /** Everything in a snapshot the app shows a person in words, each with where it came from. */
 const personText = (snap: StudySnapshot): ReadonlyArray<readonly [string, string]> => {
@@ -46,3 +37,16 @@ const personText = (snap: StudySnapshot): ReadonlyArray<readonly [string, string
 /** The person-facing text in `snap` that holds an absolute path: where, and the path. */
 export const pathsShownToPerson = (snap: StudySnapshot): string[] =>
   personText(snap).flatMap(([where, text]) => absolutePaths(text).map((p) => `${where}: ${p}`))
+
+/** A system's error code a person was shown: "EACCES", "net::ERR_FAILED". */
+const CODES = new Set([...Object.keys(constants.errno), "ENOTFOUND", "EAI_AGAIN"])
+const systemCodes = (text: string): string[] =>
+  (text.match(/net::\w+|\bE[A-Z0-9_]{2,}\b/g) ?? []).filter(
+    (word) => word.startsWith("net::") || CODES.has(word),
+  )
+
+/** What in `text` no person should be shown: absolute paths and system error codes. */
+export const notForPerson = (text: string): string[] => [
+  ...absolutePaths(text),
+  ...systemCodes(text),
+]

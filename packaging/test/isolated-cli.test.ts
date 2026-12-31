@@ -1,10 +1,11 @@
 import { execFile } from "node:child_process"
-import { existsSync, readFileSync } from "node:fs"
+import { chmodSync, existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
 import { createServer } from "node:net"
 import { join } from "node:path"
 import { AGENT_PORT } from "@loadpath/contracts/desktop"
 import { tempDir } from "@loadpath/temp/testing"
 import { describe, expect, it } from "vitest"
+import { DEB_TEST } from "../src/container.ts"
 import {
   type CliCall,
   PERSONS_PORT,
@@ -12,7 +13,9 @@ import {
   ownFolders,
   ownPort,
   repoCli,
+  testCopy,
 } from "../src/isolated-cli.ts"
+import { openApp } from "../src/open-app.ts"
 
 // The release checks run on a computer where the person's own Loadpath is open. Its smoke test once
 // asked that app's port what it was: `doctor` does so whatever --headless says.
@@ -120,4 +123,134 @@ describe("an app of the release checks", () => {
     for (const name of ["HOME", "LOADPATH_HOME", "LOADPATH_USER_DATA", "LOADPATH_STUDY_DIR"])
       expect(existsSync(env[name] ?? "") && env[name]?.startsWith(root), name).toBe(true)
   })
+})
+
+/**
+ * How the packaging scripts may start a program. Any of them could be a Loadpath, and one started
+ * without --test-copy listens on the person's port, or asks who does. So each program is either one
+ * of these by name, or an expression reviewed here; an app starts through testCopy only.
+ */
+const OTHER_PROGRAMS =
+  /^"(arch|bash|bun|codesign|cp|defaults|docker|dpkg-deb|git|hdiutil|launchctl|micromamba|node|powershell|ps|readlink|sh|strip|unzip|wine|wineboot|wineserver|\/usr\/bin\/plutil|7z)"$/
+const REVIEWED: Readonly<Record<string, readonly string[]>> = {
+  "build.ts": ["join(out, layout.python)"],
+  "bundle-inputs.ts": ["process.execPath"],
+  // The one place an app starts: with a TestCopy's file, or xvfb-run and that file.
+  "open-app.ts": ["file"],
+  // The CLI's own `open the app` (openApp) and the system's tools, by name.
+  "os.ts": ["file"],
+  "release-all.ts": ["process.execPath"],
+  // `run` itself; the AppImage unpacks itself and does not start (--appimage-extract).
+  "release.ts": ["command", "join(INSTALLERS_DIR, image)"],
+  "rpath.ts": ["fix.tool"],
+  // A CommandLine: loadpath, from cliArgs.
+  "smoke.ts": ["file"],
+  // The build's own commands, a TestCopy's file, and its `run` of a folder.
+  "update-test.ts": ["command", "copy.file", "realpathSync(dir)"],
+  // A CommandLine, and the bundled ccx, gmsh and Python.
+  "verify.ts": [
+    "file",
+    "tool(manifest.tools.ccx)",
+    "tool(manifest.tools.gmsh)",
+    "tool(manifest.tools.python)",
+  ],
+}
+
+/** The first argument of every call that starts a program in `text`. */
+const programs = (text: string): readonly string[] =>
+  [
+    ...text.matchAll(
+      /(?<![\w.])(?:spawn|spawnSync|exec|execSync|execFile|execFileSync|fork|run)\(\s*((?:[^,()]|\([^()]*\))+)/g,
+    ),
+  ].map((m) => (m[1] ?? "").trim())
+
+const unreviewed = (name: string, text: string): readonly string[] =>
+  programs(text).filter((p) => !OTHER_PROGRAMS.test(p) && REVIEWED[name]?.includes(p) !== true)
+
+describe("a packaged app opened by the packaging scripts", () => {
+  // packaging/brand only draws artwork.
+  const sources = ["src", "electron"].flatMap((dir) => {
+    const folder = join(import.meta.dirname, "..", dir)
+    return readdirSync(folder)
+      .filter((name) => /\.m?[jt]s$/.test(name))
+      .map((name) => ({ name, text: readFileSync(join(folder, name), "utf8") }))
+  })
+
+  it("starts only as a test copy, on a port of its own", () => {
+    const found = sources.flatMap(({ name, text }) =>
+      unreviewed(name, text).map((p) => `${name}: ${p}`),
+    )
+    expect(found, "start a Loadpath with testCopy (isolated-cli.ts)").toEqual([])
+    // A copy's file without its arguments is the app as a person starts it.
+    const uses = sources.flatMap(({ text }) => text.match(/copy\.file\b.*/g) ?? [])
+    expect(uses.length).toBeGreaterThan(0)
+    for (const use of uses) expect(use).toContain("copy.args")
+  })
+
+  it("is caught however else a script starts one", () => {
+    for (const planted of [
+      `run(join(mounted, "Contents", "MacOS", "Loadpath"), [], { env })`,
+      `spawn(executable(app), [], { env })`,
+      `spawnSync("xvfb-run", ["-a", app])`,
+      `execFileSync(\n  "open", ["-a", "Loadpath"])`,
+      `spawn("/Applications/Loadpath.app/Contents/MacOS/Loadpath")`,
+    ])
+      expect(unreviewed("release.ts", planted), planted).toHaveLength(1)
+  })
+
+  it("starts as a test copy in the clean Debian too", () => {
+    const starts = DEB_TEST.split("\n").filter((line) => line.includes("xvfb-run"))
+    expect(starts).toHaveLength(1)
+    for (const line of starts) expect(line).toMatch(/Loadpath\.AppImage --test-copy=(?!7878)\d+ /)
+  })
+})
+
+/** An app that does what `body` says, given its port and folders as a test copy gets them. */
+const fakeApp = (body: string): string => {
+  const file = join(tempDir(), "app.mjs")
+  writeFileSync(
+    file,
+    `#!${process.execPath}
+import { writeFileSync } from "node:fs"
+import { createServer } from "node:http"
+const port = Number(process.argv.find((a) => a.startsWith("--test-copy=")).split("=")[1])
+const draw = () => writeFileSync(process.env.LOADPATH_SCREENSHOT, "png")
+const keep = (token) => writeFileSync(process.env.LOADPATH_USER_DATA + "/agent-token-" + port, JSON.stringify({ port, token, pid: process.pid }))
+const serve = (token) => createServer((q, r) => {
+  const ok = q.headers.authorization === "Bearer " + token
+  r.writeHead(ok ? 200 : 401).end(JSON.stringify({ ok }))
+}).listen(port, "127.0.0.1")
+${body}
+`,
+  )
+  chmodSync(file, 0o755)
+  return file
+}
+
+const open = async (body: string) => {
+  const checks = await openApp(testCopy(fakeApp(body), tempDir(), await freePort(), process.env), {
+    timeoutMs: 5_000,
+  })
+  return Object.fromEntries(checks.map((c) => [c.name, c.ok]))
+}
+
+describe("opening a test copy", () => {
+  const quit = "setTimeout(() => process.exit(0), 1500)"
+
+  it("passes when it draws its window and answers agents that have its token", async () => {
+    expect(await open(`serve("t"); keep("t"); draw(); ${quit}`)).toEqual({
+      window: true,
+      "agent server": true,
+    })
+  })
+
+  it("fails without an agent server, or with a token that does not open it", async () => {
+    const failed = { window: true, "agent server": false }
+    expect(await open(`draw(); ${quit}`)).toEqual(failed)
+    expect(await open(`serve("t"); keep("other"); draw(); ${quit}`)).toEqual(failed)
+  })
+
+  it("fails when no window is drawn, and ends an app that never quits", async () => {
+    expect(await open(`serve("t"); keep("t")`)).toEqual({ window: false, "agent server": true })
+  }, 20_000)
 })
