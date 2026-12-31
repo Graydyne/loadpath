@@ -127,6 +127,8 @@ describe("a linear load sweep", () => {
     expect(far?.basis).toMatchObject({ kind: "scaled" })
     expect(far?.metrics.minSafetyFactor).toBeGreaterThan(2)
     expect(far?.metrics.pass).toBeNull()
+    expect(small?.metrics.unreliable).toBeNull()
+    expect(far?.metrics.unreliable).toMatch(/^the part moves \d+ % of its size/)
     expect(far?.headline).toMatch(/^No verdict: the part moves/)
   })
 

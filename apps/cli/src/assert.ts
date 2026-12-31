@@ -10,7 +10,8 @@ import { type Failure, usage as usageFailure } from "./cli.ts"
  *   vm<200MPa        peak trusted von Mises stress (a stress; the unit is required)
  *   quality!=red     quality badge (green, amber, red)
  *   pass             the verdict passes the study's criteria
- * A refused run, or a stress that is not trusted, fails every check that needs the number.
+ * A refused run, a red one, a part that moves too far to judge, or a stress that is not trusted
+ * fails every check that needs the number.
  * Assertions read ResultMetrics (contracts `metricsOf`), the same numbers for a run and a sweep row.
  */
 
@@ -144,9 +145,9 @@ export const evaluate = (assertion: Assertion, m: ResultMetrics): AssertionOutco
   if (value === null) {
     return result(false, assertion.metric === "vm" ? "no trusted peak stress" : "not available")
   }
-  const shown = assertion.metric === "sf" ? formatFactor(value) : formatNumber(value)
-  return result(
-    compare(value, assertion.op, assertion.value),
-    `${shown}${assertion.unit === "" ? "" : ` ${assertion.unit}`} (quality ${m.badge})`,
-  )
+  const number = assertion.metric === "sf" ? formatFactor(value) : formatNumber(value)
+  const shown = `${number}${assertion.unit === "" ? "" : ` ${assertion.unit}`}`
+  return m.unreliable === null
+    ? result(compare(value, assertion.op, assertion.value), `${shown} (quality ${m.badge})`)
+    : result(false, `${shown}, but this result isn't trusted: ${m.unreliable}`)
 }

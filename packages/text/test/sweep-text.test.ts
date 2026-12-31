@@ -24,6 +24,7 @@ const metrics = (over: Partial<ResultMetrics>): ResultMetrics => ({
   peakVonMises: 110,
   maxDisplacement: 0.04,
   singularities: 0,
+  unreliable: null,
   ...over,
 })
 

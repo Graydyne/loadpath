@@ -480,8 +480,8 @@ typed in MPa for GPa, which leaves the stress as it was and moves the part 1000 
   buckling run kept none, so one that held then reads as no verdict until it is run again.
 
 A pass is only ever made by `passingVerdict` (`packages/study/src/verdict.ts`), which asks for the
-motion. `--assert "sf>=2"` checks that one number and can pass on such a part; `--assert pass`
-checks the verdict and cannot.
+motion. `--assert "sf>=2"` checks one number, and fails when that number cannot be judged by: the
+part moves too far, or the badge is red. It does not need the study to set a target.
 
 ## Which version can be best
 

@@ -38,6 +38,7 @@ const amber: ResultMetrics = {
   maxDisplacement: 0.4,
   peakVonMises: 110,
   singularities: 0,
+  unreliable: null,
 }
 
 const at = [0, 0, 0] as const
@@ -115,8 +116,8 @@ describe("--assert", () => {
     })
   })
 
-  // A comparison answers for its own number; `pass` answers for the part.
-  it("fails pass, not sf>=X, on a part that moves too far to judge", () => {
+  // A modulus typed 1000 times too soft leaves the stress as it was, so `sf>=1.5` used to pass.
+  it("fails every number of a part that moves too far to judge, and says why", () => {
     const far = metricsOf({
       ...unconverged,
       verdict: {
@@ -128,7 +129,40 @@ describe("--assert", () => {
       },
     })
     expect(evaluate(ok("pass"), far)).toMatchObject({ ok: false, actual: "NO PASS/FAIL" })
-    expect(evaluate(ok("sf>=1.5"), far)).toMatchObject({ ok: true })
+    for (const check of ["sf>=1.5", "disp<=5mm"])
+      expect(evaluate(ok(check), far), check).toMatchObject({
+        ok: false,
+        actual: expect.stringContaining("the part moves 279 % of its size"),
+      })
+  })
+
+  it("fails every number of a red run, and says which check failed", () => {
+    const red = metricsOf({
+      ...unconverged,
+      quality: {
+        badge: "red",
+        checks: [
+          { id: "mesh", status: "pass", message: "Mesh quality is good." },
+          { id: "convergence", status: "fail", message: "It went from 3.63 to 3.17." },
+        ],
+      },
+    })
+    for (const check of ["sf>=1.5", "sf<9", "disp<=5mm"])
+      expect(evaluate(ok(check), red), check).toMatchObject({
+        ok: false,
+        actual: expect.stringContaining("isn't trusted: It went from 3.63 to 3.17."),
+      })
+    expect(evaluate(ok("vm<200MPa"), red).ok).toBe(false)
+    expect(evaluate(ok("quality==red"), red).ok).toBe(true)
+  })
+
+  // The usual use in CI: the study sets no target, the command line does.
+  it("still judges sf>=X when the study sets no target", () => {
+    const noTarget = metricsOf({
+      ...unconverged,
+      verdict: { ...unconverged.verdict, outcome: "unchecked", pass: null },
+    })
+    expect(evaluate(ok("sf>=1.5"), noTarget)).toMatchObject({ ok: true })
   })
 
   // `loadpath sweep --assert "vm<…"` passed on an unconverged peak that `loadpath run` refused:
