@@ -34,6 +34,15 @@ Know whether a part will hold before you make it. Loadpath is free, open-source 
   <a href="examples/"><b>Example parts</b></a>
 </p>
 
+## Known problems in 0.1.17
+
+- **Loadpath can say a part holds when it would yield.** It can miss the stress beside fixed edges and sharp corners, so the safety factor and fatigue life can read much too high. Short pins, bosses, lugs, tabs, round bars, tubes and parts with holes are worst, and a finer mesh can make it worse. Check these by hand. This affects every version so far.
+- **In contact and bolted joints, stress and movement can read far too low,** sometimes by 10 times or more, when the load is light and the part is long or thin. In one test, Loadpath said a bolted arm held at 0.124 mm against a 0.2 mm limit, when it really moves 0.277 mm. This affects 0.1.10 and later.
+- **Stress near bonded joints can be wrong** when there is a gap between the parts, or the joint is curved or a press fit.
+- **A green or amber badge doesn't always mean the result was checked on a finer mesh.**
+
+Fixes are in progress. Until then, don't rely on Loadpath alone for a safety decision.
+
 ## How it works
 
 <p align="center">
