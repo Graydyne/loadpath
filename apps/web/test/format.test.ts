@@ -120,6 +120,7 @@ const GUARDED = [
 /** Files whose format is truly different, with why. */
 const ALLOWED: Record<string, string> = {
   "packages/contracts/src/format.ts": "the formatter itself",
+  "apps/server/src/pipeline/settled.ts": "rounds only to compare two numbers, never shown",
   "apps/web/src/components/viewport/Triad.tsx": "SVG attribute coordinates, not text",
   "packages/viewport/src/colormap.ts": "legendFormat's tick rule, and CSS gradient stops",
   "packages/viewport/src/plot.ts": "CSS gradient stops, not text",
