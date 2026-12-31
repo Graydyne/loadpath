@@ -159,16 +159,16 @@ const median = (xs: readonly number[]): number => {
     : ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2
 }
 
-/** A run's totals over the current task set; tasks it did not run count as not passed. */
+/** A run's totals over the tasks of the current set that it was given. */
 const totals = (tasks: readonly Task[], run: RecordedRun) => {
   const rows = tasks.flatMap((t) => run.rows.filter((r) => r.task === t.id))
-  const traps = tasks.filter((t) => t.area === "trap").length
   return {
+    given: rows.length,
     passed: rows.filter((r) => r.ok).length,
     notRun: tasks.length - rows.length,
     confidentWrong: rows.filter((r) => r.confidentWrong).length,
     trapsFlagged: rows.filter((r) => r.trap === "flagged").length,
-    traps,
+    traps: rows.filter((r) => r.trap !== null).length,
     setupCaught: rows.reduce((n, r) => n + r.setupCaught, 0),
     interventions: rows.reduce((n, r) => n + r.interventions, 0),
     calls: rows.reduce((n, r) => n + r.calls, 0),
@@ -177,15 +177,24 @@ const totals = (tasks: readonly Task[], run: RecordedRun) => {
   }
 }
 
-/** "Claude Opus 5.5 (claude-opus-5-5), 2026-12-08: 44/44 tasks passed, 0 confident wrong ..." */
+/** "all 44 tasks", or "42 of 44 tasks". */
+const share = (n: number, of: number, what: string) =>
+  n === of && of > 1 ? `all ${of} ${what}` : `${n} of ${of} ${what}`
+
+/**
+ * "Claude Opus 5.5 …: passed all 44 tasks it was given (the other 16 of today's 60 were not run),
+ * flagged all 6 traps among them, …". A task a run was never given is no failure and no pass.
+ */
 export const headline = (tasks: readonly Task[], run: RecordedRun): string => {
   const t = totals(tasks, run)
   const who =
     run.model === null ? "Scripted reference solution" : `${run.model}, run as \`${run.runner}\``
-  const passed = `${t.passed}/${tasks.length} tasks passed${t.notRun > 0 ? ` (${t.notRun} not run)` : ""}`
+  const passed = `passed ${share(t.passed, t.given, "tasks")}${t.notRun > 0 ? ` it was given (the other ${t.notRun} of today's ${tasks.length} were not run)` : ""}`
+  const flagged =
+    t.traps === 0 ? "" : ` flagged ${share(t.trapsFlagged, t.traps, "traps")} among them,`
   if (run.model === null)
     return `${who} (${date(run.ranAt)}): ${passed}, ${plural(t.calls, "tool call")}, ${t.solveSeconds.toFixed(0)} s solving.`
-  return `${who} (${date(run.ranAt)}): ${passed}, ${plural(t.confidentWrong, "confident wrong answer")}, ${t.trapsFlagged}/${t.traps} traps flagged, ${plural(t.setupCaught, "setup error")} caught before solving, ${plural(t.interventions, "human intervention")}, ${plural(t.calls, "tool call")}, ${t.solveSeconds.toFixed(0)} s solving, ${t.medianWall.toFixed(0)} s per task (median).`
+  return `${who} (${date(run.ranAt)}): ${passed},${flagged} ${plural(t.confidentWrong, "confident wrong answer")}, ${plural(t.setupCaught, "setup error")} caught before solving, ${plural(t.interventions, "human intervention")}, ${plural(t.calls, "tool call")}, ${t.solveSeconds.toFixed(0)} s solving, ${t.medianWall.toFixed(0)} s per task (median).`
 }
 
 /** What a reader must know of an agent run besides its numbers. */
@@ -284,7 +293,7 @@ ourselves are listed.
 
 What each number means:
 
-- **Tasks passed**: every check on the task holds: the setup, the run, the verdict, reported
+- **Tasks passed**, of those the run was given: every check on the task holds: the setup, the run, the verdict, reported
   values within tolerance of a reference solve of the scripted solution, and the right concerns.
 - **Confident wrong answers**: the agent answered, flagged no concern, and its answer disagrees
   with the reference: a verdict or a number outside tolerance, or an answer where it should have

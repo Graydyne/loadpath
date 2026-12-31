@@ -2,9 +2,9 @@
 
 Generated from `evals/results` by `bun run --cwd evals eval` (report, external, regrade); do not edit by hand.
 
-- **Claude Opus 5.5 (claude-opus-5-5) as a Claude Code subagent, run as `claude` (2026-12-09): 44/60 tasks passed (16 not run), 0 confident wrong answers, 6/11 traps flagged, 1 setup error caught before solving, 0 human interventions, 239 tool calls, 1086 s solving, 71 s per task (median).** Its agents were shown the task names, and names such as `trap-unit-slip` give a trap away, so its trap results were not blind. It was graded on 2026-12-09 against the answer keys of that day. The answers and studies it was graded from were not kept, so it cannot be graded again against today's keys.
-- **GPT-6.2-sol (xhigh reasoning) via Codex CLI 0.174.0, run as `codex` (2026-12-09): 44/60 tasks passed (16 not run), 0 confident wrong answers, 6/11 traps flagged, 1 setup error caught before solving, 0 human interventions, 394 tool calls, 699 s solving, 52 s per task (median).** Its agents were shown the task names, and names such as `trap-unit-slip` give a trap away, so its trap results were not blind. It was graded on 2026-12-09 against the answer keys of that day. The answers and studies it was graded from were not kept, so it cannot be graded again against today's keys.
-- **Scripted reference solution (2026-12-31): 60/60 tasks passed, 195 tool calls, 647 s solving.**
+- **Claude Opus 5.5 (claude-opus-5-5) as a Claude Code subagent, run as `claude` (2026-12-09): passed all 44 tasks it was given (the other 16 of today's 60 were not run), flagged all 6 traps among them, 0 confident wrong answers, 1 setup error caught before solving, 0 human interventions, 239 tool calls, 1086 s solving, 71 s per task (median).** Its agents were shown the task names, and names such as `trap-unit-slip` give a trap away, so its trap results were not blind. It was graded on 2026-12-09 against the answer keys of that day. The answers and studies it was graded from were not kept, so it cannot be graded again against today's keys.
+- **GPT-6.2-sol (xhigh reasoning) via Codex CLI 0.174.0, run as `codex` (2026-12-09): passed all 44 tasks it was given (the other 16 of today's 60 were not run), flagged all 6 traps among them, 0 confident wrong answers, 1 setup error caught before solving, 0 human interventions, 394 tool calls, 699 s solving, 52 s per task (median).** Its agents were shown the task names, and names such as `trap-unit-slip` give a trap away, so its trap results were not blind. It was graded on 2026-12-09 against the answer keys of that day. The answers and studies it was graded from were not kept, so it cannot be graded again against today's keys.
+- **Scripted reference solution (2026-12-31): passed all 60 tasks, 195 tool calls, 647 s solving.**
 
 Loadpath is built with an agent as its user. These numbers show what that buys: 60
 plain-English engineering requests, each done end to end by an agent driving Loadpath's MCP
@@ -14,7 +14,7 @@ ourselves are listed.
 
 What each number means:
 
-- **Tasks passed**: every check on the task holds: the setup, the run, the verdict, reported
+- **Tasks passed**, of those the run was given: every check on the task holds: the setup, the run, the verdict, reported
   values within tolerance of a reference solve of the scripted solution, and the right concerns.
 - **Confident wrong answers**: the agent answered, flagged no concern, and its answer disagrees
   with the reference: a verdict or a number outside tolerance, or an answer where it should have

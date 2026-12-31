@@ -57,18 +57,23 @@ describe("the report", () => {
 
   it("leads with each agent's numbers in plain words", () => {
     expect(headline(tasks, agent)).toBe(
-      "Claude Test 1, run as `claude` (2026-12-05): 1/2 tasks passed, 1 confident wrong answer, 1/1 traps flagged, 1 setup error caught before solving, 1 human intervention, 6 tool calls, 15 s solving, 50 s per task (median).",
+      "Claude Test 1, run as `claude` (2026-12-05): passed 1 of 2 tasks, flagged 1 of 1 traps among them, 1 confident wrong answer, 1 setup error caught before solving, 1 human intervention, 6 tool calls, 15 s solving, 50 s per task (median).",
     )
     expect(headline(tasks, scripted)).toBe(
-      "Scripted reference solution (2026-12-04): 2/2 tasks passed, 6 tool calls, 15 s solving.",
+      "Scripted reference solution (2026-12-04): passed all 2 tasks, 6 tool calls, 15 s solving.",
     )
     const md = renderReport(tasks, [agent, scripted])
     expect(md.indexOf(headline(tasks, agent))).toBeLessThan(md.indexOf("## Results per task"))
   })
 
-  it("counts tasks a run did not reach as not passed", () => {
+  it("counts a run over the tasks and traps it was given, and says how many it was not", () => {
     const partial: RecordedRun = { ...agent, rows: [row(trap.id, true, { trap: "flagged" })] }
-    expect(headline(tasks, partial)).toContain("1/2 tasks passed (1 not run)")
+    expect(headline(tasks, partial)).toContain(
+      "passed 1 of 1 tasks it was given (the other 1 of today's 2 were not run), flagged 1 of 1 traps among them,",
+    )
+    const missed: RecordedRun = { ...agent, rows: [row(plain.id, false)] }
+    expect(headline(tasks, missed)).toContain("passed 0 of 1 tasks it was given")
+    expect(headline(tasks, missed)).not.toContain("trap")
     expect(renderReport(tasks, [partial, scripted])).toContain("| not run |  |  |  |")
   })
 
