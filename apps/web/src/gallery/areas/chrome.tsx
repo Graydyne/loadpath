@@ -227,7 +227,6 @@ async function seed(o: Seed) {
   }
   useDesktop.setState({
     update: o.update ?? null,
-    updateDismissed: null,
     restartRefused: null,
     updateCheck: o.updateCheck ?? { state: "idle" },
   })

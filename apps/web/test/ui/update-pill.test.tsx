@@ -1,7 +1,7 @@
 import type { UpdateView } from "@loadpath/contracts"
 import { describe, expect, it, onTestFinished } from "vitest"
 import { page } from "vitest/browser"
-import { render } from "vitest-browser-react"
+import { cleanup, render } from "vitest-browser-react"
 import type { DesktopBridge } from "../../src/client/desktop-bridge"
 import { TitleBar } from "../../src/components/shell/TitleBar"
 import { TooltipProvider } from "../../src/components/ui/tooltip"
@@ -52,10 +52,10 @@ async function mountWith(update: UpdateView, width = 1200) {
     },
   }
   const client = await mockStudy({ commands: [] })
-  useDesktop.setState({ bridge, update, updateDismissed: null, restartRefused: null })
+  useDesktop.setState({ bridge, update, restartRefused: null })
   onTestFinished(() => {
     client.close()
-    useDesktop.setState({ bridge: null, update: null, updateDismissed: null, restartRefused: null })
+    useDesktop.setState({ bridge: null, update: null, restartRefused: null })
   })
   await render(
     <TooltipProvider>
@@ -95,14 +95,28 @@ describe("the update button in the title bar", () => {
     expect(pressed).toEqual(["download"])
   })
 
-  it("skips a version, or puts it away with Later", async () => {
+  it("skips a version", async () => {
     const pressed = await mountWith(at({ state: "available", version: "0.2.0" }))
     await pill("Update available").click()
     await page.getByRole("button", { name: "Skip this version" }).click()
     expect(pressed).toEqual(["skip"])
-    await page.getByRole("button", { name: "Later" }).click()
-    expect(pressed).toEqual(["skip", "dismiss"])
-    await expect.element(pill("Update available")).not.toBeInTheDocument()
+  })
+
+  // Later took the button away too, and the update could not be installed again until the app
+  // was restarted or the person thought to check for updates.
+  it("closes on Later, and the button stays for when they are ready", async () => {
+    for (const [update, name] of [
+      [at({ state: "available", version: "0.2.0" }), "Update available"],
+      [at({ state: "ready", version: "0.2.0", asked: null }), "Restart to update"],
+    ] as const) {
+      const pressed = await mountWith(update)
+      await pill(name).click()
+      await page.getByRole("button", { name: "Later" }).click()
+      expect(pressed).toEqual(["dismiss"])
+      await expect.element(page.getByRole("button", { name: "Later" })).not.toBeInTheDocument()
+      await expect.element(pill(name)).toBeVisible()
+      await cleanup()
+    }
   })
 
   it("counts the download in its words and in the popover", async () => {

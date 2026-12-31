@@ -114,7 +114,7 @@ describe("pressing Check for updates", () => {
         },
       },
     } as unknown as DesktopBridge
-    useDesktop.setState({ bridge, updateDismissed: "available 0.2.0" })
+    useDesktop.setState({ bridge })
     const first = checkForUpdates()
     const second = checkForUpdates()
     expect(checks).toBe(1)
@@ -126,7 +126,5 @@ describe("pressing Check for updates", () => {
     expect(useDesktop.getState().updateCheck).toEqual(
       answered({ state: "available", version: "0.2.0" }),
     )
-    // An update found brings the title bar's button back, even one put off before.
-    expect(useDesktop.getState().updateDismissed).toBeNull()
   })
 })

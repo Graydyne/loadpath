@@ -1868,7 +1868,8 @@ after the page loads and every 4 hours. A newer version shows as one button in t
 up to date, "Update available", "Downloading 42%", "Restart to update", or "Update failed" after a
 failed download (a failed check stays quiet and is retried). Its popover has the version, the
 release notes and the actions: Install (downloads, differential from the blockmaps), Restart, Skip
-this version (kept in the preferences; a newer version is offered), Later, Retry. A downloaded
+this version (kept in the preferences; a newer version is offered), Later (closes the popover; the
+button stays), Retry. A downloaded
 update also installs at the next quit. Installing quits the app; if it is still running 30 s
 after Restart (Squirrel refused the update, or a build that cannot install), the state becomes a
 failed install (`stage: "install"`) and the button says so, with Retry: it never spins on

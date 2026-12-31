@@ -3,6 +3,7 @@ import { Icon } from "@/components/icon"
 import { Button } from "@/components/ui/button"
 import {
   Popover,
+  PopoverClose,
   PopoverContent,
   PopoverHeader,
   PopoverTitle,
@@ -91,11 +92,15 @@ export function UpdatePillButton({
         )}
         {primary === undefined ? null : (
           <div className="flex items-center justify-end gap-2">
-            {rest.toReversed().map((action) => (
-              <Button key={action} variant="ghost" size="sm" onClick={() => act(action)}>
-                {actionLabel(action, pill)}
-              </Button>
-            ))}
+            {rest.toReversed().map((action) => {
+              const button = (
+                <Button key={action} variant="ghost" size="sm" onClick={() => act(action)}>
+                  {actionLabel(action, pill)}
+                </Button>
+              )
+              // Later closes this and leaves the button in the title bar for when they are ready.
+              return action === "later" ? <PopoverClose key={action} render={button} /> : button
+            })}
             <Button size="sm" onClick={() => act(primary)}>
               {actionLabel(primary, pill)}
             </Button>
@@ -112,12 +117,11 @@ export function UpdatePill() {
   // new object on every read, which it takes for a change and renders forever.
   const update = useDesktop((s) => s.update)
   const refused = useDesktop((s) => s.restartRefused)
-  const dismissed = useDesktop((s) => s.updateDismissed)
   const plain = updatePill(update, null)
   const pill =
     plain !== null && refused !== null && refused.key === plain.key
       ? updatePill(update, refused.reason)
       : plain
-  if (pill === null || pill.key === dismissed) return null
+  if (pill === null) return null
   return <UpdatePillButton pill={pill} act={actOnUpdate} />
 }
