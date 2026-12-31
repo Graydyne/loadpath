@@ -68,6 +68,31 @@ describe("a load on top of the hook's back plate", () => {
   })
 })
 
+/** The command the "No load yet" fix gives to copy, for a part with nothing set up. */
+const exampleLoad = async (part: string) => {
+  const session = newSession()
+  await ok(session, { cmd: "geometry.import", path: example(part) })
+  const { problems } = await answer(session, { cmd: "study.check" })
+  const fix = problems.find((p) => p.code === "NoLoads")?.fix ?? ""
+  const command: unknown = JSON.parse(/\{.*\}/.exec(fix)?.[0] ?? "null")
+  return { session, fix, command }
+}
+
+describe("the example load of a study with none", () => {
+  it("is the hook's arm, not the smaller face.top, and works as written", async () => {
+    const { session, fix, command } = await exampleLoad("hook")
+    expect(fix).not.toContain("face.top")
+    await ok(session, SCREWS)
+    await ok(session, command)
+    const load = session.snapshot().items.find((i) => i.kind === "load")
+    expect(load?.faces).toEqual(["f5"])
+  })
+
+  it("stays face.top when no larger face points up", async () => {
+    expect((await exampleLoad("cantilever")).fix).toContain('"target":"face.top"')
+  })
+})
+
 /** A benchmark case's script: commands, with the import's path relative to the case. */
 const readCase = Schema.decodeSync(
   Schema.fromJsonString(
