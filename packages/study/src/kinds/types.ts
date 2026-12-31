@@ -120,6 +120,8 @@ export interface SupportStudy {
     | null
   /** True when a load on its faces goes straight into it (it holds them in every direction a load pushes). */
   readonly takesLoad: boolean
+  /** True when it stops a flat face moving along itself, so a load down a plate's edge goes into it. */
+  readonly holdsAlongFace: boolean
   /**
    * True when it holds its faces still or on springs and sets no displacement of its own, so
    * the response scales with the loads alone.

@@ -10,6 +10,7 @@ export const REMOTE_SUPPORT_STUDY: SupportStudy = {
   fits: () => true,
   holds: null,
   takesLoad: true,
+  holdsAlongFace: true,
   setsNothing: false,
   extraIsWarning: false,
 }

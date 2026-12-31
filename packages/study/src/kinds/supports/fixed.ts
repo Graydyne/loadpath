@@ -19,6 +19,7 @@ export const FIXED_STUDY: SupportStudy = {
         })),
     ),
   takesLoad: true,
+  holdsAlongFace: true,
   setsNothing: true,
   extraIsWarning: false,
 }

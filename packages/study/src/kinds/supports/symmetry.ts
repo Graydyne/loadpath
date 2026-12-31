@@ -10,6 +10,7 @@ export const SYMMETRY_STUDY: SupportStudy = {
   fits: () => true,
   holds: null,
   takesLoad: true,
+  holdsAlongFace: false,
   setsNothing: true,
   extraIsWarning: false,
 }

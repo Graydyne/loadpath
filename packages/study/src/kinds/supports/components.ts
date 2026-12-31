@@ -10,6 +10,7 @@ export const COMPONENTS_STUDY: SupportStudy = {
   fits: () => true,
   holds: null,
   takesLoad: true,
+  holdsAlongFace: false,
   setsNothing: false,
   extraIsWarning: false,
 }

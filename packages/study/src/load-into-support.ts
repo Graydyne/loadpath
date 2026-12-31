@@ -166,7 +166,7 @@ export const loadIntoSupportChecks = (study: Study, geometry: LoadedGeometry): P
     // Held by its holes and its wall face, the hook says it once.
     if (intoHoles.length > 0 || larger === null) return intoHoles
     return held
-      .filter((support) => support.command.kind === "fixed")
+      .filter((support) => SUPPORT_STUDY[support.command.kind].holdsAlongFace)
       .flatMap((support): Problem[] => {
         const walls = targetFaces(support.target).filter((id) =>
           pressesEdge(faces, from, d, id, geometry),

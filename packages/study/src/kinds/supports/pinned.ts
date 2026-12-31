@@ -26,6 +26,7 @@ export const PINNED_STUDY: SupportStudy = {
         ),
     ),
   takesLoad: true,
+  holdsAlongFace: false,
   setsNothing: true,
   extraIsWarning: false,
 }
