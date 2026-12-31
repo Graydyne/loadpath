@@ -152,6 +152,29 @@ const FAIL_SF: Partial<SummaryFixtureInput> = {
   displacement: 0.412,
 }
 
+/** A pass that says little: the hook's load runs down its back plate into the screws. */
+const loadedOnTheWrongFace = (): StudySnapshot => {
+  const message =
+    "Force-1 on the top of the −Y wall points straight at the lower hole, which Fixed-1 holds: the load runs through the part between them into the support, so little of the part carries it. A larger face points the same way: the top of the arm."
+  const summary = summaryFixture({ criteria: criteriaOf(2), vonMises: 2.1, displacement: 0.001 })
+  const [problem] = decodeProblems([
+    {
+      code: "LoadIntoSupport",
+      severity: "warning",
+      message,
+      fix: "Move it.",
+      items: [],
+      faces: [],
+    },
+  ])
+  return {
+    ...snapshotFixture({
+      results: { ...summary, verdict: { ...summary.verdict, notes: [message] } },
+    }),
+    problems: problem === undefined ? [] : [problem],
+  }
+}
+
 const verdictEntries: GalleryEntry[] = [
   verdict({ component: "VerdictCard", state: "holds: safety factor", snap: solved() }),
   verdict({
@@ -328,6 +351,11 @@ const verdictEntries: GalleryEntry[] = [
       checks: checksWith(...CAVEATS),
       singularities: SPOTS.slice(0, 1),
     }),
+  }),
+  verdict({
+    component: "VerdictCard",
+    state: "holds with its load on the wrong face: the setup warning beside it",
+    snap: loadedOnTheWrongFace(),
   }),
   verdict({
     component: "VerdictCard",

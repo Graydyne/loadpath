@@ -29,6 +29,7 @@ import {
   refusedVerdict,
   concluded,
   gluedNotes,
+  loadIntoSupportNotes,
   bodyWords,
   edgeName,
   facesPlace,
@@ -978,6 +979,7 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
   })
   const notes = [
     ...responseSaid.notes,
+    ...loadIntoSupportNotes(ready.study, ready.geometry),
     ...gluedNotes(ready.study, ready.geometry),
     ...tieNotes(solved.ties),
     ...(solved.contact?.notes ?? []),

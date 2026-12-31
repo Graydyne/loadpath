@@ -677,7 +677,8 @@ over 18 km/s) is refused by `material.assign` itself; one saved before that is a
 line of action runs straight into a held hole across its axis, or that presses on the edge of a
 plate fixed by its flat side while a larger face points the same way, as a hook loaded on its back
 plate's top rather than its arm: a warning; `largerFaceSameWay` in contracts is the one rule for
-"a larger face points the same way"), and `SlidingNeedsPlane` /
+"a larger face points the same way"; a run made with it says so again in its verdict's notes, which
+the card shows beside the verdict), and `SlidingNeedsPlane` /
 `TargetNotCylindrical` (a sliding support needs flat faces; a pinned support or bearing load needs
 cylindrical ones; `supportGeometry` in study decides, and `support.add` fails with the same codes),
 and `BearingAlongAxis` / `BearingFacesMissLoad` (a bearing load pushes across its hole, within 45° of

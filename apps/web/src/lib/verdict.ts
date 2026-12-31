@@ -1,4 +1,5 @@
 import {
+  type Problem,
   type ResultSummary,
   type SuggestedFix,
   formatNumber,
@@ -134,6 +135,16 @@ function cardTitle(
 /** A check's message, which agents read too, for a person. */
 const checkWords = (message: string): string => tidyNumbers(personWords(message))
 
+/**
+ * The setup warnings a run was made with that still stand, for beside the verdict: a pass with a
+ * load on the wrong face reads as good news without them.
+ */
+export const standingWarnings = (
+  s: ResultSummary,
+  problems: readonly Problem[],
+): readonly string[] =>
+  s.verdict.notes.filter((note) => problems.some((p) => p.message === note)).map(checkWords)
+
 /** The verdict as the card shows it, judged against the limits the run itself was solved with. */
 export function verdictView(s: ResultSummary): VerdictView {
   const untrusted = s.verdict.headline === UNTRUSTED_HEADLINE
@@ -170,7 +181,7 @@ export function verdictView(s: ResultSummary): VerdictView {
     checks,
     singular: numbers.singular,
     // A note that only says what the fix action does ("Set a target …") is the action's job.
-    notes: s.verdict.notes.filter((n) => !(s.verdict.fix && restatesFix(n))).map(tidyNumbers),
+    notes: s.verdict.notes.filter((n) => !(s.verdict.fix && restatesFix(n))).map(checkWords),
     heat: refused ? null : numbers.heat,
     history: refused ? null : numbers.history,
     mesh: `${plural(s.mesh.elements, { one: "element", other: "elements" })} · ${formatNumber(s.mesh.size, 3)} mm`,

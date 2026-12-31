@@ -1,3 +1,4 @@
+export { loadIntoSupportNotes } from "./load-into-support"
 export {
   type Applied,
   type Attached,

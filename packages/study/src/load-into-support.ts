@@ -175,3 +175,7 @@ export const loadIntoSupportChecks = (study: Study, geometry: LoadedGeometry): P
       })
   })
 }
+
+/** The same, for a result: a load on the wrong face can pass because little of the part carries it. */
+export const loadIntoSupportNotes = (study: Study, geometry: LoadedGeometry): readonly string[] =>
+  loadIntoSupportChecks(study, geometry).map((p) => p.message)

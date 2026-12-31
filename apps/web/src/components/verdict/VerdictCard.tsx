@@ -9,6 +9,7 @@ import { reactionName } from "../../lib/study-view"
 import { changeBrief } from "../../lib/verdict-brief"
 import {
   BADGE,
+  standingWarnings,
   verdictView,
   type Headline,
   type QualityBadge,
@@ -409,6 +410,8 @@ export function VerdictPanel({
   const results = snap.results
   if (!results) return null
   const v = verdictView(results.summary)
+  const standing = standingWarnings(results.summary, snap.problems)
+  const notes = v.notes.filter((said) => !standing.includes(said))
   const change = changeBrief(results.summary.diff, results.summary.design)
   const blocked = snap.problems.some((p) => p.severity === "error")
   const stale = results.stale
@@ -455,6 +458,12 @@ export function VerdictPanel({
             ))}
             {v.place}
           </p>
+          {/* A setup warning the run was made with: it says what the verdict is worth. */}
+          {standing.map((w) => (
+            <p key={w} className="text-sm text-pretty">
+              {w}
+            </p>
+          ))}
           {/* Since the last run, in one short line; the full words one click away. */}
           {change === null ? null : <p className="tnum text-sm text-pretty">{change}</p>}
           {/* A stress peak left out of the verdict, said once; its numbers behind "Why". */}
@@ -542,9 +551,9 @@ export function VerdictPanel({
                 study={statics?.meshStudy ?? null}
                 converge={converge}
               />
-              {v.notes.length > 0 ? (
+              {notes.length > 0 ? (
                 <ul className="grid gap-1 pl-[22px] text-xs">
-                  {v.notes.map((note) => (
+                  {notes.map((note) => (
                     <li key={note}>{note}</li>
                   ))}
                 </ul>

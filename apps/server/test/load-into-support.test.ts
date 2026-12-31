@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs"
 import { join, resolve } from "node:path"
 import type { Problem } from "@loadpath/contracts"
+import { formatSummary } from "@loadpath/text"
 import { Schema } from "effect"
 import { describe, expect, it } from "vitest"
 import { EXAMPLES, answer, example, newSession, ok } from "./helpers.ts"
@@ -66,6 +67,24 @@ describe("a load on top of the hook's back plate", () => {
       "Force-1 on the top of the −Y wall points straight at the lower hole",
     )
   })
+})
+
+describe("a run whose load goes straight into its support", () => {
+  it("says so again with the verdict, to a person and an agent, and still gives the verdict", async () => {
+    const session = newSession()
+    const [part, ...setup] = hook("face.top")
+    await ok(session, part)
+    await ok(session, {
+      cmd: "study.apply",
+      commands: [...setup, { cmd: "mesh.set", size: "coarse" }],
+    })
+    await answer(session, { cmd: "study.run" })
+    const summary = await answer(session, { cmd: "results.summary" })
+    const warned = session.snapshot().problems.find((p) => p.code === CODE)?.message ?? "none"
+    expect(summary.verdict.notes).toContain(warned)
+    expect(formatSummary(summary)).toContain(`Note: ${warned}`)
+    expect(summary.verdict.outcome).not.toBe("refused")
+  }, 300_000)
 })
 
 /** The command the "No load yet" fix gives to copy, for a part with nothing set up. */

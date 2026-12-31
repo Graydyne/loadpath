@@ -11,6 +11,7 @@ import {
   NOT_HELD_HEADLINE,
   concluded,
   gluedNotes,
+  loadIntoSupportNotes,
   bucklingVerdictOf,
   itemLabel,
   itemsOf,
@@ -199,6 +200,7 @@ export const runBuckling = async (
       missed: verdict.missed,
       notes: [
         ...said.notes,
+        ...loadIntoSupportNotes(input.ready.study, input.ready.geometry),
         ...gluedNotes(input.ready.study, input.ready.geometry),
         ...verdict.notes,
       ],
