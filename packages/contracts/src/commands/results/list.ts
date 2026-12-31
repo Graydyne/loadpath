@@ -74,7 +74,7 @@ export const ResultsListSchema = Schema.Struct({
   Schema.makeFilter(
     (l) =>
       [l.target, l.path, l.section].filter((x) => x !== undefined).length === 1 ||
-      'results.list takes one of "target", "path" or "section".',
+      'it takes one of "target", "path" or "section".',
   ),
 )
 

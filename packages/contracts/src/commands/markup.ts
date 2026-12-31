@@ -14,7 +14,7 @@ export type MarkupId = string & Brand.Brand<"MarkupId">
 
 export const MarkupIdSchema = Schema.String.check(
   Schema.isPattern(/^note-[1-9][0-9]*$/, {
-    message: 'Note ids look like "note-1"; markup.list names every note.',
+    message: 'Note ids look like "note-1". List every note with markup.list.',
   }),
 ).pipe(Schema.brand("MarkupId"))
 

@@ -24,3 +24,6 @@ apps/desktop/signing.local.json
 
 # Projects of an unpackaged desktop app (apps/desktop/src/launch.ts)
 .loadpath-dev/
+
+# Test-run output (vitest --reporter=json)
+.vitest/

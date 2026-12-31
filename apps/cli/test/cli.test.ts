@@ -209,7 +209,7 @@ describe("loadpath commands and help", () => {
   it("suggests the closest command for a typo", () => {
     const r = loadpath("commands", "load.ad", "--human")
     expect(r.code).toBe(2)
-    expect(r.stderr).toContain('did you mean "load.add"')
+    expect(r.stderr).toContain('Did you mean "load.add"')
   })
 
   it("prints the app's version", () => {

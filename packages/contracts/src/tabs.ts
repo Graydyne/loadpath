@@ -13,7 +13,7 @@ export type TabId = string & Brand.Brand<"TabId">
 
 export const TabIdSchema = Schema.String.check(
   Schema.isPattern(/^tab-[1-9][0-9]*$/, {
-    message: 'Tab ids look like "tab-2"; tab.list names them.',
+    message: 'Tab ids look like "tab-2". List them with tab.list.',
   }),
 )
   .pipe(Schema.brand("TabId"))

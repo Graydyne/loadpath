@@ -116,7 +116,7 @@ describe("decodeCommand: errors name the field and show a valid example", () => 
   it("suggests the closest command name", () => {
     const e = err({ cmd: "load.ad" })
     expect(e._tag).toBe("UnknownCommand")
-    expect(e.message).toBe('"load.ad" is not a Loadpath command; did you mean "load.add"?')
+    expect(e.message).toBe('"load.ad" is not a Loadpath command. Did you mean "load.add"?')
   })
 
   it("names a unit error's field and includes the command example", () => {

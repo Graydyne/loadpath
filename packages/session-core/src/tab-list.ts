@@ -104,6 +104,6 @@ export const MAX_CLOSED_TABS = 20
 export const noTabs = (cmd: string): LoadpathError =>
   loadpathError(
     "NoTabs",
-    `${cmd} needs the app or \`loadpath serve\`: this session has one study and no tabs.`,
+    `This session has one study and no tabs. For ${cmd}, use the app or \`loadpath serve\`.`,
     `Work on this study, or use ${commandText({ cmd: "study.open", path: "other.loadpath.json" })} to open another in its place.`,
   )

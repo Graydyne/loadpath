@@ -35,7 +35,7 @@ export const StudySetSchema = Schema.Struct({
   Schema.makeFilter(
     (s) =>
       Object.keys(s).some((k) => k !== "cmd") ||
-      `study.set needs at least one of "name", "analysis", ${CRITERION_KEYS.map((k) => `"${k}"`).join(", ")}, "up".`,
+      `it needs at least one of "name", "analysis", ${CRITERION_KEYS.map((k) => `"${k}"`).join(", ")}, "up".`,
   ),
 )
 

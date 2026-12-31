@@ -220,7 +220,7 @@ const ownTabClosed = (own: "script" | "agent"): LoadpathError =>
 const scriptHasOneTab = (cmd: string): LoadpathError =>
   loadpathError(
     "NoTabs",
-    `${cmd} is not for a script: a script works in its own tab and leaves the user's others alone.`,
+    `A script works in its own tab and leaves the user's others alone. It cannot send ${cmd}.`,
     "Take the step out of the script. To work with the app's tabs, connect the agent with `loadpath mcp`.",
   )
 
@@ -287,7 +287,7 @@ const decodeFamily =
         : Result.fail(
             loadpathError(
               "InvalidCommand",
-              `${c.cmd} is not a ${family} command.`,
+              `Only ${family} commands can be sent here. ${c.cmd} is not one.`,
               `Send one of the ${family}.* commands.`,
             ),
           ),

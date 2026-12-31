@@ -164,7 +164,7 @@ describe("unknownCommandError", () => {
     const decoded = decodeCommand({ cmd: "load.ad" })
     expect(Result.isFailure(decoded) && decoded.failure).toEqual(unknownCommandError("load.ad"))
     expect(unknownCommandError("load.ad").message).toBe(
-      '"load.ad" is not a Loadpath command; did you mean "load.add"?',
+      '"load.ad" is not a Loadpath command. Did you mean "load.add"?',
     )
   })
 })

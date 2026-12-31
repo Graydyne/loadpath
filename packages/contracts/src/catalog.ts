@@ -503,7 +503,7 @@ const applySteps = (commands: unknown): Result.Result<void, LoadpathError> => {
         stepError(
           loadpathError(
             "InvalidCommand",
-            `study.apply takes setup commands only, and ${cmd} is not one. Nothing was applied.`,
+            `Only setup commands can be applied together. ${cmd} is not one. Nothing was applied.`,
             `Send ${cmd} on its own. Setup commands: ${SETUP_COMMAND_NAMES.join(", ")}.`,
           ),
           index,
@@ -1222,7 +1222,7 @@ export const unknownCommandError = (name: string): LoadpathErrorOf<"UnknownComma
   const suggestions = closestMatches(name, COMMAND_NAMES)
   return loadpathError(
     "UnknownCommand",
-    `${quoteInput(name)} is not a Loadpath command${suggestions.length > 0 ? `; did you mean ${quoteList(suggestions)}?` : "."}`,
+    `${quoteInput(name)} is not a Loadpath command.${suggestions.length > 0 ? ` Did you mean ${quoteList(suggestions)}?` : ""}`,
     `Use one of: ${COMMAND_NAMES.join(", ")}.`,
     { path: ["cmd"], suggestions },
   )

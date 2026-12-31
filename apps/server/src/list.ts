@@ -365,7 +365,7 @@ export const listResults = (
   return Result.fail(
     loadpathError(
       "InvalidCommand",
-      'results.list takes one of "target", "path" or "section".',
+      'A list is of one thing: a "target", a "path" or a "section".',
       "Give a path, a target or a section.",
     ),
   )

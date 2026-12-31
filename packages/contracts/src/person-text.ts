@@ -33,8 +33,12 @@ export const commandsNamed = (text: string): string[] =>
     .map((m) => m[0])
     .filter((word) => COMMANDS.has(word))
 
-/** "Invalid item.update command: field "value": …": the envelope before the reason. */
-const COMMAND_ENVELOPE = /^Invalid [\w.]+ command: (?:field "[^"]*": )?/
+/**
+ * What is said before the reason: which step of several changes it was ("commands[2] (load.add): "),
+ * and which field ("Invalid item.update command: field "value": ").
+ */
+const COMMAND_ENVELOPE =
+  /^(?:commands\[\d+\] \([^)]*\): )?(?:Invalid [\w.]+ command: (?:field "[^"]*": )?)?/
 
 /** The sentences of `text` that name no command. */
 const withoutCommands = (text: string): string =>
@@ -42,7 +46,7 @@ const withoutCommands = (text: string): string =>
     ? text
     : text
         .replace(COMMAND_ENVELOPE, "")
-        .split(/(?<=[.!?]["”)]?)(?<!e\.g\.)\s+(?=[A-Z“"])/)
+        .split(/(?<=[.!?]["”)]?)(?<!e\.g\.)\s+(?=[A-Z“"]|[a-z]+\.[a-z])/)
         .filter((sentence) => commandsNamed(sentence).length === 0)
         .join(" ")
 

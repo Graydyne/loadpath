@@ -77,14 +77,13 @@ export const ViewFocusSchema = Schema.Struct({
 }).check(
   Schema.makeFilter(
     (s) =>
-      (s.target === undefined) !== (s.view === undefined) ||
-      'view.focus takes one of "target" or "view".',
+      (s.target === undefined) !== (s.view === undefined) || 'it takes one of "target" or "view".',
   ),
   Schema.makeFilter(
     (s) =>
       s.look === undefined ||
       s.target !== undefined ||
-      'view.focus "look" needs a "target": the faces to look straight at.',
+      '"look" needs a "target": the faces to look straight at.',
   ),
 )
 
@@ -180,7 +179,7 @@ export const ViewSetSchema = Schema.Struct({
   Schema.makeFilter(
     (s) =>
       Object.keys(s).some((k) => k !== "cmd") ||
-      `view.set needs at least one of ${Object.keys(VIEW_SETTING_FIELDS).join(", ")}.`,
+      `it needs at least one of ${Object.keys(VIEW_SETTING_FIELDS).join(", ")}.`,
   ),
 )
 
