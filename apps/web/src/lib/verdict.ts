@@ -3,6 +3,7 @@ import {
   type SuggestedFix,
   formatNumber,
   matchSummary,
+  personWords,
   plural,
   tidyNumbers,
 } from "@loadpath/contracts"
@@ -43,8 +44,11 @@ export interface CheckLine extends ReportCheck {
   readonly detail: string | null
   /** The setup command that acts on a warning or failure, shown as one text action. */
   readonly fix: SuggestedFix | null
-  /** The server's sentence for any status: what was checked and how it came out, with its limit. */
-  readonly message: string
+  /**
+   * The server's sentence for any status: what was checked and how it came out, with its limit.
+   * Null when the card's lead already gives it: the check that left the run without a verdict.
+   */
+  readonly message: string | null
 }
 
 export interface SingularSpot {
@@ -127,8 +131,12 @@ function cardTitle(
   return verdictTitle(outcome, n.order, motion)
 }
 
+/** A check's message, which agents read too, for a person. */
+const checkWords = (message: string): string => tidyNumbers(personWords(message))
+
 /** The verdict as the card shows it, judged against the limits the run itself was solved with. */
 export function verdictView(s: ResultSummary): VerdictView {
+  const untrusted = s.verdict.headline === UNTRUSTED_HEADLINE
   const checks = s.quality.checks.map((c): CheckLine => ({
     ...reportCheck(c, s),
     // A pass needs no paragraph, singularities explain themselves below, and a check with a
@@ -136,9 +144,9 @@ export function verdictView(s: ResultSummary): VerdictView {
     detail:
       c.status === "pass" || c.id === "singularity" || c.value !== undefined
         ? null
-        : tidyNumbers(c.message),
+        : checkWords(c.message),
     fix: c.status === "pass" ? null : (c.fix ?? null),
-    message: tidyNumbers(c.message),
+    message: untrusted && c.message === s.verdict.detail ? null : checkWords(c.message),
   }))
   // The type's own numbers: one table entry per analysis type (analysis-kinds.ts).
   const numbers = matchSummary(s, VERDICT_NUMBERS)
@@ -154,7 +162,8 @@ export function verdictView(s: ResultSummary): VerdictView {
       ? [tidyNumbers(capitalise(s.verdict.headline.replace(/^[^:]*:\s*/, "")))]
       : numbers.brief,
     fix: s.verdict.fix ?? null,
-    place: tidyNumbers(placeSentence(s.verdict.detail)),
+    // Why there is no verdict is said whole, with its numbers and limit.
+    place: checkWords(untrusted ? s.verdict.detail : placeSentence(s.verdict.detail)),
     badge: s.quality.badge,
     quality: BADGE[s.quality.badge].label,
     figures: numbers.figures,

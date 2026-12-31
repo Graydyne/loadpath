@@ -136,6 +136,19 @@ function TrustStep({ c, study }: { c: CheckLine; study: MeshStudy | null }) {
           onPointerEnter: () => setPreview("failure", faces),
           onPointerLeave: () => setPreview("failure", null),
         }
+  const canGoFiner =
+    c.id === "meshIndependence" && c.status !== "pass" && study?.direction === "coarser"
+  const meshes = c.id === "meshIndependence" ? study : null
+  // The card's lead gives this check's reason: with nothing else to show, there is nothing to open.
+  if (c.message === null && fix === null && meshes === null)
+    return (
+      <Step marker={<StatusIcon s={c.status} />} {...show}>
+        <p className="flex min-h-5 gap-2 py-0.5">
+          <span className="w-[88px] shrink-0 text-dim">{c.label}</span>
+          <span className="min-w-0 flex-1 text-pretty">{c.line}</span>
+        </p>
+      </Step>
+    )
   return (
     <Step marker={<StatusIcon s={c.status} />} {...show}>
       <Collapsible defaultOpen={c.status !== "pass"}>
@@ -166,9 +179,7 @@ function TrustStep({ c, study }: { c: CheckLine; study: MeshStudy | null }) {
                 </Button>
               </>
             ) : null}
-            {c.id === "meshIndependence" &&
-            c.status !== "pass" &&
-            study?.direction === "coarser" ? (
+            {canGoFiner ? (
               <>
                 {" "}
                 <Button
@@ -181,7 +192,7 @@ function TrustStep({ c, study }: { c: CheckLine; study: MeshStudy | null }) {
               </>
             ) : null}
           </p>
-          {c.id === "meshIndependence" && study !== null ? <MeshStudyRows study={study} /> : null}
+          {meshes === null ? null : <MeshStudyRows study={meshes} />}
         </CollapsibleContent>
       </Collapsible>
     </Step>

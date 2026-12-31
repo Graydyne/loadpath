@@ -2,6 +2,7 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { singularName } from "@loadpath/contracts"
+import { UNTRUSTED_HEADLINE } from "@loadpath/study"
 import { plotModel } from "@loadpath/viewport"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { VerdictPanel } from "@/components/verdict/VerdictCard"
@@ -36,12 +37,15 @@ const caveat = (spots: readonly Spot[] = ONE_SPOT) =>
   })
 
 const text = (open: boolean, spots?: readonly Spot[], why = false): string =>
+  panelText(caveat(spots), open, why)
+
+const panelText = (snap: ReturnType<typeof snapshotFixture>, open: boolean, why = false): string =>
   renderToStaticMarkup(
     createElement(
       TooltipProvider,
       null,
       createElement(VerdictPanel, {
-        snap: caveat(spots),
+        snap,
         open,
         onOpenChange: () => undefined,
         canFillet: false,
@@ -113,5 +117,43 @@ describe("an excluded spot on the part, in the legend and in the card", () => {
       expect(said, surface).not.toContain("90.89")
       expect(said.toLowerCase(), surface).not.toContain("sharp corner")
     }
+  })
+})
+
+const times = (t: string, words: string) => t.split(words).length - 1
+
+describe("why a run gives no verdict", () => {
+  const reason = "The safety factor went from 3.63 to 3.17 on a finer mesh: 13%, limit 10%."
+  const other = "The reactions miss the loads by 4%."
+  const card = (open: boolean): string => {
+    const base = summaryFixture({ criteria: criteriaOf(2), vonMises: 110, displacement: 0.06 })
+    const failed = [
+      { id: "convergence", status: "fail", message: reason },
+      { id: "equilibrium", status: "fail", message: other },
+    ] as const
+    return panelText(
+      snapshotFixture({
+        results: {
+          ...base,
+          verdict: {
+            ...base.verdict,
+            outcome: "unchecked",
+            pass: null,
+            headline: UNTRUSTED_HEADLINE,
+            detail: reason,
+          },
+          quality: { ...base.quality, badge: "red", checks: failed },
+        },
+      }),
+      open,
+    )
+  }
+
+  it("is said in full once, with the card folded or open", () => {
+    for (const open of [false, true]) expect(times(card(open), reason), card(open)).toBe(1)
+  })
+
+  it("keeps a second failed check's own reason, said nowhere else", () => {
+    expect(times(card(true), other)).toBe(1)
   })
 })

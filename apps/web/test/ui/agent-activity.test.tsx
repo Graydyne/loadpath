@@ -166,12 +166,15 @@ describe("the verdict's trust checks as steps", () => {
     await expect.element(page.getByText(/Reactions balance the applied loads within/)).toBeVisible()
   })
 
-  it("starts a failed check open, with the session's reason", async () => {
+  it("names the failed check, whose reason the card's lead gives once", async () => {
     await render(<Card failing />)
     await page.getByRole("button", { name: /^Not trusted/ }).click()
+    const steps = page.getByRole("list", { name: "Quality checks" })
+    await expect.element(steps.getByText("Equilibrium")).toBeVisible()
     await expect
-      .element(page.getByRole("button", { name: /^Equilibrium/ }))
-      .toHaveAttribute("aria-expanded", "true")
+      .element(steps.getByRole("button", { name: /^Equilibrium/ }))
+      .not.toBeInTheDocument()
+    expect(page.getByText(/the solution is not in equilibrium/).elements()).toHaveLength(1)
   })
 })
 
