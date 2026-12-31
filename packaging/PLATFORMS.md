@@ -158,6 +158,10 @@ conda envs, the Linux PaStiX build, Electron) live in the Docker volume `loadpat
 `packaging/out/<platform>/report.json` (and the smoke reports beside it), and a person uploads
 the release after reading them, with `packaging/out/installers/SHA256SUMS`.
 
+That folder holds one version: each build first deletes the installers, feeds and checksums another
+version left there (`packaging/src/installers.ts`), and the checks open an installer by its full
+name, version included. The same version's files from the other platforms stay.
+
 ## Licences in each package
 
 Every package (the macOS DMG and zip, the Linux AppImage and .deb, the Windows installer and
