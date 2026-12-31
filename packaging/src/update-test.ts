@@ -23,7 +23,7 @@
  * single-instance lock of the folder such a launch would use, so it quits before it reads
  * anything; and a watch kills any copy of the test app that this script did not start.
  */
-import { type ChildProcess, execFileSync, spawn } from "node:child_process"
+import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process"
 import {
   copyFileSync,
   createReadStream,
@@ -379,6 +379,8 @@ const run = async (dir: string) => {
     server.close()
     const job = currentJob()
     if (job !== null) execFileSync("launchctl", ["remove", job])
+    // Through macOS, which would write its own copy of the deleted file back. None: it says so.
+    spawnSync("defaults", ["delete", APP_ID], { stdio: "ignore" })
     for (const path of testAppFolders(homedir())) rmSync(path, { recursive: true, force: true })
     console.warn("stopped: every process ended; the test app's folders and launchd job are gone")
   }

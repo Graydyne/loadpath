@@ -131,7 +131,7 @@ describe("an app of the release checks", () => {
  * of these by name, or an expression reviewed here; an app starts through testCopy only.
  */
 const OTHER_PROGRAMS =
-  /^"(arch|bash|bun|codesign|cp|docker|dpkg-deb|git|hdiutil|launchctl|micromamba|node|powershell|ps|readlink|sh|strip|unzip|wine|wineboot|wineserver|\/usr\/bin\/plutil|7z)"$/
+  /^"(arch|bash|bun|codesign|cp|defaults|docker|dpkg-deb|git|hdiutil|launchctl|micromamba|node|powershell|ps|readlink|sh|strip|unzip|wine|wineboot|wineserver|\/usr\/bin\/plutil|7z)"$/
 const REVIEWED: Readonly<Record<string, readonly string[]>> = {
   "build.ts": ["join(out, layout.python)"],
   "bundle-inputs.ts": ["process.execPath"],

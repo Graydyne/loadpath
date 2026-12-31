@@ -26,7 +26,7 @@ const isolatedEnv = (home: string, tmp: string): NodeJS.ProcessEnv => ({
   ...process.env,
   TMPDIR: tmp,
   HOME: home,
-  LOADPATH_HOME: join(home, ".loadpath"),
+  LOADPATH_HOME: join(home, "h"),
   XDG_CONFIG_HOME: join(home, ".config"),
   APPDATA: join(home, "AppData"),
   LOADPATH_TOKEN: "",
@@ -63,7 +63,7 @@ const serve = async (home: string, tmp: string, projects: string) => {
   const listening = /ws:\/\/127\.0\.0\.1:(\d+)\//
   await vi.waitFor(() => expect(stderr).toMatch(listening), { timeout: 90_000, interval: 50 })
   const port = Number(listening.exec(stderr)?.[1])
-  const { token } = readToken(readFileSync(join(home, ".loadpath", `agent-token-${port}`), "utf8"))
+  const { token } = readToken(readFileSync(join(home, "h", `agent-token-${port}`), "utf8"))
   const socket = new WebSocket(`ws://127.0.0.1:${port}/?token=${token}`)
   await new Promise((resolve, reject) => {
     socket.addEventListener("open", resolve)

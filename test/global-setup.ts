@@ -6,6 +6,7 @@ import {
   isAlive,
   readUserFolders,
   realUserFolders,
+  shortSocketFolders,
 } from "./user-folders.ts"
 
 /*
@@ -16,11 +17,13 @@ import {
  */
 
 let before: FolderState = new Map()
+let sockets: readonly string[] = []
 let root = ""
 
 export const setup = () => {
   root = isolateUserFolders(process.env)
   before = readUserFolders(realUserFolders())
+  sockets = shortSocketFolders()
 }
 
 export const teardown = () => {
@@ -32,7 +35,13 @@ export const teardown = () => {
     console.warn(
       `Temp folders kept for processes that still run, in ${root}: ${leaks.live.join(", ")}`,
     )
+  const left = shortSocketFolders().filter((dir) => !sockets.includes(dir))
   const problems = [
+    ...(left.length === 0
+      ? []
+      : [
+          `A server the tests started left its socket outside their folders (delete it): give it a shorter LOADPATH_HOME.\n${left.join("\n")}`,
+        ]),
     ...(findings.length === 0
       ? []
       : [
