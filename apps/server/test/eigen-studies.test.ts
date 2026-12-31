@@ -10,11 +10,11 @@ const plane = (normal: string) => ({ query: { kind: "plane", normal } })
 const steel = { name: "Steel", E: "210 GPa", nu: 0.3, density: "7.85 g/cm^3", yield: "250 MPa" }
 const I = 10 ** 4 / 12
 
-const bar = async (commands: readonly unknown[]) => {
+const bar = async (commands: readonly unknown[], size = "4 mm") => {
   const session = newSession()
   await ok(session, { cmd: "geometry.import", path: example("cantilever") })
   await ok(session, { cmd: "material.assign", custom: steel })
-  await ok(session, { cmd: "mesh.set", size: "4 mm" })
+  await ok(session, { cmd: "mesh.set", size })
   for (const c of commands) await ok(session, c)
   await ok(session, { cmd: "study.run" })
   return session
@@ -33,7 +33,6 @@ describe("a frequency study", () => {
     expect(s.modes).toHaveLength(4)
     expect(Math.abs((s.modes[0]?.frequency ?? 0) / f1 - 1)).toBeLessThan(0.02)
     expect(s.modes[0]?.pairedWith).toBe(2)
-    expect(s.modes[0]?.motion).toMatch(/moving along [YZ]/)
     expect(s.rigidModes).toEqual({ count: 0, motions: "" })
     expect(s.verdict.outcome).toBe("unchecked")
     expect(s.verdict.fix).toMatchObject({ cmd: "study.set" })
@@ -48,6 +47,33 @@ describe("a frequency study", () => {
     const probe = await fail(session, { cmd: "results.probe", at: [50, 0, 5] })
     expect(probe.code).toBe("NoResults")
     expect(probe.message).toContain("frequency study")
+  })
+
+  /*
+   * A square bar bends equally easily every way across its length, so its first two modes are one
+   * motion and the solver may split it along any two directions. Here a 4 mm mesh came out along Y
+   * and Z and a 3 mm one between them; on Linux the 4 mm one did too, and was named differently.
+   */
+  it("describes an equal pair by the directions both share, whatever mix the mesh gives", async () => {
+    const motions = await Promise.all(
+      ["4 mm", "3 mm"].map(async (size) => {
+        const session = await bar(
+          [
+            { cmd: "support.add", kind: "fixed", target: plane("-X") },
+            { cmd: "study.set", analysis: { type: "modal", modes: 4 } },
+          ],
+          size,
+        )
+        const s = summaryOf("modal", await answer(session, { cmd: "results.summary" }))
+        return s.modes.map((m) => m.motion)
+      }),
+    )
+    const [coarse, fine] = motions
+    expect(coarse?.[0]).toMatch(
+      /^the corner where the \+X side .*, moving in any direction across X$/,
+    )
+    expect(coarse?.[1]).toBe(coarse?.[0])
+    expect(fine?.slice(0, 2)).toEqual(coarse?.slice(0, 2))
   })
 
   it("holds against a minimum frequency below the first mode", async () => {
@@ -86,6 +112,11 @@ describe("a buckling study", () => {
     expect(Math.abs(((s.factors[0]?.factor ?? 0) * 1000) / critical - 1)).toBeLessThan(0.02)
     expect(s.reversed).toEqual([])
     expect(s.verdict.outcome).toBe("holds")
+    // The square column buckles any way across its length: its two factors are one shape.
+    expect(s.factors.map((f) => f.motion)).toEqual([
+      expect.stringMatching(/moving in any direction across X$/),
+      s.factors[0]?.motion,
+    ])
     expect(s.criticalLoads[0]?.value).toMatch(/^4[23](\.\d+)? kN$/)
     expect(s.verdict.notes[0]).toContain("No knockdown applied")
     expect(s.quality.checks.find((c) => c.id === "equilibrium")?.status).toBe("pass")

@@ -572,7 +572,9 @@ manual §6.9.2 and the `*FREQUENCY` card, §7). The choices:
   (2022 edition, §12.9.1.1) accepts in place of 100 % for a modal analysis. It offers twice the
   modes.
 - **Shapes.** CalculiX writes mass-normalised modes; each is rescaled to a largest nodal motion
-  of 1, so a shape has no size, and the place it moves most is named with its direction.
+  of 1, so a shape has no size, and the place it moves most is named with its direction. The two
+  modes of a pair (below) can come out as any mix of each other, a different one on each mesh, so
+  both are described by the motion they share: "moving in any direction across X".
 
 There is no safety factor: a frequency is neither good nor bad until something shakes the part.
 The verdict is unchecked unless a minimum frequency or bands to avoid are set; then it holds when

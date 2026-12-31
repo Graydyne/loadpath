@@ -18,7 +18,7 @@ import {
   safetyFactorOf,
 } from "@loadpath/study"
 import { Result } from "effect"
-import { type Check, UNITS, prepare, shapeWords } from "./eigen.ts"
+import { type Check, UNITS, prepare, shapeWords, shapesAtRoot } from "./eigen.ts"
 import { weakestMaterial } from "./body-materials.ts"
 import { displacementMagnitude } from "./fields.ts"
 import { regionAt } from "./regions.ts"
@@ -136,8 +136,12 @@ export const runBuckling = async (
       reversed,
     })
 
+  const shapes = shapesAtRoot(
+    positive.map((f) => f.factor),
+    positive.map((f) => f.shape),
+  )
   const factors = positive.map((f, i) => {
-    const words = shapeWords(input.ready, meshed.mesh, f.shape, plan.globalSize)
+    const words = shapeWords(input.ready, meshed.mesh, shapes[i] ?? [f.shape], plan.globalSize)
     return { n: i + 1, factor: f.factor, peak: words.peak, motion: words.motion }
   })
   const criticalLoads = itemsOf(input.ready.study, "load")
