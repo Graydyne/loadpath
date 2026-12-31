@@ -1,0 +1,61 @@
+# CalculiX (with PaStiX, as the installers ship it), Gmsh and Python in .tools, from a cache when one
+# was made from the same inputs. Everything the tools are made from is in the key, so a change to
+# any of it builds them again; check-tools.sh then holds a restored build to its own record of them.
+name: Native tools
+description: Install or restore the solver and mesher in .tools
+
+runs:
+  using: composite
+  steps:
+    - id: conda
+      shell: bash
+      run: |
+        case "$RUNNER_OS-$RUNNER_ARCH" in
+          Linux-X64) echo "platform=linux-64" >>"$GITHUB_OUTPUT" ;;
+          macOS-ARM64) echo "platform=osx-arm64" >>"$GITHUB_OUTPUT" ;;
+          *) echo "No native tools for $RUNNER_OS $RUNNER_ARCH" >&2; exit 1 ;;
+        esac
+
+    - name: Restore the tools
+      id: cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          .tools/env
+          .tools/ccx-pastix
+        key: >-
+          native-tools-${{ steps.conda.outputs.platform }}-${{ hashFiles(
+          format('packaging/env/locks/dev-{0}.txt', steps.conda.outputs.platform),
+          format('packaging/env/locks/ccx-pastix-{0}.txt', steps.conda.outputs.platform),
+          format('packaging/env/locks/ccx-pastix-build-{0}.txt', steps.conda.outputs.platform),
+          'scripts/setup-tools.sh',
+          'scripts/get-micromamba.sh',
+          'scripts/build-ccx-pastix.sh',
+          'scripts/pinned-source.sh',
+          'scripts/patches/*.patch') }}
+
+    - name: Install the tools and build CalculiX with PaStiX
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        PLATFORM: ${{ steps.conda.outputs.platform }}
+      run: |
+        scripts/get-micromamba.sh "$PLATFORM" "$RUNNER_TEMP/micromamba"
+        export PATH="$RUNNER_TEMP/micromamba:$PATH" MAMBA_ROOT_PREFIX="$RUNNER_TEMP/mamba"
+        scripts/setup-tools.sh --with-pastix
+        # The compilers and the downloads: about 3 GB of the runner's 14 that nothing reads again.
+        rm -rf .tools/ccx-pastix-build "$MAMBA_ROOT_PREFIX"
+
+    - name: Check the tools
+      shell: bash
+      run: scripts/check-tools.sh
+
+    # Saved here, not at the end of the job, so a failing test does not cost the next run a rebuild.
+    - name: Keep the tools for the next run
+      if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          .tools/env
+          .tools/ccx-pastix
+        key: ${{ steps.cache.outputs.cache-primary-key }}

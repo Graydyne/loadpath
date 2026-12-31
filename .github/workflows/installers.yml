@@ -67,16 +67,14 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install micromamba
         run: |
-          mkdir -p "$RUNNER_TEMP/micromamba"
-          curl -Ls "https://micro.mamba.pm/api/micromamba/${{ matrix.conda }}/latest" \
-            | tar -xj -C "$RUNNER_TEMP/micromamba"
-          # Linux/macOS archives hold bin/micromamba, Windows' Library/bin/micromamba.exe.
-          echo "$RUNNER_TEMP/micromamba/bin" >> "$GITHUB_PATH"
-          echo "$RUNNER_TEMP/micromamba/Library/bin" >> "$GITHUB_PATH"
+          scripts/get-micromamba.sh ${{ matrix.conda }} "$RUNNER_TEMP/micromamba"
+          echo "$RUNNER_TEMP/micromamba" >> "$GITHUB_PATH"
           echo "MAMBA_ROOT_PREFIX=$RUNNER_TEMP/mamba-root" >> "$GITHUB_ENV"
 
       - name: Install patchelf (Linux rpath fixes)
@@ -85,18 +83,12 @@ jobs:
 
       # The locked env only changes with its lock file.
       - name: Restore the locked conda env
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .tools/${{ matrix.conda }}
           key: packaging-env-${{ matrix.conda }}-${{ hashFiles(format('packaging/env/locks/{0}.txt', matrix.conda)) }}
 
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: package.json # "packageManager"
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "24"
-      - run: bun run ci:install
+      - uses: ./.github/actions/packages
 
       # electron-builder imports the certificate into a keychain of its own (CSC_LINK); dist:release
       # signs with the identity named, notarises with the key, and checks both.
@@ -128,7 +120,7 @@ jobs:
           node packaging/src/release.ts --platform ${{ matrix.conda }} --verify \
             ${{ inputs.sign && runner.os == 'macOS' && '--sign' || '' }}
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: loadpath-${{ matrix.conda }}
