@@ -18,6 +18,7 @@ import {
   formatTime,
   formatVector,
   importReportLines,
+  largerFaceSameWay,
   matchAnalysis,
   percentOf,
   ProblemsSchema,
@@ -234,9 +235,16 @@ export const geometryText = (snap: StudySnapshot): string => {
   }
   const extreme = planar.filter((f) => f.name.startsWith("face."))
   const groups = planar.filter((f) => !f.name.startsWith("face."))
+  // face.top is the outermost face, not the main one: say so where they differ.
+  const larger = (f: (typeof extreme)[number]): string => {
+    const face = largerFaceSameWay(g, f.faces)
+    return face === null
+      ? ""
+      : `; larger one the same way: ${formatNumber(face.area)} mm² at ${formatVector(face.centroid)}`
+  }
   if (extreme.length > 0) {
     lines.push(
-      `Outermost planar faces: ${extreme.map((f) => `${f.name} (${formatNumber(f.area)} mm² at ${formatVector(f.centroid)})`).join("; ")}.`,
+      `Outermost planar faces: ${extreme.map((f) => `${f.name} (${formatNumber(f.area)} mm² at ${formatVector(f.centroid)}${larger(f)})`).join("; ")}.`,
     )
   }
   if (groups.length > 0) {
