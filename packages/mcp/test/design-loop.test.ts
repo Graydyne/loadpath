@@ -23,6 +23,10 @@ const SETUP = [
   { cmd: "study.goal", goal: { minimise: "mass" } },
 ]
 
+// Each reply's own safety factor: another platform's mesh moves its last digit.
+const factorOf = (reply: string | undefined) =>
+  /safety factor (\d+\.\d+) against a target of 2/.exec(reply ?? "")?.[1]
+
 let h: Harness | null = null
 afterEach(async () => {
   await h?.close()
@@ -50,12 +54,14 @@ describe("the design loop over MCP", () => {
       replies.push(run.text)
     }
     expect(replies[0]).toContain(
-      "Candidate 1: 320 g, safety factor 2.27 (target ≥ 2). Best so far.",
+      `Candidate 1: 320 g, safety factor ${factorOf(replies[0])} (target ≥ 2). Best so far.`,
     )
     expect(replies[1]).toContain(
       "Candidate 2 would be lighter (267 g) but misses the safety factor target",
     )
-    expect(replies[2]).toContain("Candidate 3: 263 g, safety factor 2.08 (target ≥ 2). New best")
+    expect(replies[2]).toContain(
+      `Candidate 3: 263 g, safety factor ${factorOf(replies[2])} (target ≥ 2). New best`,
+    )
 
     // The JSON reply carries the same line.
     const summary = await h.call("results_summary", { format: "json" })

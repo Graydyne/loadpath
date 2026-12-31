@@ -31,22 +31,20 @@ const readFrame = Schema.decodeSync(
   ),
 )
 
-/** Direct children of `pid` with their command lines (the tools: ccx, the Gmsh helper). */
-const childrenOf = (pid: number): { pid: number; command: string }[] => {
-  let out = ""
-  try {
-    out = execFileSync("pgrep", ["-lf", "-P", String(pid)], { encoding: "utf8" })
-  } catch {
-    return [] // pgrep exits 1 when there are none
-  }
-  return out
-    .trim()
+/**
+ * Direct children of `pid` with their command lines (the tools: ccx, the Gmsh helper). From ps, not
+ * `pgrep -lf`, which prints the command line on macOS but only the program's name on Linux.
+ */
+const childrenOf = (pid: number): { pid: number; command: string }[] =>
+  execFileSync("ps", ["-A", "-ww", "-o", "pid=,ppid=,args="], {
+    encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
+  })
     .split("\n")
-    .map((line) => {
-      const [first = "", ...rest] = line.split(" ")
-      return { pid: Number(first), command: rest.join(" ") }
+    .flatMap((line) => {
+      const [, child, parent, command = ""] = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line) ?? []
+      return Number(parent) === pid ? [{ pid: Number(child), command }] : []
     })
-}
 
 const alive = (pid: number): boolean => {
   try {

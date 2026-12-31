@@ -96,7 +96,11 @@ describe("the convergence fix, from the check's inputs", () => {
   })
 })
 
-/** The hook on an 8 mm mesh: its convergence check does not pass. */
+/**
+ * The hook on a 16 mm mesh: its convergence check fails on every platform (the safety factor moves
+ * by 12.5% on macOS arm64 and 13.3% on Linux x64, against a limit of 10%). At 8 mm it moved by 10.5%
+ * on macOS and 7.1% on Linux, so there it warned on one only.
+ */
 const hookSession = async () => {
   const session = newSession()
   await ok(session, { cmd: "geometry.import", path: example("hook") })
@@ -109,7 +113,7 @@ const hookSession = async () => {
     value: "50 N",
     direction: "-Z",
   })
-  await ok(session, { cmd: "mesh.set", size: "8 mm" })
+  await ok(session, { cmd: "mesh.set", size: "16 mm" })
   return session
 }
 const convergenceOf = (s: StaticSummary) => s.quality.checks.find((c) => c.id === "convergence")
@@ -121,7 +125,7 @@ describe("running the convergence fix on a part that warns", () => {
     const session = await hookSession()
     before = await solve(session)
     const fix = convergenceOf(before)?.fix
-    if (fix === undefined) throw new Error("the hook on an 8 mm mesh no longer warns")
+    if (fix === undefined) throw new Error("the hook on a 16 mm mesh no longer warns")
     await ok(session, fix, { kind: "agent", name: "Claude" })
     after = await solve(session)
   }, 180_000)

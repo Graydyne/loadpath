@@ -21,7 +21,8 @@ const SETUP = [
 ]
 
 // Thicker (320 g, safety factor 2.27), no hole (271 g, 4.21), the original (267 g, 1.88: misses
-// the target) and twin holes (263 g, 2.08: the lightest that keeps it).
+// the target) and twin holes (263 g, 2.08: the lightest that keeps it). Another platform's mesh moves
+// the last digits (Linux x64: 2.26, 4.21, 1.90, 2.07), so each line is held to its own run's factor.
 const VERSIONS = ["thicker", "hole-removed", "same", "twin-holes"] as const
 
 describe("the design loop", () => {
@@ -37,17 +38,21 @@ describe("the design loop", () => {
     await ok(session, { cmd: "study.save", path: studyPath })
 
     const lines: string[] = []
+    const factors: string[] = []
     for (const version of VERSIONS) {
       copyFileSync(variant(version), part)
       await ok(session, { cmd: "study.run", reimport: true })
-      lines.push(session.snapshot().results?.summary.design?.line ?? "")
+      const summary = session.snapshot().results?.summary
+      if (summary?.analysis !== "static") throw new Error("no static results")
+      lines.push(summary.design?.line ?? "")
+      factors.push(summary.peaks.safetyFactor.min?.toFixed(2) ?? "none")
     }
 
     expect(lines).toEqual([
-      "Candidate 1: 320 g, safety factor 2.27 (target ≥ 2). Best so far.",
-      "Candidate 2: 271 g, safety factor 4.21 (target ≥ 2). New best, 15% lighter than candidate 1.",
-      "Candidate 3 would be lighter (267 g) but misses the safety factor target: safety factor 1.88 (target ≥ 2). Best is still candidate 2 (271 g).",
-      "Candidate 4: 263 g, safety factor 2.08 (target ≥ 2). New best, 3% lighter than candidate 2.",
+      `Candidate 1: 320 g, safety factor ${factors[0]} (target ≥ 2). Best so far.`,
+      `Candidate 2: 271 g, safety factor ${factors[1]} (target ≥ 2). New best, 15% lighter than candidate 1.`,
+      `Candidate 3 would be lighter (267 g) but misses the safety factor target: safety factor ${factors[2]} (target ≥ 2). Best is still candidate 2 (271 g).`,
+      `Candidate 4: 263 g, safety factor ${factors[3]} (target ≥ 2). New best, 3% lighter than candidate 2.`,
     ])
     const design = session.snapshot().design
     expect(design?.best).toBe(4)
@@ -74,12 +79,12 @@ describe("the design loop", () => {
     await ok(reopened, { cmd: "study.run", reimport: true })
     expect(reopened.snapshot().design?.candidates.map((c) => c.n)).toEqual([1, 2, 3, 4])
     expect(reopened.snapshot().results?.summary.design?.line).toBe(
-      "Candidate 1 again (the same version): 320 g, safety factor 2.27 (target ≥ 2). Best is still candidate 4 (263 g).",
+      `Candidate 1 again (the same version): 320 g, safety factor ${factors[0]} (target ≥ 2). Best is still candidate 4 (263 g).`,
     )
     copyFileSync(variant("twin-holes"), part)
     await ok(reopened, { cmd: "study.run", reimport: true })
     expect(reopened.snapshot().results?.summary.design?.line).toBe(
-      "Candidate 4 again (the same version): 263 g, safety factor 2.08 (target ≥ 2). Back to the best so far.",
+      `Candidate 4 again (the same version): 263 g, safety factor ${factors[3]} (target ≥ 2). Back to the best so far.`,
     )
     expect(reopened.snapshot().design?.candidates.map((c) => c.n)).toEqual([1, 2, 3, 4])
     copyFileSync(variant("fillet-added"), part)
