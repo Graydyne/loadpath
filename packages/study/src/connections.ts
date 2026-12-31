@@ -285,6 +285,25 @@ export const connectionWords = (
   }
 }
 
+/**
+ * The result's note on pairs bonded only because they touch, naming them all in one sentence, and
+ * what to set if a joint can open or slip. Contact is offered only where the study can solve it.
+ */
+export const gluedNotes = (study: Study, geometry: LoadedGeometry): readonly string[] => {
+  const glued = connectionsOf(study, geometry).filter((c) => c.item === null && c.kind === "bonded")
+  if (glued.length === 0) return []
+  const pairs = glued.map((c) => c.between.join(" and ")).join("; ")
+  const said =
+    glued.length === 1
+      ? `${capital(pairs)} touch, so they were solved as glued together.`
+      : `These pairs touch, so they were solved as glued together: ${pairs}.`
+  return [
+    ANALYSIS_KIND[study.analysis.type].contact
+      ? `${said} If ${glued.length === 1 ? "the joint" : "a joint"} can open or slip, set it to contact.`
+      : said,
+  ]
+}
+
 /** How far apart a tie's two sides are, mm: the gap, or how deep a press fit overlaps. */
 const tieGap = (i: Interface): number => Math.abs(interfaceDistance(i))
 

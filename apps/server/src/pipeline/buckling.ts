@@ -10,6 +10,7 @@ import { solve, solveLinearStatic } from "@loadpath/solver-calculix"
 import {
   NOT_HELD_HEADLINE,
   badgeOf,
+  gluedNotes,
   bucklingVerdictOf,
   itemLabel,
   itemsOf,
@@ -195,7 +196,11 @@ export const runBuckling = async (
       pass: verdict.pass,
       motion,
       missed: verdict.missed,
-      notes: [...said.notes, ...verdict.notes],
+      notes: [
+        ...said.notes,
+        ...gluedNotes(input.ready.study, input.ready.geometry),
+        ...verdict.notes,
+      ],
       ...(fix === undefined ? {} : { fix }),
     },
     quality: { badge, checks },

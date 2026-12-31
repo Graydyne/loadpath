@@ -28,6 +28,7 @@ import {
   QUALITY_REFUSAL,
   refusedVerdict,
   badgeOf,
+  gluedNotes,
   bodyWords,
   edgeName,
   facesPlace,
@@ -958,6 +959,7 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
   })
   const notes = [
     ...responseSaid.notes,
+    ...gluedNotes(ready.study, ready.geometry),
     ...tieNotes(solved.ties),
     ...(solved.contact?.notes ?? []),
     ...connectorNotes(connectorRowsOf),

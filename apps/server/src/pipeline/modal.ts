@@ -12,7 +12,7 @@ import {
   describeFreeMotion,
   solve,
 } from "@loadpath/solver-calculix"
-import { badgeOf, modalVerdictOf, modePairs, refusedVerdict } from "@loadpath/study"
+import { badgeOf, gluedNotes, modalVerdictOf, modePairs, refusedVerdict } from "@loadpath/study"
 import { Result } from "effect"
 import { type Check, UNITS, prepare, shapeWords, shapesAtRoot } from "./eigen.ts"
 import { type Analysis, type AnalysisInput, fromAdapter, run, runOf } from "./run.ts"
@@ -218,6 +218,7 @@ export const runModal = async (
   const verdict = modalVerdictOf({ criteria: analysis.criteria, modes: [first, ...rest] })
   const pair = modes[0]?.pairedWith
   const notes = [
+    ...gluedNotes(input.ready.study, input.ready.geometry),
     ...verdict.notes,
     ...(pair === null || pair === undefined
       ? []

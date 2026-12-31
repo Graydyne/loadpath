@@ -62,6 +62,7 @@ export {
   type Connection,
   type TiedPair,
   connectionWords,
+  gluedNotes,
   connectionsFound,
   connectionsOf,
   handleOf,

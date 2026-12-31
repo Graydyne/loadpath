@@ -3,6 +3,7 @@ import {
   type Study,
   checkStudy,
   connectionsOf,
+  gluedNotes,
   intentOf,
   loadedGeometry,
   parseStudy,
@@ -300,6 +301,35 @@ describe("guard: no connection nobody chose", () => {
       if (c.status !== "unconfirmed") expect(c.kind).not.toBeNull()
     })
   }
+})
+
+const note = (study: Study) => {
+  const geometry = loadedGeometry(study)
+  if (geometry === null) throw new Error("no geometry")
+  return gluedNotes(study, geometry)
+}
+
+describe("the result's note on parts glued only because they touch", () => {
+  it("says what was assumed and what to set if the joint can open or slip", () => {
+    expect(note(blocks("touch"))).toEqual([
+      "The steel block and the larger body touch, so they were solved as glued together. If the joint can open or slip, set it to contact.",
+    ])
+  })
+
+  it("does not offer contact in a study that cannot solve it", () => {
+    const study = apply(blocks("touch"), {
+      cmd: "study.set",
+      analysis: { type: "modal", modes: 4 },
+    }).study
+    expect(note(study)).toEqual([
+      "The steel block and the larger body touch, so they were solved as glued together.",
+    ])
+  })
+
+  it("says nothing once someone has chosen, or when a bond crosses a gap", () => {
+    expect(note(bonded("touch"))).toEqual([])
+    expect(note(bonded("gap"))).toEqual([])
+  })
 })
 
 const bonded = (meet: Meeting) =>
