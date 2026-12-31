@@ -19,7 +19,10 @@ import { join } from "node:path"
 export const SHA256SUMS = "SHA256SUMS"
 
 /** electron-builder's build logs: in the folder, never part of a release. */
-const NOT_RELEASED = new Set([SHA256SUMS, "builder-debug.yml", "builder-effective-config.yaml"])
+export const BUILD_LOGS: ReadonlySet<string> = new Set([
+  "builder-debug.yml",
+  "builder-effective-config.yaml",
+])
 
 export const sha256File = (file: string): Promise<string> =>
   new Promise((done, fail) => {
@@ -41,7 +44,10 @@ export const checksumText = (sums: readonly { file: string; sha256: string }[]):
 export const releaseFiles = (dir: string): string[] =>
   existsSync(dir)
     ? readdirSync(dir)
-        .filter((name) => !NOT_RELEASED.has(name) && statSync(join(dir, name)).isFile())
+        .filter(
+          (name) =>
+            name !== SHA256SUMS && !BUILD_LOGS.has(name) && statSync(join(dir, name)).isFile(),
+        )
         .toSorted()
     : []
 

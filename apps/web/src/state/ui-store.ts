@@ -134,25 +134,14 @@ function deformationAfter(
   return current
 }
 
-interface UiData {
+/** The app's own: the same whichever tab is shown. */
+interface AppFields {
   theme: "dark" | "light"
   /** Which CAD program's mouse navigation the view follows (persists). */
   navPreset: NavPresetId
   /** The wheel zooms about the middle of the view, not the pointer (persists). */
   zoomAboutCentre: boolean
   viewsOpen: boolean
-  mode: Mode
-  /** Faces picked in the viewport (preselection, or the open PropertiesPanel's selection box). */
-  selection: FaceId[]
-  /** The study tree's selected rows: one, a Shift range, or ⌘-picked items (lib/tree-selection). */
-  treeSelection: TreeSelection | null
-  /** Contents of the open PropertiesPanel's selection box. Viewport clicks edit it. */
-  pick: Token[]
-  hoverFace: FaceId | null
-  /** The faces of the body whose tree row is hovered: the view outlines that body. */
-  outline: readonly FaceId[]
-  /** Faces previewed in the viewport, oldest source first; read with `previewFacesOf`. */
-  preview: readonly FacePreview[]
   plot: Plot | null
   /** How von Mises is drawn: averaged nodal values (every reported number) or element values. */
   stress: StressMode
@@ -170,16 +159,7 @@ interface UiData {
   /** Everything but the excluded singular regions is dimmed. */
   isolate: boolean
   meshView: boolean
-  /** The mesh mesh.generate made, coloured by element quality, in place of any result. */
-  meshQuality: boolean
   edges: boolean
-  probes: Probe[]
-  /** Probes on a section's cut face, inside the part (lib/section-probe). */
-  sectionProbes: SectionProbe[]
-  /** The section view: the plane that cuts the part open (removed side faces away), or none. */
-  clip: PlacedClip | null
-  /** The last run beside the run before it (one scale, one camera), this run minus it, or neither. */
-  compare: CompareMode | null
   /** The results table (results.list) is open. */
   listOpen: boolean
   /** The "Copy study" dialog is open. */
@@ -199,8 +179,6 @@ interface UiData {
   treeCollapsed: boolean
   /** The tree in a compact window (lib/compact): folded until opened, and not remembered. */
   treeOpenCompact: boolean
-  /** Tree rows whose run work finished and that the user has not looked at yet (a check icon). */
-  unseenDone: readonly RunRow[]
   viewRequest: { view: StandardView | "fit"; seq: number }
   /** Where the camera eases next, and the faces there: "Show weakest spot" or an agent's view.focus. */
   focusRequest: { at: Vec3; seq: number } | null
@@ -210,8 +188,43 @@ interface UiData {
   cameraTouchedAt: number
   /** Bumped to point at the setup guide (the Run button's problems, when the guide is showing). */
   guideFlash: number
+  /** Ids of the commands last run from the palette, newest first (persists; lib/palette-search). */
+  recentCommands: readonly string[]
+  /** A tree row to select and bring into view (an agent selected its item), newest last. */
+  rowRequest: { readonly id: string; readonly seq: number } | null
+}
+
+/** How the shown tab's results are looked at: put away with the tab, and back with it. */
+export interface TabFields {
+  probes: Probe[]
+  /** Probes on a section's cut face, inside the part (lib/section-probe). */
+  sectionProbes: SectionProbe[]
+  /** The section view: the plane that cuts the part open (removed side faces away), or none. */
+  clip: PlacedClip | null
+  /** The last run beside the run before it (one scale, one camera), this run minus it, or neither. */
+  compare: CompareMode | null
   /** The rejected or dropped proposal the person has read and closed (its id). */
   dismissedProposal: string | null
+}
+
+/** What is picked, pointed at or being edited in the shown study: dropped when it is left. */
+interface StudyFields {
+  mode: Mode
+  /** Faces picked in the viewport (preselection, or the open PropertiesPanel's selection box). */
+  selection: FaceId[]
+  /** The study tree's selected rows: one, a Shift range, or ⌘-picked items (lib/tree-selection). */
+  treeSelection: TreeSelection | null
+  /** Contents of the open PropertiesPanel's selection box. Viewport clicks edit it. */
+  pick: Token[]
+  hoverFace: FaceId | null
+  /** The faces of the body whose tree row is hovered: the view outlines that body. */
+  outline: readonly FaceId[]
+  /** Faces previewed in the viewport, oldest source first; read with `previewFacesOf`. */
+  preview: readonly FacePreview[]
+  /** The mesh mesh.generate made, coloured by element quality, in place of any result. */
+  meshQuality: boolean
+  /** Tree rows whose run work finished and that the user has not looked at yet (a check icon). */
+  unseenDone: readonly RunRow[]
   /** The proposal whose Reject is asking for the optional reason (its id). */
   rejecting: string | null
   /** The proposed change a person points at in the list: drawn solid, its faces lit; null for none. */
@@ -220,11 +233,10 @@ interface UiData {
   motions: readonly FreeMotion[] | null
   /** A gesture in progress that the hint line speaks to (lib/mode-hints); null for none. */
   gesture: HintGesture | null
-  /** Ids of the commands last run from the palette, newest first (persists; lib/palette-search). */
-  recentCommands: readonly string[]
-  /** A tree row to select and bring into view (an agent selected its item), newest last. */
-  rowRequest: { readonly id: string; readonly seq: number } | null
 }
+
+/** A field goes in one of the three, so a new one says what becomes of it on another tab. */
+type UiData = AppFields & TabFields & StudyFields
 
 interface UiActions {
   setTheme: (theme: "dark" | "light") => void
@@ -254,6 +266,13 @@ interface UiActions {
    * (temperature for a thermal run); drop probes of the old result, mark its rows new.
    */
   showNewResult: (type: AnalysisType) => void
+  /**
+   * The study is left: nothing of it stays, neither what was picked or edited nor how its results
+   * were looked at. Its faces and rows are not the next study's, whatever their ids say.
+   */
+  leaveStudy: () => void
+  /** A tab's study is back, with what was put away of its view. */
+  restoreTabFields: (fields: TabFields) => void
   /** Start from the stress plot with nothing open: the agent demo's clean slate. */
   resetResultView: () => void
   /** Edit an item or setting. Editing an existing item starts from its target unless `pick` is given. */
@@ -327,23 +346,54 @@ export type UiSeed = Partial<UiData>
 let probeSeq = 0
 export const nextProbeId = () => ++probeSeq
 
+/** Show a result plot. The mesh quality plot is drawn in place of any result, so it goes. */
+const resultPlot = (plot: Plot) => ({ plot, meshQuality: false }) as const
+
+const NOTHING_POINTED_AT: StudyFields = {
+  mode: IDLE_MODE,
+  selection: [],
+  treeSelection: null,
+  pick: [],
+  hoverFace: null,
+  outline: [],
+  preview: [],
+  meshQuality: false,
+  unseenDone: [],
+  rejecting: null,
+  pointed: null,
+  motions: null,
+  gesture: null,
+}
+
+const CLEAN_VIEW: TabFields = {
+  probes: [],
+  sectionProbes: [],
+  clip: null,
+  compare: null,
+  dismissedProposal: null,
+}
+
+/** The shown tab's own fields. */
+export const tabFieldsOf = (s: TabFields): TabFields => ({
+  probes: s.probes,
+  sectionProbes: s.sectionProbes,
+  clip: s.clip,
+  compare: s.compare,
+  dismissedProposal: s.dismissedProposal,
+})
+
 /** Leaves an editor without touching probing. */
 const leaveEditor = (mode: Mode): Mode => (mode.kind === "editing" ? IDLE_MODE : mode)
 
 export const useUi = create<UiState>()(
   persist(
     (set, get) => ({
+      ...NOTHING_POINTED_AT,
+      ...CLEAN_VIEW,
       theme: "dark",
       navPreset: DEFAULT_NAV_PRESET,
       zoomAboutCentre: false,
       viewsOpen: false,
-      mode: IDLE_MODE,
-      selection: [],
-      treeSelection: null,
-      pick: [],
-      hoverFace: null,
-      outline: [],
-      preview: [],
       // Results open on the stress plot; the tree's Hide sets null.
       plot: "vonMises",
       stress: "averaged",
@@ -356,12 +406,7 @@ export const useUi = create<UiState>()(
       fos: "contour",
       isolate: false,
       meshView: false,
-      meshQuality: false,
       edges: true,
-      probes: [],
-      sectionProbes: [],
-      clip: null,
-      compare: null,
       listOpen: false,
       copyStudyOpen: false,
       notesOpen: false,
@@ -375,17 +420,11 @@ export const useUi = create<UiState>()(
       openPart: null,
       treeCollapsed: false,
       treeOpenCompact: false,
-      unseenDone: [],
       viewRequest: { view: "iso", seq: 0 },
       focusRequest: null,
       viewAsk: null,
       cameraTouchedAt: 0,
       guideFlash: 0,
-      dismissedProposal: null,
-      rejecting: null,
-      motions: null,
-      pointed: null,
-      gesture: null,
       recentCommands: [],
       rowRequest: null,
 
@@ -405,10 +444,11 @@ export const useUi = create<UiState>()(
         const plot = get().plot
         if (plot !== null) set({ ranges: { ...get().ranges, [plot]: range } })
       },
-      setFos: (fos) => set({ fos, plot: "safetyFactor", mode: leaveEditor(get().mode) }),
-      showPlot: (plot) => set({ plot, mode: leaveEditor(get().mode) }),
+      setFos: (fos) => set({ fos, ...resultPlot("safetyFactor"), mode: leaveEditor(get().mode) }),
+      showPlot: (plot) => set({ ...resultPlot(plot), mode: leaveEditor(get().mode) }),
       hidePlot: () => set({ plot: null }),
-      setStress: (stress) => set({ stress, plot: "vonMises", mode: leaveEditor(get().mode) }),
+      setStress: (stress) =>
+        set({ stress, ...resultPlot("vonMises"), mode: leaveEditor(get().mode) }),
       showMesh: (on) =>
         set({
           meshView: on,
@@ -419,14 +459,21 @@ export const useUi = create<UiState>()(
         set(on ? { meshQuality: true, meshView: true } : { meshQuality: false }),
       showNewResult: (type) =>
         set({
-          plot: keptPlot(get().plot, type),
+          ...resultPlot(keptPlot(get().plot, type)),
           probes: [],
           sectionProbes: [],
           mode: leaveEditor(get().mode),
           unseenDone: ["mesh", "results"],
         }),
+      leaveStudy: () => set({ ...NOTHING_POINTED_AT, ...CLEAN_VIEW }),
+      restoreTabFields: (fields) => set(fields),
       resetResultView: () =>
-        set({ plot: "vonMises", probes: [], sectionProbes: [], mode: leaveEditor(get().mode) }),
+        set({
+          ...resultPlot("vonMises"),
+          probes: [],
+          sectionProbes: [],
+          mode: leaveEditor(get().mode),
+        }),
       openEditor: (editor, pick) => {
         const patch = editorPatch(editor, useSession.getState().snapshot)
         set({

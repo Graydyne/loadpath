@@ -1793,6 +1793,16 @@ follows VS Code's editor groups (`docs/exemplars/vscode-tabs.md`).
   job stops, autosave writes a last change only if the file is still there, and its scope closes
   (`apps/server/src/session.ts` gives each tab one). A session is `live`, `ending` or `ended`
   (`Session.life`); once not live it refuses every command with `SessionEnded`.
+- The app leaves a study when another is shown: what it follows there (the run, an agent's activity
+  and batch, their timers) is one record made new by `freshFollowing`, with the timers ended
+  (`apps/web/src/state/session-store.ts`), and `useUi.leaveStudy` lets go of what was picked. An
+  import names its tab, so "Opening the part" shows only there.
+- Probes, the section plane, the comparison and a closed proposal are the tab's (`TabFields` in
+  `ui-store.ts`): put away when its study is left and back with it (`state/tab-shown.ts`), without
+  the probes when it ran meanwhile, the section too when its part was replaced, and the comparison
+  when no earlier run is left. Closing the tab forgets them. The plot, units and theme are the
+  app's. A new field of the UI store goes in `AppFields`, `TabFields` or `StudyFields`: there is
+  nowhere else to add one.
 - Tab and project commands that change the tabs run one at a time, in the order they came, so a
   tab closed twice at once closes once and the second close answers `TabNotFound`.
 - Routing: a connection that sent `viewer` (the app) follows the shown tab. Any other connection
@@ -1859,6 +1869,13 @@ both; an unpackaged app uses the git-ignored `.loadpath-dev/Projects`).
 - The web app's lobby (`apps/web/src/components/lobby/`) is the page of a tab that holds nothing:
   it lists `project.list` and sends the same commands from its cards.
 
+### The app's window
+
+The desktop app has one window at a time, and `createAppWindow` (`apps/desktop/src/app-window.ts`)
+makes each one: the first, and those the Dock opens after a close. So each asks about unsaved
+changes, hides instead of closing during a solve, and saves its place. Main asks it for the
+`current()` window and never keeps one.
+
 ### The app's update
 
 The desktop app updates itself from GitHub releases (`apps/desktop/src/updates/`, electron-updater
@@ -1868,7 +1885,8 @@ after the page loads and every 4 hours. A newer version shows as one button in t
 up to date, "Update available", "Downloading 42%", "Restart to update", or "Update failed" after a
 failed download (a failed check stays quiet and is retried). Its popover has the version, the
 release notes and the actions: Install (downloads, differential from the blockmaps), Restart, Skip
-this version (kept in the preferences; a newer version is offered), Later, Retry. A downloaded
+this version (kept in the preferences; a newer version is offered), Later (closes the popover; the
+button stays), Retry. A downloaded
 update also installs at the next quit. Installing quits the app; if it is still running 30 s
 after Restart (Squirrel refused the update, or a build that cannot install), the state becomes a
 failed install (`stage: "install"`) and the button says so, with Retry: it never spins on

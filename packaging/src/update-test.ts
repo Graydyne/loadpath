@@ -1,16 +1,16 @@
 /*
  * Prove an installed Loadpath updates itself, from one commit's app to another's, without GitHub:
  *
- *   node packaging/src/update-test.ts build --dir <folder> --from v0.1.13 --to v0.1.14
+ *   node packaging/src/update-test.ts build --dir <folder> --from v0.1.17 --to <commit>
  *   node packaging/src/update-test.ts run --dir <folder>
  *
  * build  checks out each commit in <folder> and makes its signed app (heavy: run it under
  *        scripts/heavy.sh), with another name and id than Loadpath's, updating from a port of its
  *        own on this computer. Nothing is notarised: Squirrel.Mac checks only the signature.
- * run    serves the newer app and starts the older one, opens studies in tabs, presses Install and
- *        then Restart, and once the newer app is in its place starts that with the same folders:
- *        it must be the new version, let an agent in, and show the same tabs. Exits 0 when all of
- *        that held. It stops everything it started, however it ends, and removes what it made
+ * run    serves the newer app and starts the older one, opens studies in tabs, moves and resizes
+ *        the window, presses Install and then Restart, and once the newer app is in its place
+ *        starts that with the same folders: it must be the new version, let an agent in, and show
+ *        the same tabs in a window of the same size and place. Exits 0 when all of that held. It stops everything it started, however it ends, and removes what it made
  *        outside <folder>, with the launchd job Squirrel made for the test app.
  *
  * Nothing shows on the person's screen, and nothing here reaches their Loadpath: each app is a
@@ -237,15 +237,49 @@ const tabsOf = async (page: Page): Promise<string> => {
   return names.join(", ")
 }
 
-/** Wait until the tabs are `wanted`; throws what they are instead. */
-const waitForTabs = async (page: Page, wanted: string) => {
-  const deadline = Date.now() + STEP_MS
+/** Wait until `read` gives `wanted`; throws what it gives instead, as `what`. */
+const waitUntil = async (
+  what: string,
+  read: () => Promise<string>,
+  wanted: string,
+  within = STEP_MS,
+) => {
+  const deadline = Date.now() + within
   for (;;) {
-    const now = await tabsOf(page)
+    const now = await read()
     if (now === wanted) return
-    if (Date.now() > deadline) throw new Error(`The tabs are ${now}, not ${wanted}.`)
+    if (Date.now() >= deadline) throw new Error(`${what} ${now}, not ${wanted}.`)
     await sleep(WATCH_MS)
   }
+}
+
+const waitForTabs = (page: Page, wanted: string) =>
+  waitUntil("The tabs are", () => tabsOf(page), wanted)
+
+/** What reading and moving a page's window needs of Playwright's Page. */
+interface WindowPage {
+  evaluate(script: string): Promise<unknown>
+}
+
+/** Where the old app's window is left: not where a first launch opens, and on any screen. */
+const MOVED = { width: 1010, height: 690, x: 130, y: 110 } as const
+export const MOVED_TO = `${MOVED.width}x${MOVED.height} at ${MOVED.x},${MOVED.y}`
+
+export const waitForPlace = (page: WindowPage, wanted: string, within?: number) =>
+  waitUntil(
+    "The window is",
+    async () =>
+      String(await page.evaluate("`${outerWidth}x${outerHeight} at ${screenX},${screenY}`")),
+    wanted,
+    within,
+  )
+
+/** Resize and move the window, as a person dragging it would. */
+export const moveWindow = async (page: WindowPage, within?: number) => {
+  await page.evaluate(
+    `window.resizeTo(${MOVED.width}, ${MOVED.height}); window.moveTo(${MOVED.x}, ${MOVED.y})`,
+  )
+  await waitForPlace(page, MOVED_TO, within)
 }
 
 const TABS = "l-bracket, [robot-arm-link], Projects"
@@ -346,7 +380,8 @@ const run = async (dir: string) => {
     console.warn(`old app: version ${String(versionOf(installed))}, to become ${String(wanted)}`)
     const page = await pageOf(before)
     await openTabs(page)
-    console.warn(`old app: tabs ${TABS}`)
+    await moveWindow(page)
+    console.warn(`old app: tabs ${TABS}, window ${MOVED_TO}`)
     await installUpdate(page)
 
     const deadline = Date.now() + INSTALL_MS
@@ -361,11 +396,15 @@ const run = async (dir: string) => {
 
     const after = await freePort()
     start("updated", app, after)
-    await waitForTabs(await pageOf(after), TABS)
+    const updated = await pageOf(after)
+    await waitForTabs(updated, TABS)
+    await waitForPlace(updated, MOVED_TO)
     const { update: running } = await agentAnswer(app)
     if (running?.running !== wanted)
       throw new Error(`The updated app says it is ${String(running?.running)}.`)
-    console.warn(`pass: ${wanted} runs, lets an agent in on port ${app.port}, and shows ${TABS}`)
+    console.warn(
+      `pass: ${wanted} runs, lets an agent in on port ${app.port}, and shows ${TABS} in a window ${MOVED_TO}`,
+    )
   }
 
   try {

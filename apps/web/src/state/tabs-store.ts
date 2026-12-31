@@ -1,4 +1,4 @@
-import type { TabsView } from "@loadpath/contracts"
+import type { TabId, TabsView } from "@loadpath/contracts"
 import { create } from "zustand"
 import type { SessionClient } from "../client/session-client"
 
@@ -14,6 +14,11 @@ interface TabsState {
 }
 
 export const useTabs = create<TabsState>(() => ({ view: null }))
+
+/** The shown tab, or null in a session without tabs. */
+export const shownTab = (): TabId | null => useTabs.getState().view?.shown.id ?? null
+/** The shown tab's title, or null in a session without tabs. */
+export const shownTitle = (): string | null => useTabs.getState().view?.shown.title ?? null
 
 /** Follow `client`'s tabs; returns a function that stops following them. */
 export function attachTabs(client: SessionClient, onShown: () => void): () => void {

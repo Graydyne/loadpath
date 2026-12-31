@@ -141,7 +141,7 @@ const REVIEWED: Readonly<Record<string, readonly string[]>> = {
   "os.ts": ["file"],
   "release-all.ts": ["process.execPath"],
   // `run` itself; the AppImage unpacks itself and does not start (--appimage-extract).
-  "release.ts": ["command", "join(INSTALLERS_DIR, image)"],
+  "release.ts": ["command", "image"],
   "rpath.ts": ["fix.tool"],
   // A CommandLine: loadpath, from cliArgs.
   "smoke.ts": ["file"],

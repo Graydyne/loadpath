@@ -2,9 +2,12 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import {
+  MOVED_TO,
   leftJob,
+  moveWindow,
   strayCopies,
   testAppFolders,
+  waitForPlace,
   withAgentPort,
   withHiddenStart,
 } from "../src/update-test.ts"
@@ -29,6 +32,38 @@ describe("the updater test", () => {
   it("builds every version off the screen before anything else in it runs", () => {
     const main = readFileSync(join(import.meta.dirname, "../../apps/desktop/src/main.ts"), "utf8")
     expect(withHiddenStart(main).split("\n")[0]).toBe('import "./hidden-start.ts"')
+  })
+
+  // A release once proved by hand that the window stays put through an update; now every run does.
+  it("fails when the updated app's window opened anywhere but where it was left", async () => {
+    let place = "1440x900 at 144,45"
+    const asked: string[] = []
+    const page = {
+      evaluate: async (script: string) => {
+        asked.push(script)
+        if (script.includes("moveTo")) place = MOVED_TO
+        return place
+      },
+    }
+    await moveWindow(page, 1_000)
+    expect(asked[0]).toContain("resizeTo(1010, 690)")
+    await waitForPlace(page, MOVED_TO, 1_000)
+    place = "1440x900 at 144,45"
+    await expect(waitForPlace(page, MOVED_TO, 0)).rejects.toThrow(
+      "The window is 1440x900 at 144,45, not 1010x690 at 130,110.",
+    )
+  })
+
+  it("moves the old app's window before the update, and looks for it there after", () => {
+    const script = readFileSync(join(import.meta.dirname, "../src/update-test.ts"), "utf8")
+    const steps = [
+      "await moveWindow(page)",
+      "await installUpdate(page)",
+      'start("updated"',
+      "await waitForPlace(updated, MOVED_TO)",
+    ].map((step) => script.indexOf(step))
+    expect(steps[0]).toBeGreaterThan(0)
+    expect(steps).toEqual(steps.toSorted((a, b) => a - b))
   })
 
   it("kills only a copy of the test app that it did not start", () => {

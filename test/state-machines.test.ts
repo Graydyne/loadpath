@@ -124,7 +124,7 @@ const LIFECYCLE = [
 
 const KNOWN_TIMERS: Readonly<Record<string, string>> = {
   "apps/web/src/state/session-store.ts":
-    "agent activity and playback timers (audit #4 and #12); the UI agent is replacing them with one AgentActivity union driven by run events",
+    "when an agent or the person last acted, and when a run reported; its timers are lib/timers', ended with the study they are for",
   "apps/web/src/state/ui-store.ts": "transient UI notices that fade; not session state",
   "apps/web/src/state/viewer-sync.ts":
     "the camera grace window compares the user's last touch with now; tests pass the time in",
@@ -137,7 +137,7 @@ const KNOWN_TIMERS: Readonly<Record<string, string>> = {
 
 const KNOWN_LETS: Readonly<Record<string, string>> = {
   "apps/web/src/state/session-store.ts":
-    "the attached client, the refresh coalescer and agent activity timers (audit #4, #12, #14); the UI agent owns them",
+    "the attached client, the refresh coalescer (audit #14) and when the person last acted",
   "apps/web/src/state/ui-store.ts": "the notice timer; UI only",
   "apps/desktop/src/main.ts":
     "the app lifecycle flags (audit #15: stopping, closing, quitting) and the Dock's failure count",

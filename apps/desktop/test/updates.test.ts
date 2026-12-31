@@ -317,6 +317,22 @@ describe("restarting to update", () => {
     expect(t.calls.checks).toBe(1)
   })
 
+  // The first attempt's 30 seconds went on counting after it had failed, and ended the second one.
+  it("gives a second attempt its own full time, whatever became of the first", async () => {
+    const t = setup()
+    toReady(t)
+    await t.updates.restart()
+    t.clock.advance(RESTART_TIMEOUT_MS - 5_000)
+    t.emit({ type: "error", message: "Code signature at URL file:///x did not pass validation" })
+    expect(t.updates.view().update).toMatchObject({ state: "failed", stage: "install" })
+    expect(await t.updates.restart()).toEqual({ state: "restarting" })
+    t.clock.advance(5_000)
+    expect(t.updates.view().update.state).toBe("restarting")
+    t.clock.advance(RESTART_TIMEOUT_MS - 5_000)
+    expect(t.updates.view().update).toMatchObject({ state: "failed", stage: "install" })
+    expect(t.clock.pending()).toBe(0)
+  })
+
   it("says a refused install plainly, and keeps it for Retry", async () => {
     const t = setup()
     toReady(t)

@@ -23,8 +23,6 @@ interface DesktopState {
   update: UpdateView | null
   /** Why the last Restart did not go ahead, for the update it was pressed on (its pill's key). */
   restartRefused: { readonly key: string; readonly reason: string } | null
-  /** The key of the update the person put off ("Later"): its pill hides until there is news. */
-  updateDismissed: string | null
   /** The person's Check for Updates (Settings, the palette, the menu while Settings is open). */
   updateCheck: CheckStatus
   /** The agents Loadpath can connect to, as main last read their configs; null until read. */
@@ -44,7 +42,6 @@ export const useDesktop = create<DesktopState>(() => ({
   fullScreen: false,
   update: null,
   restartRefused: null,
-  updateDismissed: null,
   updateCheck: { state: "idle" },
 }))
 
@@ -63,9 +60,9 @@ function restartToUpdate(key: string): Promise<void> {
   })
 }
 
-/** Put the update off until there is something new to say; answers an agent's request. */
-function dismissUpdate(key: string): void {
-  useDesktop.setState({ updateDismissed: key, restartRefused: null })
+/** Later: the button stays for when the person is ready; an agent's request is answered. */
+function answerLater(): void {
+  useDesktop.setState({ restartRefused: null })
   useDesktop.getState().bridge?.updates.dismiss()
 }
 
@@ -81,8 +78,7 @@ function skipUpdate(): void {
 
 /**
  * Check for Updates: check now and keep the answer for where the person asked. A press while a
- * check runs starts nothing and answers null: the first press shows the answer. An update found
- * brings back the title bar's button even if it was put off: the person asked.
+ * check runs starts nothing and answers null: the first press shows the answer.
  */
 export async function checkForUpdates(): Promise<CheckAnswer | null> {
   const { bridge, updateCheck } = useDesktop.getState()
@@ -92,10 +88,7 @@ export async function checkForUpdates(): Promise<CheckAnswer | null> {
     state: "failed",
     error: CHECK_REFUSED,
   }
-  useDesktop.setState({
-    updateCheck: { state: "answered", answer },
-    ...(answer.state === "available" ? { updateDismissed: null } : {}),
-  })
+  useDesktop.setState({ updateCheck: { state: "answered", answer } })
   return answer
 }
 
@@ -142,7 +135,7 @@ export function actOnUpdate(action: UpdateAction): void {
     case "skip":
       return skipUpdate()
     case "later":
-      return pill === null ? undefined : dismissUpdate(pill.key)
+      return answerLater()
   }
 }
 

@@ -11,6 +11,7 @@ import { currentJob } from "../src/state/run"
 import {
   attachClient,
   exec,
+  importingIn,
   personActed,
   refresh,
   rollBackTo,
@@ -37,9 +38,9 @@ describe("session store", () => {
   it("says a part import is on its way until the session answers", async () => {
     await attachMock()
     const pending = exec({ cmd: "geometry.import", path: "l-bracket.step" })
-    expect(useSession.getState().importing).toBe(true)
+    expect(importingIn(useSession.getState(), null)).toBe(true)
     await pending
-    expect(useSession.getState().importing).toBe(false)
+    expect(importingIn(useSession.getState(), null)).toBe(false)
   })
 
   it("shows a refused run in the Run area, not as a toast", async () => {
@@ -135,7 +136,7 @@ describe("session store", () => {
 
   // Coordinator review: "Claude working" stayed in the title bar after its run finished.
   it("reads the agent idle once its run has finished and nothing is in flight", async () => {
-    const c = await attachMock()
+    const c = await attachMock(300)
     for (const cmd of [
       { cmd: "geometry.import", path: "l-bracket.step" },
       { cmd: "material.assign", material: "al-6061-t6" },

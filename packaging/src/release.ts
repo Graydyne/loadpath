@@ -51,6 +51,7 @@ import {
   noticesDetail,
   packageNoticeProblems,
 } from "./package-notices.ts"
+import { type Installer, builtInstaller, clearOtherReleases } from "./installers.ts"
 import { withTempDir, withTempDirSync } from "@loadpath/temp"
 
 const PACKAGING = join(dirname(fileURLToPath(import.meta.url)), "..")
@@ -64,6 +65,9 @@ export const reportPath = (p: Platform): string => join(PACKAGING, "out", p, "re
 /** The version being released: apps/desktop/package.json's. */
 export const desktopVersion = (): string =>
   (JSON.parse(readFileSync(join(DESKTOP, "package.json"), "utf8")) as { version: string }).version
+
+/** This release's installer of one kind, or null when it was not built. */
+const builtHere = (kind: Installer) => builtInstaller(INSTALLERS_DIR, desktopVersion(), kind)
 
 export interface ReleaseArgs {
   readonly platform: Platform
@@ -269,22 +273,14 @@ const verifyMac = async (p: MacPlatform, host: Platform, signed: boolean): Promi
     const r = run("codesign", ["--verify", "--deep", "--strict", app])
     checks.push({ name: "signature", ...r })
   }
-  const zip = readdirSync(INSTALLERS_DIR).find((f) =>
-    f.endsWith(`-${p === "osx-arm64" ? "arm64" : "x64"}.zip`),
-  )
+  const zip = builtHere(p === "osx-arm64" ? "zip-arm64" : "zip-x64")
   checks.push(
-    zip === undefined
+    zip === null
       ? { name: "licences zip", ok: false, detail: "no zip was built" }
-      : noticesCheck(
-          "licences zip",
-          p,
-          zipReader(join(INSTALLERS_DIR, zip), "Loadpath.app/Contents/Resources"),
-        ),
+      : noticesCheck("licences zip", p, zipReader(zip, "Loadpath.app/Contents/Resources")),
   )
-  const dmg = readdirSync(INSTALLERS_DIR).find((f) =>
-    f.endsWith(`-${p === "osx-arm64" ? "arm64" : "x64"}.dmg`),
-  )
-  if (dmg === undefined) return [...checks, { name: "dmg", ok: false, detail: "no DMG was built" }]
+  const dmg = builtHere(p === "osx-arm64" ? "dmg-arm64" : "dmg-x64")
+  if (dmg === null) return [...checks, { name: "dmg", ok: false, detail: "no DMG was built" }]
   const blocked = runsHere(p, host)
   if (blocked !== null)
     return [
@@ -296,14 +292,7 @@ const verifyMac = async (p: MacPlatform, host: Platform, signed: boolean): Promi
   await withTempDir(`loadpath-release-${p}-`, async (scratch) => {
     const mount = join(scratch, "mount")
     mkdirSync(mount)
-    execFileSync("hdiutil", [
-      "attach",
-      "-nobrowse",
-      "-readonly",
-      "-mountpoint",
-      mount,
-      join(INSTALLERS_DIR, dmg),
-    ])
+    execFileSync("hdiutil", ["attach", "-nobrowse", "-readonly", "-mountpoint", mount, dmg])
     try {
       const mounted = join(mount, "Loadpath.app")
       checks.push(
@@ -347,18 +336,18 @@ const verifyMac = async (p: MacPlatform, host: Platform, signed: boolean): Promi
  * .deb is installed and tested on a clean Debian by container.ts test-deb.)
  */
 const verifyLinux = (): Check[] => {
-  const image = readdirSync(INSTALLERS_DIR).find((f) => f.endsWith(".AppImage"))
-  if (image === undefined) return [{ name: "appimage", ok: false, detail: "no AppImage was built" }]
+  const image = builtHere("appimage")
+  if (image === null) return [{ name: "appimage", ok: false, detail: "no AppImage was built" }]
   return withTempDirSync("loadpath-release-linux-", (scratch): Check[] => {
-    const extract = run(join(INSTALLERS_DIR, image), ["--appimage-extract"], { cwd: scratch })
+    const extract = run(image, ["--appimage-extract"], { cwd: scratch })
     if (!extract.ok) return [{ name: "appimage", ...extract }]
     const resources = join(scratch, "squashfs-root", "resources")
-    const deb = readdirSync(INSTALLERS_DIR).find((f) => f.endsWith(".deb"))
+    const deb = builtHere("deb")
     return [
       noticesCheck("licences appimage", "linux-64", dirReader(resources)),
-      deb === undefined
+      deb === null
         ? { name: "licences deb", ok: false, detail: "no .deb was built" }
-        : debNoticesCheck(join(INSTALLERS_DIR, deb)),
+        : debNoticesCheck(deb),
       {
         name: "installed tools",
         ...run("node", [join(PACKAGING, "src", "verify.ts"), "--tools", join(resources, "tools")]),
@@ -420,25 +409,25 @@ const windowsToolChecks = (tools: string, env: NodeJS.ProcessEnv): Check[] => {
  */
 const verifyWindows = (): Check[] => {
   if (spawnSync("wine", ["--version"], { stdio: "ignore" }).status !== 0) return [NO_WINE]
-  const setup = readdirSync(INSTALLERS_DIR).find((f) => /-Setup-.*\.exe$/.test(f))
-  if (setup === undefined) return [{ name: "nsis", ok: false, detail: "no installer was built" }]
+  const setup = builtHere("nsis")
+  if (setup === null) return [{ name: "nsis", ok: false, detail: "no installer was built" }]
   const tools = join(INSTALLERS_DIR, builderAppDir("win-64"), "resources", "tools")
-  const portable = readdirSync(INSTALLERS_DIR).find((f) => f.endsWith("-portable.exe"))
+  const portable = builtHere("portable")
   const checks: Check[] = [
     {
       name: "bundled tools",
       ...run("node", [join(PACKAGING, "src", "verify.ts"), "--static", "--tools", tools]),
     },
-    portable === undefined
+    portable === null
       ? { name: "licences portable", ok: false, detail: "no portable exe was built" }
-      : portableNoticesCheck(join(INSTALLERS_DIR, portable)),
+      : portableNoticesCheck(portable),
   ]
   return withTempDirSync("loadpath-release-win-", (scratch): Check[] => {
     const env = { ...process.env, WINEPREFIX: join(scratch, "wine"), WINEDEBUG: "-all" }
     const boot = run("wineboot", ["--init"], { env, timeoutMs: 1_200_000 })
     if (!boot.ok) return [...checks, { name: "wine", ...boot }]
     checks.push(...windowsToolChecks(tools, env))
-    const install = run("wine", [join(INSTALLERS_DIR, setup), "/S"], { env, timeoutMs: 1_200_000 })
+    const install = run("wine", [setup, "/S"], { env, timeoutMs: 1_200_000 })
     // The installer returns before its children finish: wait for every Wine process to end.
     run("wineserver", ["-w"], { env, timeoutMs: 600_000 })
     const programs = join(env.WINEPREFIX, "drive_c", "users")
@@ -540,6 +529,7 @@ const main = async () => {
   if (host === null) throw new Error("Installers are built on macOS, Linux x64 or Windows x64.")
   // Throws, naming where to build it, when this machine cannot package the platform's installer.
   installerTarget(host, [`--platform=${args.platform}`])
+  const version = desktopVersion()
   const started = Date.now()
   const timings: Record<string, number> = {}
   const checks: Check[] = []
@@ -559,6 +549,9 @@ const main = async () => {
   const pastixMissing =
     CCX_BUILDS[args.platform].kind === "pastix" &&
     pastixPrefixProblem(PASTIX_CCX_PREFIX, args.platform, REPO) !== null
+  // What another version left in the folder is neither checked, summed nor uploaded with this one.
+  const cleared = clearOtherReleases(INSTALLERS_DIR, version)
+  if (cleared.length > 0) console.warn(`release: deleted ${cleared.join(", ")} (another release's)`)
   const built =
     (!pastixMissing ||
       (await step("pastix ccx", "bash", [
@@ -579,7 +572,6 @@ const main = async () => {
     ]))
   if (built && args.verify)
     checks.push(...(await timed("verify", () => verifyChecks(args.platform, host, args.sign))))
-  const version = desktopVersion()
   // SHA256SUMS over every installer and feed in the folder, this run's and earlier platforms'.
   if (built) {
     const summed = await writeChecksums(INSTALLERS_DIR, version)

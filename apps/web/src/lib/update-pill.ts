@@ -15,7 +15,7 @@ import { type UpdateView, releaseNotesUrl } from "@loadpath/contracts"
 export type UpdateAction = "install" | "restart" | "skip" | "later"
 
 export interface UpdatePillView {
-  /** Changes when there is something new to say: Later hides the button until then. */
+  /** Names what the button is about: a refused Restart is said only while it is the same. */
   readonly key: string
   readonly version: string
   /** The button's words. */

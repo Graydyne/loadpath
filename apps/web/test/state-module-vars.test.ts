@@ -12,9 +12,6 @@ const KNOWN = [
   "session-store.ts: refreshAgain",
   "session-store.ts: focusSeq",
   "session-store.ts: eventSeq",
-  "session-store.ts: busyTimer",
-  "session-store.ts: batch",
-  "session-store.ts: batchTimer",
   "session-store.ts: lastPersonInput",
   "ui-store.ts: probeSeq",
 ]
@@ -33,5 +30,13 @@ describe("src/state", () => {
     expect(found.filter((v) => !KNOWN.includes(v))).toEqual([])
     // A variable that went away comes off the list, so it can't come back unnoticed.
     expect(KNOWN.filter((v) => !found.includes(v))).toEqual([])
+  })
+
+  // A bare timer outlives the study it was set for: it fired in the tab shown next.
+  it("sets timers only through lib/timers, whose owner ends them", () => {
+    const bare = readdirSync(DIR).filter((f) =>
+      /\b(?:setTimeout|setInterval)\(/.test(readFileSync(join(DIR, f), "utf8")),
+    )
+    expect(bare).toEqual([])
   })
 })

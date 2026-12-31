@@ -19,11 +19,12 @@
  */
 import { execFileSync, spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { withTempDirSync } from "@loadpath/temp"
-import { GIT_HASH_ENV, INSTALLERS_DIR } from "./release.ts"
+import { builtInstaller } from "./installers.ts"
+import { GIT_HASH_ENV, INSTALLERS_DIR, desktopVersion } from "./release.ts"
 
 const PACKAGING = join(dirname(fileURLToPath(import.meta.url)), "..")
 const REPO = join(PACKAGING, "..")
@@ -161,14 +162,15 @@ export const DEB_TEST = [
 const testDeb = (): number => withTempDirSync("loadpath-deb-test-", (context) => testDebIn(context))
 
 const testDebIn = (context: string): number => {
-  const deb = readdirSync(INSTALLERS_DIR).find((f) => f.endsWith("_amd64.deb"))
-  const image = readdirSync(INSTALLERS_DIR).find((f) => f.endsWith(".AppImage"))
-  if (deb === undefined || image === undefined)
+  const version = desktopVersion()
+  const deb = builtInstaller(INSTALLERS_DIR, version, "deb")
+  const image = builtInstaller(INSTALLERS_DIR, version, "appimage")
+  if (deb === null || image === null)
     throw new Error(
-      `No .deb or AppImage in ${INSTALLERS_DIR}: run release --platform linux-64 first.`,
+      `No .deb or AppImage of ${version} in ${INSTALLERS_DIR}: run release --platform linux-64 first.`,
     )
-  execFileSync("cp", [join(INSTALLERS_DIR, deb), join(context, "loadpath.deb")])
-  execFileSync("cp", [join(INSTALLERS_DIR, image), join(context, "Loadpath.AppImage")])
+  execFileSync("cp", [deb, join(context, "loadpath.deb")])
+  execFileSync("cp", [image, join(context, "Loadpath.AppImage")])
   writeFileSync(
     join(context, "Dockerfile"),
     [
