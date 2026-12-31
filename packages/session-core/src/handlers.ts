@@ -2,10 +2,10 @@ import {
   type Command,
   type CommandName,
   type CommandValue,
+  type HumanOnlyCommandName,
   type LoadpathError,
   allowedDuringJob,
   findMaterials,
-  isHumanOnly,
   prerequisiteError,
 } from "@loadpath/contracts"
 import { checkAgainst, queryGeometry, standardsProblems } from "@loadpath/study"
@@ -30,14 +30,14 @@ import { openSample } from "./samples.ts"
 import { busyError, cancelJob } from "./jobs.ts"
 import { noUpdates } from "./app-host.ts"
 import { changeMarkups, listMarkups } from "./markups.ts"
-import { notForAgents } from "./human-only.ts"
+import { personOnly } from "./person-only.ts"
 import { noTabs } from "./tab-list.ts"
 import { acceptProposal, rejectProposal } from "./proposals.ts"
 import { exportReport, listResults, renderResults, summary } from "./report.ts"
 import { currentResults } from "./results-now.ts"
 import { useStandards } from "./standards.ts"
 import { applyBatch, healPart, importPart, moveHistory, mutate } from "./setup.ts"
-import type { Call, Core, Outcome } from "./state.ts"
+import type { Call, Core, Outcome, PersonCall } from "./state.ts"
 import {
   type Viewers,
   focusView,
@@ -59,7 +59,10 @@ type CommandOf<K extends CommandName> = Extract<Command, { readonly cmd: K }>
 
 type Answer<K extends CommandName> = Outcome<CommandValue<K>> | Promise<Outcome<CommandValue<K>>>
 
-type Handler<K extends CommandName> = (command: CommandOf<K>, call: Call) => Answer<K>
+/** A command only a person may send is handled with a person's call, so its handler can say who. */
+type CallOf<K extends CommandName> = K extends HumanOnlyCommandName ? PersonCall : Call
+
+type Handler<K extends CommandName> = (command: CommandOf<K>, call: CallOf<K>) => Answer<K>
 
 export type Handlers = { readonly [K in CommandName]: Handler<K> }
 
@@ -204,15 +207,17 @@ export const dispatch = (
   call: Call,
 ): Promise<Outcome> | Outcome => {
   // Commands only a person may send are refused here, for every one of them, before any handler.
-  if (isHumanOnly(command.cmd) && call.author.kind === "agent")
-    return Result.fail(notForAgents(command.cmd))
+  const no = personOnly(command.cmd, call.author)
+  if (no !== null) return Result.fail(no)
   const job = core.job
   const attaches =
     command.cmd === "study.run" || command.cmd === "study.sweep" || command.cmd === "study.converge"
   if (job.state === "busy" && !allowedDuringJob(command.cmd) && !attaches)
     return Result.fail(busyError(job))
   // The table is keyed by command name, so this handler takes this command.
-  const run = <K extends CommandName>(c: CommandOf<K> & { readonly cmd: K }): Answer<K> =>
-    table[c.cmd](c, call)
-  return run(command)
+  const run = <K extends CommandName>(
+    c: CommandOf<K> & { readonly cmd: K },
+    by: CallOf<K>,
+  ): Answer<K> => table[c.cmd](c, by)
+  return run(command, call)
 }

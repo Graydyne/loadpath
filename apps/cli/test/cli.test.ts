@@ -2,6 +2,7 @@ import { spawn, spawnSync } from "node:child_process"
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { OWNER_FILE } from "@loadpath/temp"
+import { AuthorSchema } from "@loadpath/contracts"
 import { tempDir } from "@loadpath/temp/testing"
 import { Result, Schema } from "effect"
 import { describe, expect, it } from "vitest"
@@ -289,10 +290,20 @@ describe("author names", () => {
 // name, a personal name and wrong when an agent ran the command.
 describe("who the command line credits", () => {
   const History = Schema.Struct({
-    history: Schema.Array(Schema.Struct({ author: Schema.Struct({ name: Schema.String }) })),
+    history: Schema.Array(Schema.Struct({ author: AuthorSchema })),
   })
   const Checked = Schema.Struct({ problems: Schema.Array(Schema.Unknown) })
   const env = { ...process.env, USER: "private-account", LOGNAME: "private-account" }
+
+  it("is a script, whatever name --author gives, saved wherever --out says", () => {
+    const script = join(tempDir("loadpath-cli-"), "s.json")
+    const out = join(tempDir("loadpath-out-"), "s.loadpath.json")
+    writeFileSync(script, JSON.stringify([{ cmd: "material.assign", material: "al-6061-t6" }]))
+    const run = loadpath("run", script, "--out", out, "--author", "Maya", "--json")
+    expect(run.code, run.stderr).toBe(0)
+    const { history } = readJson(History, readFileSync(out, "utf8"))
+    expect(history.map((h) => h.author)).toEqual([{ kind: "script", name: "Maya" }])
+  })
 
   it("is the command line, never the OS account, and an old file credited to one still opens", () => {
     const dir = tempDir("loadpath-cli-")
@@ -306,7 +317,9 @@ describe("who the command line credits", () => {
     })
     expect(run.status, run.stderr).toBe(0)
     const saved = readFileSync(out, "utf8")
-    expect(readJson(History, saved).history.map((h) => h.author.name)).toEqual(["command line"])
+    expect(readJson(History, saved).history.map((h) => h.author)).toEqual([
+      { kind: "script", name: "command line" },
+    ])
     expect(saved).not.toContain("private-account")
 
     writeFileSync(out, saved.replaceAll('"command line"', '"private-account"'))

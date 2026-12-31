@@ -26,7 +26,7 @@ import {
 import { Result } from "effect"
 import { batchApplied } from "./applied.ts"
 import { moveTo } from "./present.ts"
-import type { Call, Core, Outcome } from "./state.ts"
+import type { Call, Core, Outcome, PersonCall } from "./state.ts"
 
 /*
  * Proposals: study.apply with propose folds the commands like any batch, but commits nothing; the
@@ -158,7 +158,7 @@ const waiting = (core: Core, id: ProposalId): Result.Result<Proposal, LoadpathEr
 export const acceptProposal = (
   core: Core,
   command: ProposalAccept,
-  { author, events }: Call,
+  { author, events }: PersonCall,
 ): Outcome<StudyApplied> => {
   const found = waiting(core, command.id)
   if (Result.isFailure(found)) return Result.fail(found.failure)
@@ -181,7 +181,7 @@ export const acceptProposal = (
 export const rejectProposal = (
   core: Core,
   command: ProposalReject,
-  { author, events }: Call,
+  { author, events }: PersonCall,
 ): Outcome<ProposalSnapshot> => {
   const found = waiting(core, command.id)
   if (Result.isFailure(found)) return Result.fail(found.failure)

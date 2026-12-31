@@ -89,6 +89,22 @@ describe("proposals", () => {
     expect(session.snapshot().history).toHaveLength(before)
   })
 
+  it("cannot be put back by an agent once taken back: only a person redoes an approval", async () => {
+    const session = await withPart()
+    const { id } = await propose(session)
+    await ok(session, { cmd: "proposal.accept", id }, maya)
+    const accepted = session.snapshot().history
+    await ok(session, { cmd: "history.undo" }, maya)
+    const undone = session.snapshot().history
+    for (const by of [claude, { kind: "script", name: "Maya" }] as const) {
+      const error = await fail(session, { cmd: "history.redo" }, by)
+      expect(error.message).toContain("only a person can redo it")
+      expect(session.snapshot().history).toEqual(undone)
+    }
+    await ok(session, { cmd: "history.redo" }, maya)
+    expect(session.snapshot().history).toEqual(accepted)
+  })
+
   it("are dropped by any other setup change, and a stale accept is refused", async () => {
     const session = await withPart()
     const { id } = await propose(session)

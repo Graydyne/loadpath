@@ -13,7 +13,7 @@ import {
 import type { Headless } from "@loadpath/text"
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio"
 import { Result } from "effect"
-import { EXIT, defaultAuthor, output, parse, positiveInt, report, usage } from "../cli.ts"
+import { EXIT, scriptAuthor, output, parse, positiveInt, report, usage } from "../cli.ts"
 import { appOrHeadless, bridgeTo, watchForApp } from "../app-bridge.ts"
 import { hostedSession } from "../study.ts"
 import { keptHeadless } from "../app-launch.ts"
@@ -149,7 +149,7 @@ export const mcp = async (argv: readonly string[], host: Host): Promise<number> 
 
   const headless = (why: Headless): Backend => {
     const workDir = resolve(values.workdir ?? process.cwd())
-    const session = hostedSession(host, defaultAuthor(undefined), {
+    const session = hostedSession(host, scriptAuthor(), {
       workDir,
       sweepLimit: sweepLimit.success,
       allowedRoots: (values.allow ?? []).map((dir) => resolve(dir)),

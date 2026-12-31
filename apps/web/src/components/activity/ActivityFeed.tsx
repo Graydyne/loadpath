@@ -1,5 +1,5 @@
 import { useRef, useState } from "react"
-import { formatTime, plural } from "@loadpath/contracts"
+import { formatTime, plural, authorName, isPerson } from "@loadpath/contracts"
 import {
   filterActivity,
   groupActivity,
@@ -286,13 +286,14 @@ export function ActivityFeed({
                 // Rolling back to the newest change would undo nothing.
                 const id = it.kind === "change" ? it.entry.id : null
                 const first = g.changes[0]
-                // An agent's latest burst undoes as one step, from its newest row.
+                // An agent's or a script's latest burst undoes as one step, from its newest row.
                 const undo =
-                  g.author?.kind === "agent" &&
+                  g.author !== null &&
+                  !isPerson(g.author) &&
                   g.atTail &&
                   first !== undefined &&
                   i === g.items.length - 1
-                    ? { from: first, count: g.changes.length, who: g.author.name }
+                    ? { from: first, count: g.changes.length, who: authorName(g.author) }
                     : null
                 return (
                   <ToolRowView

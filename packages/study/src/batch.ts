@@ -1,4 +1,4 @@
-import type { Author, LoadpathError } from "@loadpath/contracts"
+import type { Author, LoadpathError, Person } from "@loadpath/contracts"
 import { Result } from "effect"
 import { type Applied, type StudyCommand, applyCommand } from "./apply"
 import type { Study } from "./model"
@@ -43,9 +43,9 @@ export const applyCommands = (
  * The same batch, each of its history entries marked approved by `person`: an agent's proposal
  * the person accepted. Entries keep the agent as their author.
  */
-export const approvedBatch = (before: Study, batch: AppliedBatch, person: Author): AppliedBatch => {
+export const approvedBatch = (before: Study, batch: AppliedBatch, person: Person): AppliedBatch => {
   const from = before.history.length
-  const approve = <E extends { readonly approvedBy?: Author }>(entry: E): E => ({
+  const approve = <E extends { readonly approvedBy?: Person }>(entry: E): E => ({
     ...entry,
     approvedBy: person,
   })

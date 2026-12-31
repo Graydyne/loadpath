@@ -1,3 +1,4 @@
+import { isPerson } from "@loadpath/contracts"
 import type { HistoryEntry, SessionEvent } from "@loadpath/contracts"
 import type { Backend } from "./backend.ts"
 import { withNote } from "./notes.ts"
@@ -29,9 +30,9 @@ const said = (entry: HistoryEntry): string | null =>
 const personChanges = (event: SessionEvent): readonly string[] => {
   if (event.type === "command.applied") {
     const sentence = said(event.entry)
-    return event.entry.author.kind === "human" && sentence !== null ? [lowerFirst(sentence)] : []
+    return isPerson(event.entry.author) && sentence !== null ? [lowerFirst(sentence)] : []
   }
-  if (event.type === "study.changed" && event.reason !== "open" && event.by.kind === "human") {
+  if (event.type === "study.changed" && event.reason !== "open" && isPerson(event.by)) {
     const verb = event.reason === "undo" ? "undid" : "redid"
     return event.entries.flatMap((e) => {
       const sentence = said(e)

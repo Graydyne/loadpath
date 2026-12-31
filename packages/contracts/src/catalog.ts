@@ -1124,8 +1124,9 @@ export const commandSpec = (name: CommandName): CommandSpec => {
 export const accessOf = (name: CommandName): Access => SOURCES[name].access
 
 /**
- * Commands only a person may send. The session refuses an agent's before it runs, in one place
- * (session-core `dispatch`), and no MCP tool sends one (packages/mcp tests).
+ * Commands only a person may send, from the Loadpath window. The session and the workspace refuse
+ * any other author before one runs (session-core `person-only.ts`), and
+ * apps/cli/test/person-only-routes.test.ts tries each one through every other route.
  */
 export const HUMAN_ONLY_COMMANDS = [
   "agents.pause",

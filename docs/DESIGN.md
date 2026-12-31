@@ -170,6 +170,11 @@ window showing less, never a second layout:
   new proposal frames it too, after the same grace an agent's `view.focus` gives them.
 - A failed run's notice waits behind its icon there when the verdict already says why the run
   failed, because it would open over the verdict.
+- A proposal lists one line for each change it counts, a mesh size or a removed item too, and folds
+  the rest of the setup. At every width, pointing at a line or tabbing to it draws its load or
+  fixture solid and lights its faces through the part, while the other proposed ones step back;
+  pressing it turns the view to the place.
+- The title bar gives its room to the shown tab, which is always whole and in sight.
 - `test/ui/half-screen.test.tsx` holds this at four sizes: the proposal, its answers and where it
   acts are visible at each.
 

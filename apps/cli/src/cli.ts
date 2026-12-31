@@ -1,6 +1,7 @@
 import { type ParseArgsConfig, parseArgs } from "node:util"
 import {
-  type Author,
+  type AgentPortAuthor,
+  COMMAND_LINE,
   type LoadpathError,
   type StudySnapshot,
   Usage,
@@ -216,13 +217,14 @@ export const start = <O extends Options>(
 }
 
 /**
- * Who a change made from the command line is credited to: the name given (`--author`), else
- * "command line". Never the OS account: study files are shared, and an agent may be the one
- * typing (test/no-os-author.test.ts).
+ * Who a change made from the command line is credited to: a script, labelled with the name given
+ * (`--author`), else "command line". Never a person: nothing here can tell a person from an agent
+ * with a shell (a terminal can be faked), so the command line may not do what only a person may.
+ * Never the OS account either: study files are shared (test/no-os-author.test.ts).
  */
-export const defaultAuthor = (name: string | undefined): Author => ({
-  kind: "human",
-  name: name ?? "command line",
+export const scriptAuthor = (name?: string): AgentPortAuthor => ({
+  kind: "script",
+  name: name ?? COMMAND_LINE,
 })
 
 export const positiveInt = (

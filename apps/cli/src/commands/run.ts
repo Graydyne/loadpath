@@ -47,7 +47,7 @@ import {
   EXIT,
   HEADLESS_FLAG,
   type Failure,
-  defaultAuthor,
+  scriptAuthor,
   positiveInt,
   report,
   start,
@@ -77,7 +77,8 @@ Options:
                       "quality!=red", "pass" (the verdict passes the study's criteria).
                       A comparison checks its one number; only "pass" checks the verdict,
                       which does not pass a part that moves too far to judge
-  --author <name>     Author recorded for the script's changes (default: "command line")
+  --author <name>     Name recorded for the script's changes, always marked as a script's
+                      (default: "command line")
   --sweep-limit <n>   Largest study.sweep the script may run (default 25)
   --headless          Run in this process, without the app: for CI and batch work
                       (LOADPATH_HEADLESS=1 does the same for everything a script starts)
@@ -273,7 +274,7 @@ export const run = async (argv: readonly string[], host: Host): Promise<number> 
   const script = await loadScript(resolve(scriptPath))
   if (Result.isFailure(script)) return report(out, script.failure)
 
-  const author = defaultAuthor(values.author)
+  const author = scriptAuthor(values.author)
   const made = await newStudy(host, {
     command: "run",
     file: scriptPath,

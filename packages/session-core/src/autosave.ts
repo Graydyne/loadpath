@@ -64,8 +64,7 @@ export interface Autosave {
 }
 
 /** Who a write is made for: whoever chose the file, so an agent's file stays an agent's. */
-const writer = (kind: Author["kind"]): Author =>
-  kind === "human" ? { kind: "human", name: "Loadpath" } : { kind: "agent", name: "Loadpath" }
+const writer = (kind: Author["kind"]): Author => ({ kind, name: "Loadpath" })
 
 const same = (a: Uint8Array, b: Uint8Array) =>
   a.byteLength === b.byteLength && a.every((x, i) => x === b[i])

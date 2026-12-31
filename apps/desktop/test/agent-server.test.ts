@@ -43,6 +43,7 @@ const launch = async (
   port: number,
   prepare?: (userData: string) => void,
   app?: CoreOptions["app"],
+  log: CoreOptions["log"] = () => undefined,
 ) => {
   const workDir = tempDir("loadpath-agent-")
   // Short: the agent socket lives under it, and a socket path must fit in 103 bytes on macOS.
@@ -62,7 +63,7 @@ const launch = async (
     printPdf: () => Promise.reject(new Error("No PDF printing in this test.")),
     paper: "A4",
     onAgentServer: (status) => statuses.push(status),
-    log: () => undefined,
+    log,
     ...(app === undefined ? {} : { app }),
   })
   closeCore = core.close
@@ -135,6 +136,34 @@ describe("agent server", () => {
     closeCore = null
     expect(existsSync(tokenFile)).toBe(false)
     await expect(connectAgent(port, token)).rejects.toThrow()
+  })
+
+  it("keeps the window's token from agents: not in a file, a log line or an answer", async () => {
+    const port = await freePort()
+    const lines: string[] = []
+    const { core, userData, tokenFile } = await launch(port, undefined, undefined, (line) =>
+      lines.push(line),
+    )
+    const agent = await connectAgent(port, tokenIn(tokenFile))
+    const answers = await Promise.all(
+      ["hello", "snapshot", "tabs", "selection", "recovery"].map((method) => agent.call(method)),
+    )
+    const refusal = await agent.call("execute", {
+      command: { cmd: "agents.pause", paused: true },
+      author: { kind: "human", name: "You" },
+    })
+    expect(refusal).toMatchObject({ result: { ok: false, error: { code: "InvalidAuthor" } } })
+    agent.socket.close()
+    const files = readdirSync(userData, { recursive: true, withFileTypes: true })
+      .filter((f) => f.isFile())
+      .map((f) => readFileSync(join(f.parentPath, f.name), "utf8"))
+    expect(files.length).toBeGreaterThan(0)
+    expect(lines.length).toBeGreaterThan(0)
+    const seen = JSON.stringify([files, lines, answers, refusal, process.env, process.argv])
+    expect(seen).toContain(tokenIn(tokenFile))
+    expect(seen).not.toContain(core.token)
+    // And an agent's token does not open the window's server.
+    await expect(connectAgent(core.server.port, tokenIn(tokenFile))).rejects.toThrow()
   })
 
   it("leaves the app running and says why when the port is taken", async () => {

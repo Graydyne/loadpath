@@ -18,9 +18,7 @@ async function listed(before: readonly CommandJson[], commands: Setup) {
   if (!r.ok) throw new Error(r.error.message)
   const after = await client.snapshot()
   if (!after.ok || after.snapshot.proposal === null) throw new Error("no proposal")
-  const out = proposedChanges(after.snapshot.proposal, after.snapshot)
-  console.log(JSON.stringify(out, null, 1))
-  return out
+  return proposedChanges(after.snapshot.proposal, after.snapshot)
 }
 
 const FORCE = {

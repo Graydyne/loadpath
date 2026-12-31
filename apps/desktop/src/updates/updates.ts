@@ -7,6 +7,8 @@ import {
   type UpdateView,
   commandText,
   loadpathError,
+  authorName,
+  isPerson,
 } from "@loadpath/contracts"
 import type { AppHost } from "@loadpath/server"
 import { Result } from "effect"
@@ -316,9 +318,9 @@ export const createUpdates = (options: UpdatesOptions): Updates => {
     author: Author,
   ): Promise<Result.Result<UpdateView, LoadpathError>> => {
     if (!installable()) return Result.fail(nothingReady())
-    if (author.kind === "agent") {
-      // An agent only asks: the person sees who asked on the update button and chooses when.
-      dispatch({ type: "asked", by: author.name, at: iso(clock.now()) })
+    if (!isPerson(author)) {
+      // Anyone else only asks: the person sees who asked on the update button and chooses when.
+      dispatch({ type: "asked", by: authorName(author), at: iso(clock.now()) })
       return Result.succeed(view())
     }
     const answer = await restart()

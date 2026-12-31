@@ -76,8 +76,12 @@ async function mountAt(
 }
 
 /** Propose as an agent; the proposal is on screen when this settles. */
-async function propose(client: Awaited<ReturnType<typeof mockStudy>>, commands: ProposedCommands) {
-  const r = await client.execute({ cmd: "study.apply", commands, propose: true }, CLAUDE)
+async function propose(
+  client: Awaited<ReturnType<typeof mockStudy>>,
+  commands: ProposedCommands,
+  by: Author = CLAUDE,
+) {
+  const r = await client.execute({ cmd: "study.apply", commands, propose: true }, by)
   expect(r.ok).toBe(true)
   await refresh()
   await expect.element(page.getByRole("complementary", { name: "Proposal" })).toBeVisible()
@@ -88,14 +92,15 @@ const layoutViolations = () =>
     .filter((v) => LAYOUT_RULES.has(v.rule))
     .map((v) => `${v.rule}: ${v.where} ${v.message}`)
 
-/** Whether a click anywhere in the button lands on it: on screen and under nothing. */
+/** Whether a click near any edge of the button lands on it: on screen and under nothing. */
 const pressable = (el: Element) => {
   const r = el.getBoundingClientRect()
+  const middle = { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }
   return [
-    [r.left + 3, r.top + 3],
-    [r.right - 3, r.top + 3],
-    [r.left + 3, r.bottom - 3],
-    [r.right - 3, r.bottom - 3],
+    [r.left + 3, middle.y],
+    [r.right - 3, middle.y],
+    [middle.x, r.top + 3],
+    [middle.x, r.bottom - 3],
   ].every(([x = 0, y = 0]) => {
     const hit = document.elementFromPoint(x, y)
     return hit !== null && el.contains(hit)
@@ -251,6 +256,14 @@ describe("the view in a compact window", () => {
 })
 
 describe("a proposed change in the list", () => {
+  it("names a script that proposes, and starts the line with a capital", async () => {
+    const client = await mountAt([735, 850], { commands: [IMPORT] })
+    await propose(client, SHORT, { kind: "script", name: "command line" })
+    await expect
+      .element(page.getByRole("heading", { name: "Command line proposes 1 change" }))
+      .toBeVisible()
+  })
+
   it("counts as many changes as it lists", async () => {
     const client = await mountAt([735, 850], { commands: [IMPORT] })
     await propose(client, LONG)
@@ -336,7 +349,9 @@ describe("the Mac title bar in the smallest window", () => {
     // Room to read which study it is, not a sliver of the tab.
     expect(shown.element().getBoundingClientRect().width).toBeGreaterThanOrEqual(120)
     for (const name of [/^Update available/, /^Claude Code/, /^All tabs/, /^New tab/, /^File/]) {
-      const el = page.getByRole("button", { name }).element()
+      const found = page.getByRole("button", { name })
+      await expect.element(found).toBeVisible()
+      const el = found.element()
       expect(pressable(el), String(name)).toBe(true)
       expect(el.getBoundingClientRect().right).toBeLessThanOrEqual(MIN_WINDOW.width)
     }

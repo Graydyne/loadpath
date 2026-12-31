@@ -1,5 +1,5 @@
 import { useId, useState } from "react"
-import { type CommandJson, type MarkupSnapshot, anchorWords } from "@loadpath/contracts"
+import { type CommandJson, type MarkupSnapshot, anchorWords, authorName } from "@loadpath/contracts"
 import { AgentMark } from "@/components/common/AgentMark"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
@@ -73,16 +73,16 @@ function Author({ by }: { by: MarkupSnapshot["author"] }) {
   return (
     <span className="font-medium">
       {by.kind === "agent" ? <AgentMark className="mr-1 inline-block align-[-2px]" /> : null}
-      {by.name}:
+      {authorName(by)}:
     </span>
   )
 }
 
 const decided = (state: MarkupSnapshot["state"]): string | null =>
   state.status === "resolved"
-    ? `Resolved by ${state.by.name}.`
+    ? `Resolved by ${authorName(state.by)}.`
     : state.status === "rejected"
-      ? `Rejected by ${state.by.name}: ${state.reason}`
+      ? `Rejected by ${authorName(state.by)}: ${state.reason}`
       : null
 
 function Note({ markup: m, send }: { markup: MarkupSnapshot; send: SendMarkup }) {

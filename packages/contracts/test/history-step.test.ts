@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vitest"
-import { type Author, type StepChange, historyLabel, historyMoveSentence } from "../src"
+import {
+  type Author,
+  COMMAND_LINE,
+  type StepChange,
+  historyLabel,
+  historyMoveSentence,
+} from "../src"
 
 const you: Author = { kind: "human", name: "You" }
 const maya: Author = { kind: "human", name: "Maya" }
+const script: Author = { kind: "script", name: "Maya" }
 const claude: Author = { kind: "agent", name: "Claude" }
 const added = (author: Author): StepChange => ({
   author,
@@ -26,6 +33,15 @@ describe("historyLabel says what undo and redo will move, and whose it was", () 
     expect(historyLabel("redo", [added(maya)], you)).toBe(
       "Redo added force 500 N on the top face, −Z (Maya)",
     )
+  })
+
+  it("says a script's change is a script's, though someone gave it their name", () => {
+    expect(historyLabel("undo", [added(script)], you)).toMatch(/ \(Maya \(script\)\)$/)
+    expect(historyMoveSentence("undo", [added(script)], you)).toMatch(
+      /^You undid Maya \(script\)'s change: /,
+    )
+    const unnamed: Author = { kind: "script", name: COMMAND_LINE }
+    expect(historyLabel("undo", [added(unnamed)], you)).toMatch(/ \(command line\)$/)
   })
 
   it("names the user's change to the agent that would undo it", () => {

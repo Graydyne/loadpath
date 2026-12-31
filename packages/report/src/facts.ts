@@ -1,3 +1,4 @@
+import { authorName } from "@loadpath/contracts"
 import {
   DISCLAIMER,
   LABELS,
@@ -25,7 +26,7 @@ const setupFacts = (rows: readonly ReportSetupRow[]): string[] =>
     ...row.facts,
     ...(row.note === null ? [] : [row.note]),
     ...(row.hash === null ? [] : [row.hash]),
-    row.by === null ? LABELS.defaultAuthor : row.by.name,
+    row.by === null ? LABELS.defaultAuthor : authorName(row.by),
   ])
 
 const tableFacts = (t: ReportTable): string[] => [...t.columns, ...t.rows.flat()]
@@ -67,8 +68,8 @@ export function reportFacts(m: ReportDocument): readonly string[] {
   if (m.notes.length > 0) {
     facts.push(LABELS.notes, LABELS.notesColumns)
     for (const note of m.notes) {
-      facts.push(note.where, note.text, note.by.name)
-      for (const reply of note.replies) facts.push(`${reply.author.name}: ${reply.text}`)
+      facts.push(note.where, note.text, authorName(note.by))
+      for (const reply of note.replies) facts.push(`${authorName(reply.author)}: ${reply.text}`)
     }
   }
   facts.push(LABELS.assumptions, r?.assumptions ?? [], DISCLAIMER)
@@ -81,7 +82,7 @@ export function reportFacts(m: ReportDocument): readonly string[] {
     if (m.history.earlier !== null) facts.push(m.history.earlier)
     for (const row of m.history.rows) {
       facts.push(row.time, row.text)
-      if (row.author !== null) facts.push(row.author.name)
+      if (row.author !== null) facts.push(authorName(row.author))
     }
   }
   // Empty strings (a criteria row has no lead) say nothing.

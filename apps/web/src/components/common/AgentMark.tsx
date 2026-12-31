@@ -7,14 +7,23 @@ import { cn } from "@/lib/utils"
  */
 export function AgentMark({
   working = false,
+  neutral = false,
   className,
 }: {
   working?: boolean
+  /** For a script, which is not an agent: the same dot without the agent colour. */
+  neutral?: boolean
   className?: string
 }) {
   return (
     <span aria-hidden className={cn("flex size-4 shrink-0 items-center justify-center", className)}>
-      <span className={cn("size-1.5 rounded-full bg-agent", working && "animate-agent-pulse")} />
+      <span
+        className={cn(
+          "size-1.5 rounded-full",
+          neutral ? "bg-faint" : "bg-agent",
+          working && "animate-agent-pulse",
+        )}
+      />
     </span>
   )
 }

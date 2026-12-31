@@ -10,7 +10,6 @@ import {
   projectNameOf,
 } from "@loadpath/contracts"
 import { Result } from "effect"
-import { notForAgents } from "../human-only.ts"
 import type { Session } from "../session.ts"
 import type { Library } from "./library.ts"
 
@@ -166,7 +165,6 @@ export const projectCommand = async (
       return library.duplicate(path, command.name)
     }
     case "project.delete": {
-      if (author.kind === "agent") return Result.fail(notForAgents(command.cmd))
       const path = tabs.resolve(command.path)
       const open = tabs.withFile(path)
       const running = stillRunning(open)

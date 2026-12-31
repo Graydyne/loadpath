@@ -41,7 +41,8 @@ import type {
  * (127.0.0.1 only), speaking the RPC_METHODS table of @loadpath/contracts: every request is
  * encoded and every result and event decoded with the same schemas the server uses. Blobs: GET /blob/:id and /blob/:id/meta on the same
  * host and port. A bearer token, when the server wants one, goes in `?token=` for the socket
- * (browsers cannot set WebSocket headers) and for blob requests (no CORS preflight).
+ * (browsers cannot set WebSocket headers) and for blob requests (no CORS preflight), which are
+ * never cached: the browser's disk cache would keep the token with the URL.
  */
 
 export interface WsClientOptions {
@@ -309,7 +310,10 @@ export class WsSessionClient implements SelectingClient {
       const query =
         this.options.token === undefined ? "" : `?token=${encodeURIComponent(this.options.token)}`
       const url = `${this.httpBase}/thumb/${encodeURIComponent(file)}${query}`
-      const res = await this.fetchFn(url, signal === undefined ? {} : { signal })
+      const res = await this.fetchFn(url, {
+        cache: "no-store",
+        ...(signal === undefined ? {} : { signal }),
+      })
       if (!res.ok) throw new Error(`The picture ${file} could not be loaded (HTTP ${res.status}).`)
       return res.blob()
     },
@@ -368,8 +372,8 @@ export class WsSessionClient implements SelectingClient {
       this.options.token === undefined ? "" : `?token=${encodeURIComponent(this.options.token)}`
     const path = `${this.httpBase}/blob/${encodeURIComponent(id)}`
     const [metaRes, dataRes] = await Promise.all([
-      this.fetchFn(`${path}/meta${query}`, { signal }),
-      this.fetchFn(`${path}${query}`, { signal }),
+      this.fetchFn(`${path}/meta${query}`, { signal, cache: "no-store" }),
+      this.fetchFn(`${path}${query}`, { signal, cache: "no-store" }),
     ])
     if (signal.aborted) throw abortError()
     if (!metaRes.ok || !dataRes.ok) {

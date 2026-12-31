@@ -14,7 +14,7 @@ import { loadpathError } from "@loadpath/contracts"
 import { Result } from "effect"
 import {
   EXIT,
-  defaultAuthor,
+  scriptAuthor,
   output,
   parse,
   positiveInt,
@@ -40,11 +40,12 @@ resolved first, and no agent may read or write Loadpath's own settings and token
 Unsaved changes are copied to ~/.loadpath/recovery; the app offers to restore them next time.
 --projects keeps every study as a project in --workdir, as the desktop app does: saved after every
 change, listed by project.list, deleted to the Trash.
---web <url> prints a link that opens the web app at <url> already connected, token included
-(e.g. --web http://127.0.0.1:5173 for \`bun run dev:web\`). Stop with Ctrl-C.`
+--web <url> is for working on Loadpath from its source: it prints a link that opens the web app at
+<url> as the person using it (e.g. --web http://127.0.0.1:5178 for \`bun run dev:web\`). The link
+holds a token of its own, written to no file: whoever has it acts as you. Stop with Ctrl-C.`
 
 /**
- * The web app's address with this server and its token in the query, as the app reads them.
+ * The web app's address with its server and token in the query, as the app reads them.
  * The one place that builds it, so the token is always the bare token, never the token file.
  */
 export const webAppLink = (web: URL, serverUrl: string, token: string): string => {
@@ -93,14 +94,24 @@ export const serve = async (argv: readonly string[], host: Host): Promise<number
       out,
       usage(
         `--web must be an http(s) address, got "${values.web}".`,
-        "Example: --web http://127.0.0.1:5173",
+        "Example: --web http://127.0.0.1:5178",
       ),
     )
   }
+  // Only a source checkout has a web app to open. The installed command never makes a person's token.
+  const install = thisInstall()
+  if (web !== undefined && install.kind !== "source")
+    return report(
+      out,
+      usage(
+        "--web is for working on Loadpath from its source.",
+        "Open the Loadpath app instead. For agents, start `loadpath serve` without --web.",
+      ),
+    )
   const workDir = resolve(values.workdir ?? process.cwd())
   const token = newToken()
   const tokenDir = cliTokenDir()
-  const workspace = hostedWorkspace(host, defaultAuthor(undefined), {
+  const workspace = hostedWorkspace(host, scriptAuthor(), {
     workDir,
     sweepLimit: sweepLimit.success,
     allowedRoots: (values.allow ?? []).map((dir) => resolve(dir)),
@@ -111,14 +122,10 @@ export const serve = async (argv: readonly string[], host: Host): Promise<number
     recoveryDir: join(tokenDir, "recovery"),
     ...(values.projects === true ? { projects: {} } : {}),
   })
+  const connector = selfCommandLine(install)
   let server: Awaited<ReturnType<typeof startServer>>
   try {
-    server = await startServer({
-      workspace,
-      port,
-      token,
-      connector: selfCommandLine(thisInstall()),
-    })
+    server = await startServer({ workspace, port, token, connector, actsAs: "agent" })
   } catch (error) {
     return report(
       out,
@@ -158,18 +165,36 @@ export const serve = async (argv: readonly string[], host: Host): Promise<number
       ),
     )
   }
+  // The browser's own server, as the desktop app's window has: its token is only in the link.
+  const windowToken = newToken()
+  const browser =
+    web === undefined
+      ? null
+      : {
+          web,
+          server: await startServer({
+            workspace,
+            port: 0,
+            token: windowToken,
+            connector,
+            actsAs: "person",
+          }),
+        }
   const tokenFile = published.file
   out.note(
     `loadpath serve: ${server.url} (study folder ${workDir}). Agents connect with \`loadpath mcp --connect 127.0.0.1:${server.port}\`, which reads the token from ${tokenFile}. ${
-      web === undefined
-        ? ` For the web app, start with --web <its address> to get a link that connects.`
-        : ` Open the web app: ${webAppLink(web, server.url, token)}`
+      browser === null
+        ? install.kind === "source"
+          ? " For the web app, start with --web <its address> to get a link that connects."
+          : ""
+        : ` Open the web app: ${webAppLink(browser.web, browser.server.url, windowToken)}`
     }`,
   )
   await host.stopped
   // Unsaved changes stay in the recovery folder; the app offers them when it next connects.
   await Promise.all(workspace.sessions().map((s) => s.recovery.flush()))
   await published.close()
+  await browser?.server.close()
   await server.close()
   return EXIT.ok
 }

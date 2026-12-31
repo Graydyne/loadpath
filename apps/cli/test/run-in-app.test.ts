@@ -70,7 +70,13 @@ const openApp = async () => {
   const workspace = createWorkspace({ workDir: projects, projects: {} })
   whenDone(workspace.close)
   const token = "app-token"
-  const server = await startServer({ workspace, port: 0, token, connector: "/App/cli/loadpath" })
+  const server = await startServer({
+    workspace,
+    port: 0,
+    token,
+    connector: "/App/cli/loadpath",
+    actsAs: "agent",
+  })
   whenDone(() => server.close())
   const published = await publishAgentToken({
     dir: join(home, ".loadpath"),
@@ -152,7 +158,7 @@ describe("loadpath run with the app open", () => {
     expect(titles(app.workspace.tabs())).toEqual(["Maya's bracket", "variant"])
     const [, tab] = app.workspace.sessions()
     expect(tab?.snapshot().results).not.toBeNull()
-    expect(tab?.snapshot().history.at(-1)?.author).toEqual({ kind: "agent", name: "command line" })
+    expect(tab?.snapshot().history.at(-1)?.author).toEqual({ kind: "script", name: "command line" })
     // Nothing of it lands in the person's projects.
     expect(studies(app.projects)).toEqual([])
 

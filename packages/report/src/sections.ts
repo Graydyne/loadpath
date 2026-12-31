@@ -1,5 +1,5 @@
 import { markSvg } from "@loadpath/brand"
-import type { Author } from "@loadpath/contracts"
+import { type Author, authorName, isPerson } from "@loadpath/contracts"
 import { base64, Html, html, raw } from "./html"
 import { AGENT_ICON, HUMAN_ICON, STATUS_MARK } from "./icons"
 import {
@@ -31,7 +31,7 @@ const authorCell = (a: Author | null): Html =>
   a === null
     ? html`<span class="dim">${LABELS.defaultAuthor}</span>`
     : html`<span class="author ${a.kind}"
-        >${a.kind === "agent" ? AGENT_ICON : HUMAN_ICON}${a.name}</span
+        >${a.kind === "agent" ? AGENT_ICON : isPerson(a) ? HUMAN_ICON : null}${authorName(a)}</span
       >`
 
 const cells = (v: ForceCells) => v.map((x) => html`<td class="n">${x}</td>`)
@@ -340,7 +340,7 @@ export function notes(n: ReportDocument["notes"]): Html | null {
               <td>${r.where}</td>
               <td>
                 ${r.text}
-                ${r.replies.map((x) => html`<br /><span class="dim">${x.author.name}: ${x.text}</span>`)}
+                ${r.replies.map((x) => html`<br /><span class="dim">${authorName(x.author)}: ${x.text}</span>`)}
               </td>
               <td>${authorCell(r.by)}</td>
             </tr>`,

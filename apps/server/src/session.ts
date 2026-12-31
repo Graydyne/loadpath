@@ -84,6 +84,8 @@ export interface SessionOptions {
    * settings). Default: none, so agents read any file and write in the study folder.
    */
   readonly agentFolders?: FolderLimits
+  /** "any": a script's paths are not limited (SessionConfig.scriptFiles). Default: as an agent's. */
+  readonly scriptFiles?: "any"
   /** Folders no agent may read or write. Default: Loadpath's own (loadpathFolders). */
   readonly guardedFolders?: readonly string[]
   /**
@@ -268,6 +270,7 @@ const sessionIn = (
         options.agentFolders ?? NO_FOLDER_LIMITS,
         options.guardedFolders ?? loadpathFolders(),
       ),
+      ...(options.scriptFiles === undefined ? {} : { scriptFiles: options.scriptFiles }),
       samplesDir: resolve(options.samplesDir ?? REPO_SAMPLES),
       recovery:
         options.recoveryDir === undefined || script !== undefined

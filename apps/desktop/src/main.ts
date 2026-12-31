@@ -553,7 +553,8 @@ const run = async (config: LaunchConfig, host: Host) => {
   if (dev || config.screenshot !== null) {
     window.webContents.on("console-message", ({ level, message, sourceId, lineNumber }) => {
       if (level === "warning" || level === "error")
-        log(`renderer ${level}: ${message} (${sourceId}:${lineNumber})`)
+        // A failed socket's message has its whole URL, the window's token included.
+        log(`renderer ${level}: ${message.replaceAll(core.token, "…")} (${sourceId}:${lineNumber})`)
     })
   }
   if (config.screenshot !== null) screenshotAndQuit(window, config.screenshot)

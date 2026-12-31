@@ -40,6 +40,10 @@ export interface ProposedChange {
 /** The number of a history entry's id ("h-12"). */
 const entryNumber = (id: string) => Number(id.slice(2))
 
+/** The number of the entry that set a line of the setup; 0 for one nothing set. */
+const setIn = (line: ProposalSnapshot["intent"][number]) =>
+  line.setBy === null ? 0 : entryNumber(line.setBy.entry)
+
 /**
  * The proposal as a list to approve: exactly one line for each change it counts, and the rest of
  * the setup, which stays as it is. A change is said by the setup lines it sets, or in its own
@@ -50,8 +54,6 @@ export function proposedChanges(
   snap: Pick<StudySnapshot, "history" | "items">,
 ): { readonly changes: readonly ProposedChange[]; readonly rest: readonly string[] } {
   const before = snap.history.length
-  const setIn = (line: ProposalSnapshot["intent"][number]) =>
-    line.setBy === null ? 0 : entryNumber(line.setBy.entry)
   const find = (id: string): ItemSnapshot | undefined =>
     p.items.find((i) => i.id === id) ?? snap.items.find((i) => i.id === id)
   const changes = p.changes.map((said, i): ProposedChange => {

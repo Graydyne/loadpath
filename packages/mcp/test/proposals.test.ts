@@ -62,7 +62,7 @@ describe("study_apply with propose", () => {
     expect(first.text).toMatch(/^still waiting: Proposal p-1 /)
     // The person may be looking at the chat, not the app: the agent is told to say it there.
     expect(first.text).toContain(
-      'Tell them in the chat, in one plain sentence: "Waiting in Loadpath: accept or reject 2 changes."',
+      'Tell them now, in one plain sentence: "Waiting in Loadpath: accept or reject 2 changes."',
     )
     const again = await h.call("study_apply", { commands: COMMANDS, propose: true })
     expect(again.text).toMatch(/^still waiting: Proposal p-1 /)

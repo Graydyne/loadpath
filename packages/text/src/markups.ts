@@ -3,6 +3,7 @@ import {
   type MarkupSnapshot,
   type MarkupsListed,
   anchorWords,
+  authorName,
 } from "@loadpath/contracts"
 
 /*
@@ -15,16 +16,16 @@ const stateText = (state: MarkupSnapshot["state"]): string => {
     case "open":
       return "open"
     case "resolved":
-      return `resolved by ${state.by.name}`
+      return `resolved by ${authorName(state.by)}`
     case "rejected":
-      return `rejected by ${state.by.name}: ${state.reason}`
+      return `rejected by ${authorName(state.by)}: ${state.reason}`
   }
 }
 
 const noteLines = (m: MarkupSnapshot): string[] => [
   `${m.id} (${stateText(m.state)}): ${anchorWords(m.anchor)}`,
-  `  ${m.author.name}: ${m.text}`,
-  ...m.replies.map((r) => `  ${r.author.name}: ${r.text}`),
+  `  ${authorName(m.author)}: ${m.text}`,
+  ...m.replies.map((r) => `  ${authorName(r.author)}: ${r.text}`),
 ]
 
 export const formatMarkups = (listed: MarkupsListed): string => {

@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from "react"
-import { PROPOSAL_REASON_MAX, plural, type Vec3 } from "@loadpath/contracts"
+import { PROPOSAL_REASON_MAX, authorName, plural, type Vec3 } from "@loadpath/contracts"
 import { AgentMark } from "@/components/common/AgentMark"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
@@ -14,6 +14,7 @@ import {
 } from "../../lib/proposal"
 import type { StudySnapshot } from "../../protocol"
 import type { ExecResult } from "../../protocol/rpc"
+import { capitalise } from "@/lib/format"
 import { faceCentre } from "../../lib/study-view"
 import { useUi } from "../../state/ui-store"
 import { Icon } from "../icon"
@@ -48,7 +49,11 @@ function ChangeLine({ change, centre }: { change: ProposedChange; centre: () => 
   const pointAt = useUi((s) => s.pointAt)
   const focusAt = useUi((s) => s.focusAt)
   if (change.faces.length === 0)
-    return <span className="min-w-0 py-0.5 text-pretty">{change.sentence}</span>
+    return (
+      <span className="min-w-0 border border-transparent px-1 py-0.5 text-pretty">
+        {change.sentence}
+      </span>
+    )
   const point = () => pointAt({ item: change.item, faces: change.faces })
   const leave = () => pointAt(null)
   return (
@@ -78,7 +83,11 @@ function ProposalView({
   snap: StudySnapshot
   answer: Parameters<typeof ProposalPanel>[0]["answer"]
 }) {
-  const agent = p.by.name
+  const agent = authorName(p.by)
+  // "command line" is no name: it takes a capital where it starts a line.
+  const starts = p.by.kind === "script" ? capitalise(agent) : agent
+  // Violet is an agent's (DESIGN.md colour roles); a script's marks are neutral.
+  const neutral = p.by.kind === "script"
   const dismiss = useUi((s) => s.dismissProposal)
   const rejecting = useUi((s) => s.rejecting === p.id)
   const askReason = useUi((s) => s.askRejectReason)
@@ -92,15 +101,15 @@ function ProposalView({
 
   const title =
     p.status.state === "pending"
-      ? `${agent} proposes ${plural(changes.length, { one: "change", other: "changes" })}`
+      ? `${starts} proposes ${plural(changes.length, { one: "change", other: "changes" })}`
       : p.status.state === "rejected"
         ? `${p.status.by.name} rejected ${agent}'s proposal`
-        : `${agent}'s proposal was dropped`
+        : `${starts}'s proposal was dropped`
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-proposal={p.status.state}>
       <header className="flex shrink-0 items-start gap-2 px-4 pt-3.5 pb-3">
-        <AgentMark className="mt-0.5" working={p.status.state === "pending"} />
+        <AgentMark className="mt-0.5" neutral={neutral} working={p.status.state === "pending"} />
         <h2 className="min-w-0 flex-1 text-base font-medium">{title}</h2>
       </header>
       <Separator />
@@ -114,7 +123,7 @@ function ProposalView({
               <ul aria-label="Proposed changes" className="flex flex-col gap-1">
                 {changes.map((c) => (
                   <li key={c.entry} className="flex gap-1">
-                    <AgentMark className="mt-1" />
+                    <AgentMark className="mt-1" neutral={neutral} />
                     <ChangeLine change={c} centre={() => faceCentre(snap, c.faces)} />
                   </li>
                 ))}
@@ -139,17 +148,17 @@ function ProposalView({
           ) : p.status.state === "rejected" ? (
             <p className="text-pretty">
               {p.status.reason === null
-                ? `Nothing was applied. ${agent} was told, with no reason given.`
-                : `Nothing was applied. ${agent} was told: “${p.status.reason}”`}
+                ? `Nothing was applied. ${starts} was told, with no reason given.`
+                : `Nothing was applied. ${starts} was told: “${p.status.reason}”`}
             </p>
           ) : (
             <p className="text-pretty">
-              The setup changed before you answered, so nothing was applied. {agent} was told.
+              The setup changed before you answered, so nothing was applied. {starts} was told.
             </p>
           )}
           {rejecting && p.status.state === "pending" ? (
             <Field>
-              <FieldLabel htmlFor={reasonId}>Why? {agent} reads this. Optional.</FieldLabel>
+              <FieldLabel htmlFor={reasonId}>Why? {starts} reads this. Optional.</FieldLabel>
               <Textarea
                 id={reasonId}
                 autoFocus
