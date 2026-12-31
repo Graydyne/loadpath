@@ -117,7 +117,7 @@ export const bondStress = ({
 }
 
 /** The mean edge length of the elements' faces on `nodes`, mm: a bonded face's element size. */
-export const sizeOn = (mesh: VolumeMesh, nodes: readonly number[]): number => {
+const sizeOn = (mesh: VolumeMesh, nodes: readonly number[]): number => {
   const on = new Set(nodes)
   let sum = 0
   let edges = 0
