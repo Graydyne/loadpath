@@ -17,6 +17,7 @@ import {
 import { Result } from "effect"
 import {
   BrowserWindow,
+  type Display,
   Menu,
   app,
   dialog,
@@ -35,6 +36,7 @@ import {
   repairClients,
 } from "./agent-connections.ts"
 import { followPaused, pauseAgents } from "./agent-pause.ts"
+import { createAppWindow } from "./app-window.ts"
 import { ipcMainSide, push } from "./ipc.ts"
 import { type LaunchConfig, agentPortOf, parseLaunch } from "./launch.ts"
 import { commandLineTool } from "./command-line-tool.ts"
@@ -48,7 +50,7 @@ import { followSolves, solving } from "./solves.ts"
 import { keepApart } from "./test-copy.ts"
 import { type UnsavedPrompt, createUnsavedGuard } from "./unsaved.ts"
 import { createMainWindow, hardenSessions, registerAppScheme } from "./window.ts"
-import { followPlace, placeWindow } from "./window-place.ts"
+import { placeWindow } from "./window-place.ts"
 import { electronUpdater, systemClock } from "./updates/electron.ts"
 import { fakeUpdater } from "./updates/fake.ts"
 import { checkDialog } from "./updates/check-dialog.ts"
@@ -84,7 +86,7 @@ const screenshotAndQuit = (window: BrowserWindow, file: string) => {
 const electronPrompt = (parent: () => BrowserWindow | null): UnsavedPrompt => {
   const on = <T>(show: (w: BrowserWindow) => Promise<T>, alone: () => Promise<T>) => {
     const window = parent()
-    return window === null || window.isDestroyed() ? alone() : show(window)
+    return window === null ? alone() : show(window)
   }
   return {
     ask: async (study) => {
@@ -129,6 +131,12 @@ const electronPrompt = (parent: () => BrowserWindow | null): UnsavedPrompt => {
       )
     },
   }
+}
+
+/** The displays there are now, the main one first. */
+const screens = (): [Display, ...Display[]] => {
+  const main = screen.getPrimaryDisplay()
+  return [main, ...screen.getAllDisplays().filter((d) => d.id !== main.id)]
 }
 
 /** Ends the app; any tool process still alive (none, after core.close) dies with it. */
@@ -190,7 +198,7 @@ const run = async (config: LaunchConfig, host: Host) => {
         unsaved,
       }),
     beforeRestart: async () => {
-      savePlace?.()
+      window.savePlace()
       await prefsWritten()
       await keepTabs(core.workspace, restartTabs)
     },
@@ -296,9 +304,7 @@ const run = async (config: LaunchConfig, host: Host) => {
   let menuChecking = false
   const checkFromMenu = async () => {
     // The window in front: the focused one, else the app's window while it is on screen.
-    const front =
-      BrowserWindow.getFocusedWindow() ??
-      (window.isDestroyed() || !window.isVisible() ? null : window)
+    const front = BrowserWindow.getFocusedWindow() ?? onScreen()
     if (front !== null && checksHere.has(front.webContents.id)) {
       push(front.webContents, "updateCheckRequested", undefined)
       return
@@ -320,7 +326,7 @@ const run = async (config: LaunchConfig, host: Host) => {
       cancelId: shown.buttons.length - 1,
       noLink: true,
     }
-    const parent = window.isDestroyed() || !window.isVisible() ? null : window
+    const parent = onScreen()
     const { response } =
       parent === null
         ? await dialog.showMessageBox(options)
@@ -332,7 +338,7 @@ const run = async (config: LaunchConfig, host: Host) => {
         return
       case "install":
         // The title bar's button shows the download from here.
-        if (!window.isDestroyed()) window.show()
+        window.open()
         return updates.download()
       case "restart": {
         const restart = await updates.restart()
@@ -449,24 +455,42 @@ const run = async (config: LaunchConfig, host: Host) => {
   applyMenu()
 
   let closing = false
-  /** Saves where the window is now, if that has changed since the last save. */
-  let savePlace: (() => void) | null = null
-  // It opens where it was last (window-place.ts); the main display comes first.
-  const openWindow = () => {
-    const main = screen.getPrimaryDisplay()
-    const others = screen.getAllDisplays().filter((d) => d.id !== main.id)
-    const opened = createMainWindow(
-      config,
-      prefs.theme,
-      placeWindow(prefs.window, [main, ...others]),
-    )
-    savePlace = followPlace(opened, (place) => {
+  // Closing the window or quitting with unsaved changes asks Save, Don't Save or Cancel first.
+  const unsaved = createUnsavedGuard({
+    sessions: () => core.workspace.kept().map((tab) => tab.session),
+    workDir: config.workDir,
+    prompt: electronPrompt(() => window.current()),
+  })
+  // Quitting (⌘Q, the menu) still quits once answered; only closing the window mid-solve hides it.
+  let quitting = false
+  // It opens where it was last (window-place.ts), the first time and from the Dock.
+  const window = createAppWindow({
+    create: () => createMainWindow(config, prefs.theme, placeWindow(prefs.window, screens())),
+    quitting: () => quitting,
+    solving: () => core.workspace.sessions().some(solving),
+    unsaved,
+    placed: (place) => {
       prefs = { ...prefs, window: place }
       void writePrefs(prefsFile, prefs)
-    })
-    return opened
+    },
+    fullScreenChanged: (w) => push(w.webContents, "fullScreenChanged", w.isFullScreen()),
+  })
+  /** The window while a person can see it. */
+  const onScreen = () => {
+    const w = window.current()
+    return w?.isVisible() === true ? w : null
   }
-  const window = openWindow()
+  if (dev || config.screenshot !== null)
+    app.on("web-contents-created", (_, page) =>
+      page.on("console-message", ({ level, message, sourceId, lineNumber }) => {
+        if (level === "warning" || level === "error")
+          // A failed socket's message has its whole URL, the window's token included.
+          log(
+            `renderer ${level}: ${message.replaceAll(core.token, "…")} (${sourceId}:${lineNumber})`,
+          )
+      }),
+    )
+  const first = window.open()
   nativeTheme.themeSource = prefs.theme
 
   handle("setTheme", (theme) => {
@@ -485,7 +509,7 @@ const run = async (config: LaunchConfig, host: Host) => {
   // Both read the sessions main holds (solves.ts), never the renderer: every tab's.
   let failedUnseen = 0
   followSolves(core.workspace, (ok) => {
-    if (!window.isDestroyed() && window.isFocused() && window.isVisible()) return
+    if (onScreen()?.isFocused() === true) return
     if (!ok) failedUnseen += 1
     app.dock?.setBadge(failedUnseen > 0 ? String(failedUnseen) : "")
     app.dock?.bounce("informational")
@@ -493,12 +517,6 @@ const run = async (config: LaunchConfig, host: Host) => {
   app.on("browser-window-focus", () => {
     failedUnseen = 0
     app.dock?.setBadge("")
-  })
-  // Closing the window or quitting with unsaved changes asks Save, Don't Save or Cancel first.
-  const unsaved = createUnsavedGuard({
-    sessions: () => core.workspace.kept().map((tab) => tab.session),
-    workDir: config.workDir,
-    prompt: electronPrompt(() => (window.isDestroyed() ? null : window)),
   })
   handle("updateGet", () => updates.view())
   handle("updateRestart", () => updates.restart())
@@ -510,11 +528,9 @@ const run = async (config: LaunchConfig, host: Host) => {
     if (here) checksHere.add(event.sender.id)
     else checksHere.delete(event.sender.id)
   })
-  window.webContents.once("did-finish-load", () => updates.start())
+  first.webContents.once("did-finish-load", () => updates.start())
   void reopenTabs(core.workspace, restartTabs, log)
 
-  // Quitting (⌘Q, the menu) still quits once answered; only closing the window mid-solve hides it.
-  let quitting = false
   app.on("before-quit", (event) => {
     if (quitting) return
     if (stopping || !unsaved.needsPrompt()) {
@@ -522,47 +538,26 @@ const run = async (config: LaunchConfig, host: Host) => {
       return
     }
     event.preventDefault()
-    if (!window.isDestroyed() && !window.isVisible()) window.show()
+    // Hidden during a solve: the question hangs on the window, so it comes back.
+    if (window.current() !== null) window.open()
     void unsaved.confirm().then((go) => {
       if (!go) return
       quitting = true
       app.quit()
     })
   })
-  // The page's title bar keeps a gap for the traffic lights, which full screen hides.
   handle(
     "fullScreenGet",
     (_, event) => BrowserWindow.fromWebContents(event.sender)?.isFullScreen() ?? false,
   )
-  const sendFullScreen = () => push(window.webContents, "fullScreenChanged", window.isFullScreen())
-  window.on("enter-full-screen", sendFullScreen)
-  window.on("leave-full-screen", sendFullScreen)
-  window.on("close", (event) => {
-    if (quitting) return
-    if (core.workspace.sessions().some(solving)) {
-      event.preventDefault()
-      window.hide()
-      return
-    }
-    if (!unsaved.needsPrompt()) return
-    event.preventDefault()
-    // Answered: needsPrompt is false now (saved, or these changes let go), so this close goes.
-    void unsaved.confirm().then((go) => {
-      if (go) window.close()
-    })
-  })
-  if (dev || config.screenshot !== null) {
-    window.webContents.on("console-message", ({ level, message, sourceId, lineNumber }) => {
-      if (level === "warning" || level === "error")
-        // A failed socket's message has its whole URL, the window's token included.
-        log(`renderer ${level}: ${message.replaceAll(core.token, "…")} (${sourceId}:${lineNumber})`)
-    })
-  }
-  if (config.screenshot !== null) screenshotAndQuit(window, config.screenshot)
+  if (config.screenshot !== null) screenshotAndQuit(first, config.screenshot)
 
-  app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) openWindow()
-    else if (!window.isDestroyed() && !window.isVisible()) window.show()
+  app.on("activate", () => void window.open())
+  // Loadpath started again while it runs: its window comes to the front, hidden or not.
+  app.on("second-instance", () => {
+    const w = window.open()
+    if (w.isMinimized()) w.restore()
+    w.focus()
   })
   app.on("window-all-closed", () => {
     if (os.name !== "darwin" || config.screenshot !== null) app.quit()
@@ -572,7 +567,7 @@ const run = async (config: LaunchConfig, host: Host) => {
     closing = true
     event.preventDefault()
     // Saved changes delete the recovery copy; unanswered ones (a signal) keep it for next launch.
-    savePlace?.()
+    window.savePlace()
     void Promise.all([prefsWritten(), ...core.workspace.sessions().map((s) => s.recovery.flush())])
       .catch(() => undefined)
       .then(() => core.close())
@@ -610,12 +605,6 @@ const main = (host: Host): Promise<number> => {
     app.quit()
     return running
   }
-  app.on("second-instance", () => {
-    const [window] = BrowserWindow.getAllWindows()
-    if (window === undefined) return
-    if (window.isMinimized()) window.restore()
-    window.focus()
-  })
   app.enableSandbox()
   keepCoveredWindowLive(app)
   registerAppScheme()
