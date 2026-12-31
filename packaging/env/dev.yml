@@ -1,0 +1,23 @@
+# The native tools a checkout runs, for development and CI (scripts/setup-tools.sh installs them into
+# .tools/env). packaging/src/lock.ts solves this spec into env/locks/dev-<platform>.txt. The solver,
+# the mesher and the libraries that decide their numbers are the installers' builds
+# (packaging/test/lock.test.ts), so the tests and the benchmarks run on what ships.
+name: loadpath-dev
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - calculix=2.24
+  - gmsh=4.15.2
+  - python-gmsh=4.15.2
+  - occt=8.0.2=novtk*
+  - numpy
+  - libopenblas=0.3.34
+  - libblas=*=*openblas
+  # packages/viewport/scripts/gen-font.py rasterises the headless font atlases with these: another
+  # version changes the committed pixels.
+  - pillow=13.0.0
+  - freetype=2.15.0
+  - fonttools=4.69.1
+  # Reads the exported results back in apps/server/test/results-export.test.ts.
+  - vtk-base

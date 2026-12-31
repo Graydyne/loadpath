@@ -15,6 +15,7 @@ import { Schema } from "effect"
 const PINS = Schema.decodeSync(
   Schema.fromJsonString(
     Schema.Struct({
+      tolerance: Schema.Struct({ relative: Schema.Finite }),
       samples: Schema.Array(
         Schema.Struct({
           sample: Schema.String,
@@ -32,6 +33,10 @@ const PINS = Schema.decodeSync(
   ),
 )
 const bracket = PINS.samples.find((s) => s.sample === "l-bracket")
+
+/** How far a value is from its pin, as a share of the pin. */
+const off = (value: number | null, pin: number | undefined) =>
+  Math.abs((value ?? NaN) / (pin ?? NaN) - 1)
 
 let summary: StaticSummary
 beforeAll(async () => {
@@ -59,8 +64,12 @@ describe("the L-bracket's singular regions", () => {
     for (const s of summary.singularities) expect(summary.verdict.detail).not.toContain(s.region)
   })
 
+  // Within the pins' own cross-platform tolerance: Linux x64 meshes the part a little differently
+  // and reads 4.4157 (docs/RESULTS-METHOD.md, Ties). The Mac's digits are held, far tighter, by its
+  // frozen values (benchmarks/test/sample-verdicts.test.ts).
   it("keeps its pinned verdict", () => {
-    expect(summary.peaks.safetyFactor.min).toBeCloseTo(bracket?.safetyFactor ?? 0, 4)
-    expect(summary.peaks.vonMises.value).toBeCloseTo(bracket?.vonMises ?? 0, 3)
+    const { relative } = PINS.tolerance
+    expect(off(summary.peaks.safetyFactor.min, bracket?.safetyFactor)).toBeLessThan(relative)
+    expect(off(summary.peaks.vonMises.value, bracket?.vonMises)).toBeLessThan(relative)
   })
 })

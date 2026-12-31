@@ -1,9 +1,24 @@
+# The checks on GitHub's machines: format, lint, unused code and types once; the tests on macOS arm64
+# and Linux x64; the verification benchmarks on both when asked.
+#
+# Started by hand only (Actions > CI > Run workflow): the founder decided on no CI of its own for
+# now (spec 42). To have it check every pull request and every push to main, add under "on:":
+#   push:
+#     branches: [main]
+#   pull_request:
+# Never pull_request_target: it would run a stranger's code with this repository's rights.
+#
+# It uses no secrets, and its token can only read the code.
+
 name: CI
 
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
+    inputs:
+      benchmarks:
+        description: "Run the verification benchmarks too (hours)"
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -13,76 +28,78 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
-    name: Check and verify (${{ matrix.os }})
+  static:
+    name: Format, lint and types
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/packages
+      - run: bun run fmt:check
+      - run: bun run lint
+      - run: bun run knip
+      - run: bun run typecheck
+
+  test:
+    name: Tests (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-latest
-            micromamba: linux-64
-          - os: macos-latest
-            micromamba: osx-arm64
+        os: [ubuntu-26.04, macos-26]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v6
-
-      # Native tools (CalculiX, Gmsh + Python API) live in .tools/env, built by
-      # scripts/setup-tools.sh. The conda env is cached; it only rebuilds when that script changes.
-      - name: Restore native tools
-        id: tools
-        uses: actions/cache@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: .tools/env
-          key: tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/setup-tools.sh') }}
-
-      - name: Install micromamba and the native tools
-        if: steps.tools.outputs.cache-hit != 'true'
+          persist-credentials: false
+      - uses: ./.github/actions/native-tools
+      - uses: ./.github/actions/packages
+      # Every signed-in Linux user has this folder, and Loadpath keeps its socket there when the
+      # study folder's path is too long for one. A runner's user may not have signed in.
+      - name: Make sure the user has a private runtime folder
+        if: runner.os == 'Linux'
         run: |
-          mkdir -p "$RUNNER_TEMP/micromamba"
-          curl -Ls "https://micro.mamba.pm/api/micromamba/${{ matrix.micromamba }}/latest" \
-            | tar -xj -C "$RUNNER_TEMP/micromamba" bin/micromamba
-          export PATH="$RUNNER_TEMP/micromamba/bin:$PATH"
-          export MAMBA_ROOT_PREFIX="$RUNNER_TEMP/mamba-root"
-          scripts/setup-tools.sh
-
-      - name: Check the native tools
-        run: |
-          .tools/env/bin/ccx -v | head -2
-          .tools/env/bin/python -c "import gmsh; print('gmsh', gmsh.__version__)"
-
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: package.json # "packageManager"
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "24"
-
-      - run: bun run ci:install
-      - run: bun run fmt:check
-      - run: bun run lint
-      - run: bun run typecheck
+          dir="/run/user/$(id -u)"
+          [ -d "$dir" ] || sudo install -d -m 700 -o "$(id -u)" -g "$(id -g)" "$dir"
       - run: bun run test
 
-      # CalculiX's own test suite (tier 3 references), downloaded by `bun run bench` and pinned by
-      # SHA-256 in benchmarks/src/calculix-tests.ts; cached so CI does not fetch it every run.
+  # Every case through the product path at two mesh sizes (convergence), the samples' verdicts, and
+  # tier 3: the CalculiX cross-checks, CalculiX's own test decks and the cases built from them.
+  # macOS arm64 is also held to its frozen values; Linux x64 has none yet, so only to the references
+  # (benchmarks/README.md).
+  benchmarks:
+    name: Benchmarks (${{ matrix.os }})
+    if: inputs.benchmarks
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-26.04, macos-26]
+    runs-on: ${{ matrix.os }}
+    # GitHub stops a job at 360 minutes; ending first leaves time to upload the report.
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/native-tools
+      - uses: ./.github/actions/packages
+
+      # Downloaded by `bun run bench` and checked against the SHA-256 in calculix-tests.ts.
       - name: Cache the CalculiX test suite
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: benchmarks/runs/calculix-tests
           key: calculix-tests-${{ hashFiles('benchmarks/src/calculix-tests.ts') }}
 
-      # Full verification suite (M16): every case through the product path at two mesh sizes
-      # (convergence), plus tier 3: the CalculiX cross-checks, CalculiX's own test decks and the
-      # cases built from them. Fails the job if a tier 1 or tier 3 check fails.
-      - name: Benchmark suite
-        run: bun run bench --convergence --concurrency 2
+      # One case at a time: a runner has 3 or 4 cores, and the Mac 7 GB of memory.
+      - run: bun run bench --convergence --concurrency 1
 
       - name: Upload the verification report
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: verification-report-${{ matrix.os }}
           path: |

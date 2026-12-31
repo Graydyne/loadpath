@@ -5,7 +5,7 @@ import { type CrossCheckResult, crossCheck } from "./crosscheck.ts"
 import type { Reference } from "./formulas.ts"
 import { GRADE_MEANING, type Grade, gradeOf } from "./grade.ts"
 import { type Drift, type FrozenView, judgeDrift } from "./frozen.ts"
-import { type MeshRun, frozenQuantities, meshSlug, runCase } from "./run.ts"
+import { type CheckResult, type MeshRun, frozenQuantities, meshSlug, runCase } from "./run.ts"
 
 /*
  * A suite run: every case at its mesh sizes, in parallel up to a limit, judged against the PRD's
@@ -237,23 +237,32 @@ export const judgeKnownFailure = (
   return { outcome: { ...declared, measured, holds }, reasons }
 }
 
-const convergenceOf = (runs: readonly MeshRun[]): ConvergenceRow[] | null => {
+/** A quantity on the two meshes; for a check along a path, the point that changed most. */
+const changeOf = (id: string, coarse: CheckResult | undefined, fine: CheckResult): ConvergenceRow =>
+  frozenQuantities([fine])
+    .map((f, i): ConvergenceRow => {
+      const c = coarse === undefined ? null : (frozenQuantities([coarse])[i]?.value ?? null)
+      return {
+        id,
+        coarse: c,
+        fine: f.value,
+        change: c === null || f.value === null ? null : (f.value - c) / Math.abs(f.value),
+      }
+    })
+    .reduce((most, row) => (Math.abs(row.change ?? 0) > Math.abs(most.change ?? 0) ? row : most))
+
+/** Each check on the last two meshes. */
+export const convergenceOf = (runs: readonly MeshRun[]): ConvergenceRow[] | null => {
   const fine = runs[runs.length - 1]
   const coarse = runs[runs.length - 2]
   if (fine === undefined || coarse === undefined) return null
-  return fine.checks.map((f) => {
-    const c = coarse.checks.find((x) => x.id === f.id)
-    const coarseValue = c?.computed ?? null
-    return {
-      id: f.id,
-      coarse: coarseValue,
-      fine: f.computed,
-      change:
-        coarseValue === null || f.computed === null
-          ? null
-          : (f.computed - coarseValue) / Math.abs(f.computed),
-    }
-  })
+  return fine.checks.map((f) =>
+    changeOf(
+      f.id,
+      coarse.checks.find((c) => c.id === f.id),
+      f,
+    ),
+  )
 }
 
 const runSupported = async (

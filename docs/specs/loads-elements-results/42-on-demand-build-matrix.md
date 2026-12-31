@@ -50,6 +50,9 @@ a `platforms` input (default: all) and a `sign` input (default false). The jobs 
 `release.ts` so local and hosted builds are the same code. The workflow header's "STATUS: a
 sketch" note is replaced by the date and result of each platform's last real run.
 
+`.github/workflows/ci.yml` (the checks, the tests and, when asked, the benchmarks) starts by hand
+too. Its header has the lines that would make it run on every push and pull request.
+
 ## 6. Solver deck
 
 None.

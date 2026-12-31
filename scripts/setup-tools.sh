@@ -23,13 +23,17 @@ if ! command -v micromamba >/dev/null; then
   echo "micromamba is required: https://mamba.readthedocs.io (brew install micromamba)" >&2
   exit 1
 fi
-# Pillow, FreeType and fontTools are pinned because packages/viewport/scripts/gen-font.py
-# rasterises the headless font atlases with them: another version changes the committed pixels.
-micromamba create -y -p .tools/env -c conda-forge python=3.12 calculix gmsh python-gmsh \
-  pillow=13.0.0 freetype=2.15.0 fonttools=4.69.1
-.tools/env/bin/ccx -v | head -2
-.tools/env/bin/python -c "import gmsh; print('gmsh', gmsh.__version__)"
+# The exact packages of packaging/env/dev.yml, which hold the solver and mesher the installers ship.
+case "$(uname -s)-$(uname -m)" in
+  Darwin-arm64) packages=packaging/env/locks/dev-osx-arm64.txt ;;
+  Darwin-x86_64) packages=packaging/env/locks/dev-osx-64.txt ;;
+  Linux-x86_64) packages=packaging/env/locks/dev-linux-64.txt ;;
+  # No installer is made for this platform, so nothing is locked for it: solve the spec.
+  *) packages=packaging/env/dev.yml ;;
+esac
+micromamba create -y -p "$PWD/.tools/env" --file "$packages"
 
 if $with_pastix; then
   scripts/build-ccx-pastix.sh
 fi
+scripts/check-tools.sh

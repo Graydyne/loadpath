@@ -9,8 +9,13 @@ import { stripComments, walk } from "./source-scan"
 
 const ROOT = join(import.meta.dirname, "..")
 const CODE = /\.(ts|tsx|mts|js|mjs)$/
-/** The lookup itself, its tests (which build fake checkouts) and this file's own examples. */
-const ALLOWED = ["packaging/src/checkout.ts", "packages/tools/test/", "test/no-tools-path.test.ts"]
+/** The lookup itself, tests that build fake checkouts, and this file's own examples. */
+const ALLOWED = [
+  "packaging/src/checkout.ts",
+  "packages/tools/test/",
+  "test/no-tools-path.test.ts",
+  "test/setup-tools.test.ts",
+]
 
 const HAND_BUILT = [/join\([^)\n]*["'`]\.tools["'`]/, /["'`/][^"'`\s]*\.tools\//]
 

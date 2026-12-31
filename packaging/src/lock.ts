@@ -2,9 +2,10 @@
  * Solve each conda environment spec in packaging/env for every platform it is built on, into an
  * explicit lock file:
  *
- *   node packaging/src/lock.ts [--env tools|ccx-pastix|ccx-pastix-build] [osx-arm64 ...]
+ *   node packaging/src/lock.ts [--env tools|dev|ccx-pastix|ccx-pastix-build] [osx-arm64 ...]
  *
  * - environment.yml -> locks/<platform>.txt: the tools bundle (every platform).
+ * - dev.yml -> locks/dev-<platform>.txt: the tools a checkout runs (scripts/setup-tools.sh).
  * - ccx-pastix.yml, ccx-pastix-build.yml -> locks/ccx-pastix[-build]-<platform>.txt: the
  *   libraries and compilers of the PaStiX CalculiX (the platforms solvers.ts ships it on). Its
  *   libraries are bundled next to the tools env's, and a library both ship must be one build
@@ -31,7 +32,10 @@ export interface SolvedPackage {
 
 export const ENV_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "env")
 
-export type EnvName = "tools" | "ccx-pastix" | "ccx-pastix-build"
+/** Where a checkout runs: every platform but Windows (setup-tools.sh is a Unix script). */
+export const DEV_PLATFORMS = PLATFORMS.filter((p) => p !== "win-64")
+
+export type EnvName = "tools" | "dev" | "ccx-pastix" | "ccx-pastix-build"
 
 /** An environment spec in packaging/env, the platforms it is locked for, and its lock's name. */
 interface EnvSpec {
@@ -44,6 +48,11 @@ interface EnvSpec {
 
 export const ENVS: { readonly [K in EnvName]: EnvSpec } = {
   tools: { spec: "environment.yml", platforms: PLATFORMS, lock: (p) => `${p}.txt` },
+  dev: {
+    spec: "dev.yml",
+    platforms: DEV_PLATFORMS,
+    lock: (p) => `dev-${p}.txt`,
+  },
   "ccx-pastix": {
     spec: "ccx-pastix.yml",
     platforms: PASTIX_SOURCE_PLATFORMS,
