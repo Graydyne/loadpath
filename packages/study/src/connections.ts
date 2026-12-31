@@ -290,7 +290,9 @@ export const connectionWords = (
  * what to set if a joint can open or slip. Contact is offered only where the study can solve it.
  */
 export const gluedNotes = (study: Study, geometry: LoadedGeometry): readonly string[] => {
-  const glued = connectionsOf(study, geometry).filter((c) => c.item === null && c.kind === "bonded")
+  const glued = connectionsOf(study, geometry).filter(
+    (c) => c.item === null && c.kind !== null && CONTACT_STUDY[c.kind].joins,
+  )
   if (glued.length === 0) return []
   const pairs = glued.map((c) => c.between.join(" and ")).join("; ")
   const said =
