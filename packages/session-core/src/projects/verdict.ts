@@ -1,5 +1,5 @@
 import { type ProjectVerdict, staticResultsOf } from "@loadpath/contracts"
-import type { Study } from "@loadpath/study"
+import { type Study, needsItsPart } from "@loadpath/study"
 import { keptRunBrief } from "../kept-results.ts"
 import { setupKey } from "../last-run.ts"
 
@@ -20,6 +20,8 @@ export const projectVerdict = (study: Study, resultsText: string | null): Projec
     study.geometry.status !== "none" &&
     brief.study.geometry.source.sha256 === study.geometry.source.sha256 &&
     setupKey(brief.study) === setupKey(study)
+  if (current && needsItsPart(brief.summary))
+    return { state: "unopened", finishedAt: brief.finishedAt }
   return {
     state: current ? "current" : "stale",
     outcome: brief.summary.verdict.outcome,

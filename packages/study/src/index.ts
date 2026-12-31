@@ -172,7 +172,7 @@ export {
   type PlasticVerdictInput,
   strainText,
 } from "./verdict"
-export { judgedAgain } from "./older-motion"
+export { judgedAgain, needsItsPart } from "./older-motion"
 export { SAFETY_FACTOR_CAP, safetyFactorOf } from "./safety-factor"
 export { type ResponseInput, responseNotes } from "./response-notes"
 export { type ModalVerdict, modalVerdictOf, modePairs } from "./analysis/modal"

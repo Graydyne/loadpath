@@ -195,7 +195,7 @@ export const keptRunBrief = (
   const summary = Schema.decodeUnknownOption(ResultSummarySchema)(doc.value.summary)
   const study = parseStudy(doc.value.study)
   if (summary._tag === "None" || Result.isFailure(study)) return null
-  // The part is not loaded here, so a run that never said how far it moves shows no verdict.
+  // The part is not loaded here, so a run that never said how far it moves waits for it.
   return {
     summary: judgedAgain(summary.value, {
       analysis: study.success.analysis,

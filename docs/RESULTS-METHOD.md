@@ -495,7 +495,8 @@ A red badge means a quality check failed, so its numbers say nothing for the par
 - **A mesh study** that finds a number diverging takes a pass back; one that settles returns it.
 - **Results kept by an older Loadpath** are judged this way when they are read, in the app and in
   the projects list. The saved file is left as it is. The projects list does not load the part, so
-  a run that never kept how far it moves shows no verdict there until it is run again.
+  a run that never kept how far it moves says "Open to see the verdict" there. Opening it works
+  the verdict out, with no new run.
 
 Every study type ends in `concluded` (`packages/study/src/verdict.ts`), which gives out the verdict
 and the badge together.

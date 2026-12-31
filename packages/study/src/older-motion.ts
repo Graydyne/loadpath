@@ -11,6 +11,8 @@ import {
   smallMotion,
 } from "@loadpath/contracts"
 import { dutyOf } from "./fatigue/evaluate"
+import { verdictBeforeStudy } from "./mesh-study"
+import { unjudged } from "./standards"
 import { VERDICT_PASS, passingVerdict, trustedVerdict } from "./verdict"
 
 /*
@@ -87,8 +89,29 @@ const withMotion = (summary: ResultSummary, solved: SolvedPart): ResultSummary =
   }
 }
 
+/** The standards' record of the verdict before them, judged by the badge it had then. */
+const trustedBefore = (summary: ResultSummary): Pick<ResultSummary, "standards"> => {
+  const { verdict, quality, standards } = summary
+  if (standards?.state !== "applied") return {}
+  const { before } = standards
+  const { outcome, headline, pass, notes } = trustedVerdict(
+    { ...verdict, ...before },
+    { ...quality, badge: before.badge },
+  )
+  return { standards: { ...standards, before: { ...before, outcome, headline, pass, notes } } }
+}
+
 /** A kept summary as this Loadpath would say it. Every reader of kept runs goes through here. */
 export const judgedAgain = (summary: ResultSummary, solved: SolvedPart): ResultSummary => {
-  const kept = withMotion(summary, solved)
-  return { ...kept, verdict: trustedVerdict(kept.verdict, kept.quality) }
+  const moved = withMotion(summary, solved)
+  return {
+    ...moved,
+    ...trustedBefore(moved),
+    ...verdictBeforeStudy(unjudged(moved)),
+    verdict: trustedVerdict(moved.verdict, moved.quality),
+  }
 }
+
+/** Whether a kept run's verdict waits only for its part, to say how far it moved. */
+export const needsItsPart = ({ verdict, quality }: ResultSummary): boolean =>
+  verdict.headline === UNKNOWN_MOTION && quality.badge !== "red"

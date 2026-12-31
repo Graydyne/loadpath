@@ -5,7 +5,7 @@ import {
   formatFactor,
 } from "@loadpath/contracts"
 import { formatMeshStudy, leadQuantity, meshBandSentence } from "@loadpath/text"
-import { badgeOf, concluded } from "./verdict"
+import { badgeOf, concluded, trustedVerdict } from "./verdict"
 
 /*
  * A mesh study's place in a static summary (spec 33 §5): the `meshIndependence` check, the band
@@ -81,6 +81,19 @@ const withoutMeshStudy = (summary: StaticSummary): StaticSummary => {
     },
     quality: { badge: badgeOf(checks), checks },
   }
+}
+
+/**
+ * An older Loadpath's run whose mesh study left it red, with the verdict it had before that study:
+ * the next study starts from it, as it does for a run of this one.
+ */
+export const verdictBeforeStudy = (
+  summary: ResultSummary,
+): Pick<StaticSummary, "beforeMeshStudy"> => {
+  if (summary.analysis !== "static" || summary.meshStudy === undefined) return {}
+  if (summary.beforeMeshStudy !== undefined || summary.quality.badge !== "red") return {}
+  const before = withoutMeshStudy(summary)
+  return { beforeMeshStudy: trustedVerdict(before.verdict, before.quality) }
 }
 
 /**

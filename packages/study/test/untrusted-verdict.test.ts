@@ -13,6 +13,7 @@ import {
   concluded,
   judgedAgain,
   meshStudyOf,
+  unjudged,
   withMeshStudy,
 } from "../src/index"
 import { bracketStudy } from "./helpers"
@@ -32,6 +33,8 @@ const FAILED: Check = {
   message: "The safety factor went from 3.63 to 3.17 on a finer mesh.",
 }
 const WARNED: Check = { id: "singularity", status: "warn", message: "One corner is excluded." }
+
+const STAMP = { name: "Example", version: "1", fingerprint: "0" }
 
 const HEADLINE = "Holds: safety factor 3.17 against a target of 2."
 const said = (outcome: Outcome, headline = HEADLINE): ResultSummary["verdict"] => ({
@@ -127,6 +130,40 @@ describe("a run kept by an older Loadpath", () => {
       outcome: "unchecked",
       headline: UNTRUSTED_HEADLINE,
     })
+  })
+
+  it("gets its pass back when a new mesh study settles", () => {
+    // As an older Loadpath left it: a diverged study, and "Holds" beside its red badge.
+    const { beforeMeshStudy: _, ...diverged } = withMeshStudy(solved, DIVERGING, false)
+    const kept: StaticSummary = { ...diverged, verdict: solved.verdict }
+    const opened = again(kept)
+    expect(opened.verdict.headline).toBe(UNTRUSTED_HEADLINE)
+    if (opened.analysis !== "static") throw new Error("expected a static run")
+    const settled = withMeshStudy(solved, SETTLED, false)
+    expect(withMeshStudy(opened, SETTLED, false)).toEqual(settled)
+    // Saved by this Loadpath and opened once more, it still can.
+    const reopened = again(opened)
+    expect(reopened).toEqual(opened)
+  })
+
+  it("does not say it holds again when the company standards are judged afresh", () => {
+    const deviation = "PLA is not allowed by the company standards."
+    const kept: ResultSummary = {
+      ...solved,
+      quality: red,
+      verdict: said("belowStandard", "Holds, below company standard: safety factor 3.17."),
+      standards: {
+        state: "applied",
+        stamp: STAMP,
+        deviations: [deviation],
+        blocking: [deviation],
+        before: { ...said("holds"), status: "warning", badge: "red" },
+      },
+    }
+    const opened = again(kept)
+    expect(opened.verdict.headline).toBe(UNTRUSTED_HEADLINE)
+    expect(opened.standards).toMatchObject({ deviations: [deviation] })
+    expect(unjudged(opened).verdict).toMatchObject({ pass: null, headline: UNTRUSTED_HEADLINE })
   })
 
   it("reads as it did when it is amber", () => {

@@ -324,7 +324,7 @@ describe("projects", () => {
       outcome: "holds",
     })
     const sf =
-      solved.state === "ok" && solved.verdict.state !== "unsolved"
+      solved.state === "ok" && solved.verdict.state === "current"
         ? solved.verdict.safetyFactor
         : null
     expect(sf).toBeGreaterThan(2)
@@ -340,6 +340,18 @@ describe("projects", () => {
     writeFileSync(document, JSON.stringify(kept))
     const red = one(await list(lib), "Bracket")
     expect(red.state === "ok" && red.verdict).toMatchObject({ outcome: "unchecked" })
+    // Kept before motion was judged: only its part can say, and the list does not load it.
+    const older = JSON.parse(asWritten)
+    delete older.summary.verdict.motion
+    const shown = async (verdict: object) => {
+      writeFileSync(document, JSON.stringify({ ...older, summary: { ...older.summary, verdict } }))
+      const view = one(await list(lib), "Bracket")
+      return view.state === "ok" ? view.verdict : null
+    }
+    expect(await shown(older.summary.verdict)).toMatchObject({ state: "unopened" })
+    // A failure needs no motion to stand.
+    const failing = { ...older.summary.verdict, outcome: "fails", pass: false }
+    expect(await shown(failing)).toMatchObject({ state: "current", outcome: "fails" })
     writeFileSync(document, asWritten)
 
     await run(lib, { cmd: "study.set", targetSafetyFactor: 3 })

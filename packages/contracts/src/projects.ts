@@ -13,7 +13,9 @@ import { VERDICT_OUTCOMES, type VerdictOutcome } from "./results"
  * What the last run says, read from the results kept beside the study, never solved for:
  * - "unsolved": no results kept (never run, or they could not be read);
  * - "current": the kept run solved the study as it is saved now;
- * - "stale": the study changed after its last run.
+ * - "stale": the study changed after its last run;
+ * - "unopened": current, but an older Loadpath kept it without how far the part moves. Opening the
+ *   study works that out from the part, which this list does not load.
  */
 export const ProjectVerdictSchema = Schema.Union([
   Schema.Struct({ state: Schema.Literal("unsolved") }),
@@ -24,6 +26,7 @@ export const ProjectVerdictSchema = Schema.Union([
     safetyFactor: Schema.NullOr(Schema.Finite),
     finishedAt: Schema.String,
   }),
+  Schema.Struct({ state: Schema.Literal("unopened"), finishedAt: Schema.String }),
 ]).annotate({ identifier: "ProjectVerdict" })
 export type ProjectVerdict = typeof ProjectVerdictSchema.Type
 
@@ -42,6 +45,7 @@ const OUTCOME_WORD: Readonly<Record<VerdictOutcome, string | null>> = {
 export const projectVerdictText = (verdict: ProjectVerdict): string => {
   if (verdict.state === "unsolved") return "Not solved yet"
   if (verdict.state === "stale") return "Needs a re-run"
+  if (verdict.state === "unopened") return "Open to see the verdict"
   const word = OUTCOME_WORD[verdict.outcome]
   if (word === null)
     return verdict.outcome === "refused" ? "No trusted result" : "Solved, no verdict"

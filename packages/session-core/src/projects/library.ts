@@ -245,7 +245,7 @@ export const makeLibrary = (config: LibraryConfig): Library => {
         ? null
         : path.resolve(path.dirname(study), studyValue.geometry.source.path)
     const stamp = hash(
-      `${setupKey(studyValue)}|${verdict.state === "current" ? verdict.finishedAt : "setup"}`,
+      `${setupKey(studyValue)}|${verdict.state === "current" || verdict.state === "unopened" ? verdict.finishedAt : "setup"}`,
     )
     return {
       size: stat.size,
