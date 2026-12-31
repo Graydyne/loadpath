@@ -54,11 +54,10 @@ import {
   assessSpots,
   elementSizeAround,
   featureAnchors,
-  findHotSpots,
   nodeDensity,
   planCheck,
+  spotsToCheck,
   trustedMask,
-  trustedPeakSpots,
   withoutWeakest,
 } from "./singularity.ts"
 import { type MeshCache, meshCacheKey, meshingError } from "./mesh-preview.ts"
@@ -488,7 +487,7 @@ const solveMeshed = async (
 
 /**
  * Mesh for the singularity check within the re-solve's node budget: the estimate in `planCheck`
- * picks the spots, and if the real mesh still comes out too large the weakest spot is dropped
+ * picks the spots, and if the real mesh still comes out too large the weakest are dropped
  * and the part re-meshed. Null mesh when no spot fits.
  */
 const meshCheck = async (
@@ -606,7 +605,7 @@ export const runStatic = async (
   const anchors = featureAnchors(first.success.mesh, input.ready.geometry, boundary)
   const exclusionOf = exclusionDistances(input.ready.geometry)
   const firstField = hotField(first.success)
-  const hot = findHotSpots(
+  const spots = spotsToCheck(
     first.success.mesh,
     firstField,
     plan.globalSize,
@@ -614,12 +613,6 @@ export const runStatic = async (
     input.ready.geometry,
     exclusionOf,
   )
-  // Every place the verdict may be read is refined too, so the check compares that number.
-  const peakSpots =
-    hot.length === 0
-      ? []
-      : trustedPeakSpots(first.success.mesh, firstField, hot, anchors, exclusionOf, plan.globalSize)
-  const spots = [...hot, ...peakSpots]
   let final = first.success
   let finalOf = { plan, meshed: firstMeshed.success, solved: first.success }
   let finalBasis: MeshBasis = basisOf(plan, first.success.curvatureFloor)

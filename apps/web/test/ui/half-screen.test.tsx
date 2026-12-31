@@ -9,6 +9,7 @@ import { TooltipProvider } from "../../src/components/ui/tooltip"
 import { fakeBridge, TrafficLights } from "../../src/gallery/areas/chrome"
 import { checkDesignRules } from "../../src/gallery/design-rules"
 import { mockStudy } from "../../src/gallery/seed"
+import { FOCUS_MS } from "../../src/lib/camera-focus"
 import { BESIDE_MIN_WIDTH, isCompact } from "../../src/lib/panels"
 import { refresh, useSession } from "../../src/state/session-store"
 import { useDesktop } from "../../src/state/desktop-store"
@@ -141,10 +142,10 @@ async function loadArrows(): Promise<{ readonly count: number; readonly x: numbe
   let sum = 0
   for (let y = 0; y < window.innerHeight; y += 2)
     for (let x = 0; x < window.innerWidth; x += 2) {
-      if (document.elementFromPoint(x, y)?.tagName !== "CANVAS") continue
       const i = (Math.round(y * k) * image.width + Math.round(x * k)) * 4
       const [r = 0, g = 0, b = 0] = [px[i], px[i + 1], px[i + 2]]
-      if (r - g > 25 && b - g > 25) {
+      // Asked last, of the few magenta pixels: of every pixel it took seconds on a slow machine.
+      if (r - g > 25 && b - g > 25 && document.elementFromPoint(x, y)?.tagName === "CANVAS") {
         count += 1
         sum += x
       }
@@ -227,10 +228,22 @@ describe("the study tree across widths", () => {
   })
 })
 
-/** Where the arrows are once the camera has landed (its move takes 700 ms). */
-const settledX = async () => {
-  await new Promise((ok) => setTimeout(ok, 1200))
-  return (await loadArrows()).x
+/** Where the arrows are once the camera has landed: two looks in a row find them in one place. */
+const landedX = async () => {
+  let before = NaN
+  let x = NaN
+  await expect
+    .poll(
+      async () => {
+        before = x
+        const arrows = await loadArrows()
+        x = arrows.count === 0 ? NaN : arrows.x
+        return Math.abs(x - before)
+      },
+      { interval: FOCUS_MS / 3, timeout: 10_000 },
+    )
+    .toBeLessThan(1)
+  return x
 }
 
 describe("the view in a compact window", () => {
@@ -244,14 +257,19 @@ describe("the view in a compact window", () => {
 
   it("moves the part clear of a panel that opens, but never a view the person set", async () => {
     await mountAt([735, 850], {})
-    const alone = await settledX()
+    const alone = await landedX()
     useUi.getState().openEditor({ kind: "material" })
-    const beside = await settledX()
-    expect(beside).toBeLessThan(alone - 50)
+    await expect
+      .poll(async () => (await loadArrows()).x, { timeout: 5000 })
+      .toBeLessThan(alone - 50)
+    const beside = await landedX()
     // As a drag, the wheel or a view key report it.
     useUi.getState().touchCamera()
     useUi.getState().closeEditor()
-    expect(Math.abs((await settledX()) - beside)).toBeLessThan(5)
+    await settled()
+    // Nothing says a move did not start, so this waits as long as one takes.
+    await new Promise((ok) => setTimeout(ok, FOCUS_MS))
+    expect(Math.abs((await landedX()) - beside)).toBeLessThan(5)
   })
 })
 

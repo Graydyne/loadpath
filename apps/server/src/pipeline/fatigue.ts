@@ -11,6 +11,7 @@ import {
 import { readyMaterials } from "@loadpath/session-core"
 import {
   badgeOf,
+  gluedNotes,
   curveUse,
   curveTest,
   damageField,
@@ -245,6 +246,7 @@ export const runFatigue = async (
   })
   const notes = [
     ...said.notes,
+    ...gluedNotes(ready.study, ready.geometry),
     ...verdict.notes,
     ...fatigueNotes({
       material: m,

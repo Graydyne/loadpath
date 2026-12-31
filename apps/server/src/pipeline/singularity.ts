@@ -20,6 +20,7 @@ import type { ExclusionOf } from "./exclusion.ts"
 import { type Extreme, spanOver, surfaceNodes } from "./extremes.ts"
 import type { MeshPlan } from "./request.ts"
 import { distanceToNodes, facesNear, nodeAt, sharedNodes } from "./regions.ts"
+import { type SettledField, comparePlaces, settle, strongestFirst } from "./settled.ts"
 
 /*
  * Singularity detection (contract: "Results and quality"). After the main solve:
@@ -335,24 +336,24 @@ const refinementFaces = (
  * and once a spot sits on a sharp edge or boundary no other spot is taken in its zone, so one long
  * singular edge cannot use up every slot and hide another hot spot. A spot's cause is the feature
  * it sits on; a spot only near a feature has none, and leaves the feature to a spot on it.
- * Past MAX_SPOTS or the floor, a spot that ties the weakest one taken is taken too: a mirror image
- * of the last spot is never left out because the mesh read it a little lower.
+ * Past MAX_SPOTS or SPOT_FLOOR, a spot that ties the weakest one taken is taken too: a mirror image
+ * of the last spot is never left out because the mesh read it a little lower. A place that does not
+ * stand out from the surface (SPOT_CONTRAST) is never a spot, whatever it ties.
  */
-export const findHotSpots = (
+const findHotSpots = (
   mesh: VolumeMesh,
-  vonMises: Float64Array,
+  vonMises: SettledField,
   globalSize: number,
   anchors: readonly FeatureAnchor[],
   geometry: LoadedGeometry,
   exclusionOf: ExclusionOf,
 ): readonly HotSpot[] => {
-  const skin = [...new Set(mesh.surfaceTriangles)].toSorted(
-    (a, b) => (vonMises[b] ?? 0) - (vonMises[a] ?? 0),
-  )
+  const skin = strongestFirst(mesh, vonMises, new Set(mesh.surfaceTriangles))
   const peak = vonMises[skin[0] ?? 0] ?? 0
   if (!(peak > 0)) return []
   const typical = vonMises[skin[Math.floor(skin.length / 2)] ?? 0] ?? 0
-  const floor = Math.max(SPOT_FLOOR * peak, SPOT_CONTRAST * typical)
+  const standsOut = SPOT_CONTRAST * typical
+  const floor = Math.max(SPOT_FLOOR * peak, standsOut)
   const picked: {
     node: number
     at: Vec3
@@ -365,6 +366,7 @@ export const findHotSpots = (
   let last: number | null = null
   for (const node of skin) {
     const value = vonMises[node] ?? 0
+    if (value <= standsOut) break
     if (last === null && (value <= floor || picked.length >= MAX_SPOTS))
       last = picked.length === 0 ? 0 : (vonMises[picked.at(-1)?.node ?? 0] ?? 0)
     if (last !== null && !(last > 0 && ties(value, last))) break
@@ -539,7 +541,7 @@ const PRIORITY = ["feature", "readOut", "smooth"] as const
 const tieGroups = (spots: readonly HotSpot[]): readonly (readonly HotSpot[])[] => {
   const chained = (kind: readonly HotSpot[]): HotSpot[][] => {
     const groups: HotSpot[][] = []
-    for (const spot of kind.toSorted((a, b) => b.vonMises - a.vonMises)) {
+    for (const spot of kind.toSorted(byStress)) {
       const group = groups.at(-1)
       const previous = group?.at(-1)
       if (group !== undefined && previous !== undefined && ties(spot.vonMises, previous.vonMises))
@@ -551,19 +553,27 @@ const tieGroups = (spots: readonly HotSpot[]): readonly (readonly HotSpot[])[] =
   return PRIORITY.flatMap((p) => chained(spots.filter((s) => purpose(s) === p)))
 }
 
+/** Strongest first; spots that read the same, by place. */
+const byStress = (a: HotSpot, b: HotSpot): number =>
+  b.vonMises - a.vonMises || comparePlaces(a.at, b.at)
+
+/** A hot spot on the edge of a rigid hold: its stress has no finite value, whatever it reads. */
+const surelySingular = (spot: HotSpot): boolean =>
+  purpose(spot) === "feature" && isRigidHold(spot.cause)
+
 /**
- * A geometric order for tied spots: by position, x then y then z. Which of two tied spots a mesh
- * reads higher is noise; where they are is not, so a tie broken this way picks the same places on
- * every mesh of the part.
+ * The order tied spots are checked in when not all fit: those surely singular first (leaving one in
+ * the results is always wrong), then by place. Which of two tied spots a mesh reads higher is
+ * noise; what they are and where is not, so every mesh of the part picks the same ones.
  */
-const byPosition = (a: HotSpot, b: HotSpot): number =>
-  a.at[0] - b.at[0] || a.at[1] - b.at[1] || a.at[2] - b.at[2]
+const byNeed = (a: HotSpot, b: HotSpot): number =>
+  Number(surelySingular(b)) - Number(surelySingular(a)) || comparePlaces(a.at, b.at)
 
 /**
  * Choose the spots to check so the refined mesh stays within RESOLVE_NODE_FACTOR × the first
  * mesh's nodes: group by group (`tieGroups`), each group of tied spots is checked whole if the
  * estimated added nodes of all checked refinements still fit with it. A group that does not fit
- * whole (a near-uniform field ties everything) is checked a spot at a time in `byPosition` order,
+ * whole (a near-uniform field ties everything) is checked a spot at a time in `byNeed` order,
  * never by which of its spots the mesh read higher. A ball whose place lies on a face a checked
  * spot already refines at least as finely is left out: it would add nothing there but a change of
  * size around it (on a plate's refined hole, beside the very point a benchmark probes). A
@@ -614,18 +624,25 @@ export const planCheck = (
   for (const all of tieGroups(spots)) {
     const group = all.filter((s) => !covered(s))
     if (!fits(group))
-      for (const spot of group.toSorted(byPosition)) if (!fits([spot])) unchecked.push(spot)
+      for (const spot of group.toSorted(byNeed)) if (!fits([spot])) unchecked.push(spot)
   }
-  const inStressOrder = checked.toSorted((a, b) => b.vonMises - a.vonMises)
+  const inStressOrder = checked.toSorted(byStress)
   return { plan: refinedPlan(plan, inStressOrder), checked: inStressOrder, unchecked }
 }
 
-/** The same check without its weakest group of tied spots, for a refined mesh too big to solve. */
+/**
+ * The same check with less in it, for a refined mesh too big to solve: without its weakest group of
+ * tied spots, or, once only spots on features are left, without the last of them by `byNeed`. What
+ * those decide (what the verdict leaves out) is never given up for being tied to one that did not
+ * fit.
+ */
 export const withoutWeakest = (plan: MeshPlan, check: CheckPlan): CheckPlan => {
-  const groups = tieGroups(check.checked)
-  const checked = groups.slice(0, -1).flat()
-  const dropped = groups.slice(-1).flat()
-  const unchecked = [...check.unchecked, ...dropped].toSorted((a, b) => b.vonMises - a.vonMises)
+  const weakest = tieGroups(check.checked).at(-1) ?? []
+  const dropped = weakest.some((s) => purpose(s) === "feature")
+    ? weakest.toSorted(byNeed).slice(-1)
+    : weakest
+  const checked = check.checked.filter((s) => !dropped.includes(s))
+  const unchecked = [...check.unchecked, ...dropped].toSorted(byStress)
   return { plan: refinedPlan(plan, checked), checked, unchecked }
 }
 
@@ -806,9 +823,9 @@ const PEAK_BALL_SIZES = 2
  * reaches: that refinement may be coarser, or may not fit the node budget. Empty when there is
  * no trusted peak.
  */
-export const trustedPeakSpots = (
+const trustedPeakSpots = (
   mesh: VolumeMesh,
-  vonMises: Float64Array,
+  vonMises: SettledField,
   spots: readonly HotSpot[],
   anchors: readonly FeatureAnchor[],
   exclusionOf: ExclusionOf,
@@ -826,9 +843,13 @@ export const trustedPeakSpots = (
   if (peak === undefined) return []
   // The refined mesh may read any of these as its peak: up to GROWTH_LIMIT counts as converged.
   const contenders = (1 - GROWTH_LIMIT) * peak.value
-  const tied = [...new Set(mesh.surfaceTriangles)]
-    .filter((n) => trusted[n] === 1 && (vonMises[n] ?? 0) >= contenders)
-    .toSorted((a, b) => (vonMises[b] ?? 0) - (vonMises[a] ?? 0))
+  const tied = strongestFirst(
+    mesh,
+    vonMises,
+    [...new Set(mesh.surfaceTriangles)].filter(
+      (n) => trusted[n] === 1 && (vonMises[n] ?? 0) >= contenders,
+    ),
+  )
   const balls: HotSpot[] = []
   for (const node of tied) {
     const at = nodeAt(mesh, node)
@@ -855,6 +876,24 @@ export const trustedPeakSpots = (
     })
   }
   return balls
+}
+
+/**
+ * Everything the check wants refined: the hot spots, and every place the verdict may be read, so
+ * the check compares that number too.
+ */
+export const spotsToCheck = (
+  mesh: VolumeMesh,
+  vonMises: Float64Array,
+  globalSize: number,
+  anchors: readonly FeatureAnchor[],
+  geometry: LoadedGeometry,
+  exclusionOf: ExclusionOf,
+): readonly HotSpot[] => {
+  const field = settle(vonMises)
+  const hot = findHotSpots(mesh, field, globalSize, anchors, geometry, exclusionOf)
+  if (hot.length === 0) return []
+  return [...hot, ...trustedPeakSpots(mesh, field, hot, anchors, exclusionOf, globalSize)]
 }
 
 /**

@@ -1,6 +1,7 @@
 import type { Vec3 } from "@loadpath/contracts"
 import type { VolumeMesh } from "@loadpath/mesher-gmsh"
 import { nodeAt } from "./regions.ts"
+import { firstPlaceOf } from "./settled.ts"
 
 /*
  * The extremes of every result field, found once per run and read by every surface that shows
@@ -44,7 +45,10 @@ export interface Extremes {
 export const surfaceNodes = (mesh: VolumeMesh): Uint32Array =>
   Uint32Array.from(new Set(mesh.surfaceTriangles))
 
-/** Min and max of a per-node field over `nodes`, keeping only nodes `mask` marks 1. */
+/**
+ * Min and max of a per-node field over `nodes`, keeping only nodes `mask` marks 1. Where several
+ * places read the same but for the solver's rounding, the first by place is named.
+ */
 export const spanOver = (
   mesh: VolumeMesh,
   values: Float64Array,
@@ -61,11 +65,11 @@ export const spanOver = (
     if (hi < 0 || v > (values[hi] ?? 0)) hi = n
   }
   if (lo < 0 || hi < 0) return null
-  const extreme = (node: number): Extreme => ({
-    node,
-    value: values[node] ?? 0,
-    at: nodeAt(mesh, node),
-  })
+  const kept = Array.from(nodes).filter((n) => mask === undefined || mask[n] === 1)
+  const extreme = (found: number): Extreme => {
+    const node = firstPlaceOf(mesh, values, kept, found)
+    return { node, value: values[found] ?? 0, at: nodeAt(mesh, node) }
+  }
   return { min: extreme(lo), max: extreme(hi) }
 }
 

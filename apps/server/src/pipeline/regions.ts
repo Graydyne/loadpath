@@ -42,6 +42,15 @@ export const nearestNode = (mesh: VolumeMesh, p: Vec3): number => {
   return best
 }
 
+/** The mesh bodies (indices into `mesh.bodies.ids`) whose elements touch `node`. */
+export const bodiesAtNode = ({ elements, bodies }: VolumeMesh, node: number): number[] => {
+  const found = new Set<number>()
+  for (let e = 0; e < elements.length / 10; e++)
+    for (let j = 0; j < 10; j++)
+      if (elements[10 * e + j] === node) found.add(bodies.elementBody[e] ?? 0)
+  return [...found].toSorted((a, b) => a - b)
+}
+
 /** Smallest distance from `p` to any of `nodes`. */
 export const distanceToNodes = (mesh: VolumeMesh, nodes: Iterable<number>, p: Vec3): number => {
   let best = Infinity

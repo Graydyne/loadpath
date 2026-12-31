@@ -50,18 +50,15 @@ const splitBar = [
 ] as const
 
 describe("a bar tied across a 0.1 mm gap", () => {
-  it("stretches as one bar and says every bonded face is connected", async () => {
+  it("stretches as one bar with every bonded face connected", async () => {
     const session = newSession()
     for (const c of splitBar) await ok(session, c)
     const summary = await solve(session)
     // PL/AE over the 100 mm of steel: 10 kN × 100 mm / (100 mm² × 200 GPa) = 0.05 mm.
     expect(summary.peaks.displacement.value).toBeGreaterThan(0.05 * 0.98)
     expect(summary.peaks.displacement.value).toBeLessThan(0.05 * 1.02)
-    const ties = summary.quality.checks.find((c) => c.id === "ties")
-    expect(ties).toMatchObject({ status: "pass", value: 0 })
-    expect(ties?.message).toBe(
-      "Every bonded face is connected: the root half and the tip half across 0.1 mm.",
-    )
+    // Nothing left unconnected: what the check says of the stress is tested below.
+    expect(summary.quality.checks.find((c) => c.id === "ties")?.value).toBe(0)
     expect(summary.verdict.notes).toContain(
       "The tip half is bonded to the root half across a 0.1 mm gap.",
     )
@@ -69,6 +66,39 @@ describe("a bar tied across a 0.1 mm gap", () => {
     const balance = summary.quality.checks.find((c) => c.id === "bodyBalance")
     expect(balance?.status, balance?.message).toBe("pass")
     for (const text of textsOf(summary)) expect(text).not.toMatch(FACE_ID)
+  }, 120_000)
+})
+
+/** The split bar at a mesh size, and what its bond check says. */
+const tied = async (size: string) => {
+  const session = newSession()
+  for (const c of splitBar) await ok(session, c.cmd === "mesh.set" ? { ...c, size } : c)
+  const summary = await solve(session)
+  return { summary, ties: summary.quality.checks.find((c) => c.id === "ties") }
+}
+
+/*
+ * CalculiX's *TIE disturbs the stress beside a bond whose two meshes do not line up: this bar
+ * carries 100 MPa everywhere, and read 89 to 119 MPa there while the check said all was well.
+ */
+describe("stress beside a bond whose meshes do not line up", () => {
+  it("says so when the safety factor is read there, and does not pass the bond", async () => {
+    const { summary, ties } = await tied("2.5 mm")
+    expect(ties?.status).toBe("warn")
+    expect(ties?.message).toBe(
+      "The safety factor is read beside the bond between the root half and the tip half, where the two meshes don't line up. Stress there can read too high or too low. A finer mesh won't fix this. If the parts really touch in the design, close the gap in the CAD.",
+    )
+    expect(ties?.fix).toBeUndefined()
+    expect(summary.quality.badge).not.toBe("green")
+  }, 120_000)
+
+  it("says nothing when every node has its partner across the gap", async () => {
+    const { summary, ties } = await tied("5 mm")
+    expect(summary.peaks.vonMises.value).toBeCloseTo(100, 2)
+    expect(ties).toMatchObject({
+      status: "pass",
+      message: "Every bonded face is connected: the root half and the tip half across 0.1 mm.",
+    })
   }, 120_000)
 })
 

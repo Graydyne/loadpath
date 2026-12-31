@@ -79,6 +79,10 @@ describe("a run on two bodies of two materials", () => {
     expect(summary.peaks.safetyFactor.min).toBeCloseTo(aluminium?.minSafetyFactor ?? 0, 1)
     expect(summary.limits.yield).toBe(40)
     expect(summary.verdict.outcome).toBe("yields")
+    // Nobody said how the strips meet: the result says what was assumed.
+    expect(summary.verdict.notes).toContain(
+      "The steel strip and the aluminium strip touch, so they were solved as glued together. If the joint can open or slip, set it to contact.",
+    )
     const balance = summary.quality.checks.find((c) => c.id === "bodyBalance")
     expect(balance?.status, balance?.message).toBe("pass")
     for (const text of textsOf(summary)) expect(text).not.toMatch(/\bbody[0-9]+\b|\bb[0-9]+\b/)

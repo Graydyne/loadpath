@@ -893,7 +893,7 @@
           }
         },
         "split-bar-tied": {
-          "frozen": "2026-12-11",
+          "frozen": "2026-12-31",
           "tools": {
             "ccx": "2.24",
             "linearSolver": "pastix",
@@ -901,9 +901,9 @@
             "occ": "8.0.2"
           },
           "values": {
-            "elongation": 0.0476246,
-            "stress-root-half": 99.99891880092123,
-            "stress-tip-half": 99.99893041669954
+            "elongation": 0.04762879999999999,
+            "stress-root-half": 99.99897045848452,
+            "stress-tip-half": 99.99890149984999
           }
         },
         "spring-torsion": {
@@ -2898,6 +2898,37 @@
           "check": "yields-locally",
           "from": null,
           "to": 1
+        }
+      ]
+    },
+    {
+      "at": "2026-12-31",
+      "platform": "darwin-arm64",
+      "reason": "Known error accepted, not an improvement. The old and the new elongation are both off because the nodes on the two bonded faces do not line up; meshes that line up give the exact 0.047619 mm. Choosing the places to refine by position instead of by rounding gives another mesh with the same fault, and the peak stress shown goes from 111 to 119 MPa against an exact 100. A fix to the bond follows.",
+      "tools": {
+        "ccx": "2.24",
+        "linearSolver": "pastix",
+        "gmsh": "4.15.2",
+        "occ": "8.0.2"
+      },
+      "changes": [
+        {
+          "id": "split-bar-tied",
+          "check": "elongation",
+          "from": 0.0476246,
+          "to": 0.04762879999999999
+        },
+        {
+          "id": "split-bar-tied",
+          "check": "stress-root-half",
+          "from": 99.99891880092123,
+          "to": 99.99897045848452
+        },
+        {
+          "id": "split-bar-tied",
+          "check": "stress-tip-half",
+          "from": 99.99893041669954,
+          "to": 99.99890149984999
         }
       ]
     }

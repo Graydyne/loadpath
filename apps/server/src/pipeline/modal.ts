@@ -12,9 +12,9 @@ import {
   describeFreeMotion,
   solve,
 } from "@loadpath/solver-calculix"
-import { badgeOf, modalVerdictOf, modePairs, refusedVerdict } from "@loadpath/study"
+import { badgeOf, gluedNotes, modalVerdictOf, modePairs, refusedVerdict } from "@loadpath/study"
 import { Result } from "effect"
-import { type Check, UNITS, prepare, shapeWords } from "./eigen.ts"
+import { type Check, UNITS, prepare, shapeWords, shapesAtRoot } from "./eigen.ts"
 import { type Analysis, type AnalysisInput, fromAdapter, run, runOf } from "./run.ts"
 import { meshCheck, solverCheck } from "./summary.ts"
 
@@ -105,7 +105,7 @@ export const runModal = async (
     const where =
       extra === undefined
         ? ""
-        : ` (${shapeWords(input.ready, meshed.mesh, extra.shape, plan.globalSize).motion})`
+        : ` (${shapeWords(input.ready, meshed.mesh, [extra.shape], plan.globalSize).motion})`
     const message = `${rigid.length} modes are near 0 Hz but the supports leave only ${result.free.length} free motions: part of the model moves without deforming${where}.`
     return done(
       refused(
@@ -141,9 +141,14 @@ export const runModal = async (
   }
   const massParticipation = { x: fraction(0), y: fraction(1), z: fraction(2) }
   const short = heldAxes(result.free).filter((k) => fraction(k) < MASS_SHARE)
-  const pairs = modePairs(elastic.map((m) => m.frequency))
+  const frequencies = elastic.map((m) => m.frequency)
+  const pairs = modePairs(frequencies)
+  const shapes = shapesAtRoot(
+    frequencies,
+    elastic.map((m) => m.shape),
+  )
   const modes = elastic.map((m, i) => {
-    const words = shapeWords(input.ready, meshed.mesh, m.shape, plan.globalSize)
+    const words = shapeWords(input.ready, meshed.mesh, shapes[i] ?? [m.shape], plan.globalSize)
     const share = (k: 0 | 1 | 2) =>
       result.totalMass[k] > 0 ? m.effectiveMass[k] / result.totalMass[k] : 0
     return {
@@ -213,6 +218,7 @@ export const runModal = async (
   const verdict = modalVerdictOf({ criteria: analysis.criteria, modes: [first, ...rest] })
   const pair = modes[0]?.pairedWith
   const notes = [
+    ...gluedNotes(input.ready.study, input.ready.geometry),
     ...verdict.notes,
     ...(pair === null || pair === undefined
       ? []
