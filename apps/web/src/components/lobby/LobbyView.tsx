@@ -39,6 +39,7 @@ const GAP = 16
  */
 export function LobbyView({
   view,
+  listedFor,
   query,
   onQuery,
   now,
@@ -49,6 +50,8 @@ export function LobbyView({
   revealFolder,
 }: {
   view: ProjectsView
+  /** The search `view` answers: the last one answered, not always the one in the box. */
+  listedFor: string
   query: string
   onQuery: (query: string) => void
   now: number
@@ -84,7 +87,7 @@ export function LobbyView({
   const search = useRef<HTMLInputElement>(null)
   const current = Math.min(focused, Math.max(0, projects.length - 1))
 
-  if (projects.length === 0 && query === "")
+  if (projects.length === 0 && listedFor === "")
     return <FirstRun start={start} importing={importing} dragging={dragging} />
 
   const columns = () => {
@@ -178,7 +181,7 @@ export function LobbyView({
           </header>
           {projects.length === 0 ? (
             <div className="flex flex-col items-start gap-1 py-10">
-              <p className="font-medium">No projects match “{query}”.</p>
+              <p className="font-medium">No projects match “{listedFor}”.</p>
               <Button variant="link" className="h-7 px-0" onClick={() => onQuery("")}>
                 Show all projects
               </Button>

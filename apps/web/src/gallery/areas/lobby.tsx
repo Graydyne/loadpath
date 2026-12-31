@@ -162,6 +162,7 @@ function Lobby({
   return (
     <LobbyView
       view={view}
+      listedFor={query}
       query={query}
       onQuery={setQuery}
       now={GALLERY_NOW}

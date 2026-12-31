@@ -2,6 +2,7 @@ import type { CommandJson, ProjectView, ProjectsView } from "@loadpath/contracts
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { EmptyState } from "@/components/empty/EmptyState"
 import { runCommand } from "@/components/shell/command-context"
+import { type Listing, projectListing } from "@/lib/project-listing"
 import { LOBBY_REFRESH_MS, projectsOf } from "@/lib/projects"
 import type { ExecResult } from "@/protocol/rpc"
 import { useDesktop } from "@/state/desktop-store"
@@ -11,11 +12,15 @@ import type { ProjectActions } from "./ProjectCard"
 import { type PictureSource, PictureSourceContext } from "./ProjectPicture"
 import { LobbyView, type StartActions } from "./LobbyView"
 
-/** The lobby's projects: listed now, or none to list (a session without projects). */
-type Listing = { readonly kind: "loading" } | { readonly kind: "none" } | ProjectsListed
-interface ProjectsListed {
-  readonly kind: "listed"
-  readonly view: ProjectsView
+/** The projects matching `query`, "none" in a session without projects, null with no answer. */
+const askProjects = async (query: string): Promise<ProjectsView | "none" | null> => {
+  const res = await exec(
+    { cmd: "project.list", ...(query === "" ? {} : { query }) },
+    { quiet: true },
+  )
+  if (res.ok) return projectsOf(res.value) ?? "none"
+  // Anything else (a lost connection) keeps the last listing until the next try.
+  return res.error.code === "NoTabs" || res.error.code === "InvalidCommand" ? "none" : null
 }
 
 /** A project command, its refusal said in a toast; the command's value, or null when refused. */
@@ -45,19 +50,13 @@ export function Lobby({ dragging }: { dragging: boolean }) {
   const [listing, setListing] = useState<Listing>({ kind: "loading" })
   const [now, setNow] = useState(() => Date.now())
 
-  const list = useCallback(async () => {
-    const res = await exec(
-      { cmd: "project.list", ...(query === "" ? {} : { query }) },
-      { quiet: true },
-    )
-    setNow(Date.now())
-    if (res.ok) {
-      const view = projectsOf(res.value)
-      setListing(view === null ? { kind: "none" } : { kind: "listed", view })
-    } else if (res.error.code === "NoTabs" || res.error.code === "InvalidCommand")
-      setListing({ kind: "none" })
-    // Anything else (a lost connection) keeps the last listing until the next try.
-  }, [query])
+  const [ask] = useState(() =>
+    projectListing(askProjects, (next) => {
+      setNow(Date.now())
+      setListing(next)
+    }),
+  )
+  const list = useCallback(() => ask(query), [ask, query])
 
   // Again when the search, the tabs or the connection change, and every few seconds while shown.
   useEffect(() => {
@@ -113,6 +112,7 @@ export function Lobby({ dragging }: { dragging: boolean }) {
     <PictureSourceContext.Provider value={source}>
       <LobbyView
         view={listing.view}
+        listedFor={listing.query}
         query={query}
         onQuery={setQuery}
         now={now}
