@@ -17,6 +17,7 @@ import {
   formatQuantity,
   patchArea,
   formatVector,
+  largerFaceSameWay,
   scale,
   slipFactor,
   slipReading,
@@ -30,7 +31,7 @@ import { listWords } from "@loadpath/text"
 import { Result } from "effect"
 import { analysisProblems, requiresItems } from "./analysis-kinds"
 import { thermalChecks } from "./thermal-checks"
-import type { LoadedGeometry } from "./features"
+import { type LoadedGeometry, featureByName } from "./features"
 import { type FreeMotion, type HeldFace, freeMotions } from "./kinematics"
 import { itemRefusal } from "./kinds/available"
 import { LOAD_STUDY, loadFits } from "./kinds/loads"
@@ -84,6 +85,21 @@ const MAX_MEMBRANE_STRAIN = 0.01
 
 const active = <I extends Item>(items: readonly I[]): readonly I[] =>
   items.filter((i) => !i.suppressed)
+
+/** To the micron, as an example command reads best. */
+const toMicron = (mm: number): number => Math.round(mm * 1000) / 1000
+
+/** Where an example load pressing down goes: face.top, or the larger face that points up too. */
+const downwardTarget = (study: Study) => {
+  const geometry = loadedGeometry(study)
+  const top = geometry === null ? undefined : featureByName(geometry, "face.top")
+  const larger =
+    geometry === null || top === undefined ? null : largerFaceSameWay(geometry.index, top.faces)
+  if (larger === null) return "face.top"
+  const [x, y, z] = larger.centroid
+  const near = [toMicron(x), toMicron(y), toMicron(z)] as const
+  return { query: { kind: "plane" as const, normal: "+Z" as const, near, count: 1 } }
+}
 
 const QUERY_FIX = `Run ${commandText({ cmd: "geometry.query" })} to see current names.`
 
@@ -620,7 +636,7 @@ export const checkStudy = (study: Study): readonly Problem[] => {
       code: "NoLoads",
       severity: "error",
       message: `${missingWords("load")}, so there is nothing to analyse.`,
-      fix: `Add one with ${supplyingCommand("load")}, e.g. ${commandText({ cmd: "load.add", kind: "force", target: targets[0] ?? "face.top", value: "500 N", direction: "-Z" })}${targets.length === 0 ? "" : ` (a load usually goes on the hole farthest from the supports; suggested: ${targets.join(", ")})`}.`,
+      fix: `Add one with ${supplyingCommand("load")}, e.g. ${commandText({ cmd: "load.add", kind: "force", target: targets[0] ?? downwardTarget(study), value: "500 N", direction: "-Z" })}${targets.length === 0 ? "" : ` (a load usually goes on the hole farthest from the supports; suggested: ${targets.join(", ")})`}.`,
       ...withAdvice(targets),
     })
   }

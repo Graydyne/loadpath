@@ -157,6 +157,35 @@ export const cda = (alloy: string, at: string): Ref => ({
   source: "copper-org",
   at: `${alloy}, ${at}`,
 })
+
+/** One row of the Mechanical Properties table on a CDA alloy page, in ksi and percent. */
+interface CdaTensileRow {
+  /** The row's product, temper and section size, and its basis when it is a standard's minimum. */
+  readonly row: string
+  readonly basis: StrengthBasis
+  readonly ultimate: number
+  readonly yield: number
+  readonly yieldAt: "0.5% extension" | "0.2% offset"
+  readonly elongation: number
+}
+
+/**
+ * A copper alloy's yield, ultimate and elongation, cited together: the pages list several sizes
+ * per temper, and values from two of them describe no real product.
+ */
+export const cdaTensile = (alloy: string, r: CdaTensileRow) => {
+  const at = `Mechanical Properties, ${r.row}`
+  return {
+    yield: {
+      value: `${r.yield} ksi`,
+      basis: r.basis,
+      ref: cda(alloy, `${at}, YS at ${r.yieldAt}`),
+    },
+    ultimate: { value: `${r.ultimate} ksi`, basis: r.basis, ref: cda(alloy, at) },
+    elongation: { percent: r.elongation, basis: r.basis, ref: cda(alloy, `${at}, elongation`) },
+  }
+}
+
 export const legacy = (at: string): Ref => ({ source: "filament-datasheets", at })
 
 /** No public primary source found yet for this value. */

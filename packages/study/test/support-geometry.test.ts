@@ -24,7 +24,7 @@ const FACE_ID = /\b[fe]\d+\b/
 const holdAndLoad = [
   { cmd: "material.assign", material: "al-6061-t6" },
   { cmd: "support.add", kind: "fixed", target: "face.-X" },
-  { cmd: "load.add", kind: "force", target: "face.top", value: "500 N", direction: "-Z" },
+  { cmd: "load.add", kind: "force", target: "face.+X", value: "500 N", direction: "-Z" },
 ]
 
 /** A study file written before the rule, edited so support-2 is a sliding support on hole1. */
