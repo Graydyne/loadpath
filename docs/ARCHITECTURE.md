@@ -1793,6 +1793,10 @@ follows VS Code's editor groups (`docs/exemplars/vscode-tabs.md`).
   job stops, autosave writes a last change only if the file is still there, and its scope closes
   (`apps/server/src/session.ts` gives each tab one). A session is `live`, `ending` or `ended`
   (`Session.life`); once not live it refuses every command with `SessionEnded`.
+- The app leaves a study when another is shown: what it follows there (the run, an agent's activity
+  and batch, their timers) is one record made new by `freshFollowing`, with the timers ended
+  (`apps/web/src/state/session-store.ts`), and `useUi.leaveStudy` lets go of what was picked. An
+  import names its tab, so "Opening the part" shows only there.
 - Tab and project commands that change the tabs run one at a time, in the order they came, so a
   tab closed twice at once closes once and the second close answers `TabNotFound`.
 - Routing: a connection that sent `viewer` (the app) follows the shown tab. Any other connection
@@ -1858,6 +1862,13 @@ both; an unpackaged app uses the git-ignored `.loadpath-dev/Projects`).
   dot), in any script.
 - The web app's lobby (`apps/web/src/components/lobby/`) is the page of a tab that holds nothing:
   it lists `project.list` and sends the same commands from its cards.
+
+### The app's window
+
+The desktop app has one window at a time, and `createAppWindow` (`apps/desktop/src/app-window.ts`)
+makes each one: the first, and those the Dock opens after a close. So each asks about unsaved
+changes, hides instead of closing during a solve, and saves its place. Main asks it for the
+`current()` window and never keeps one.
 
 ### The app's update
 
