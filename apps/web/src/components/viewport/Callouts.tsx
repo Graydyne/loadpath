@@ -10,7 +10,7 @@ import { useAgentGlide } from "./AgentCursor"
 import { cn } from "@/lib/utils"
 import { hiddenFrom, type Triangles } from "@loadpath/viewport"
 import { deformAt, facingFrom, projectToScreen } from "./frame"
-import { panelRects } from "./panel-rects"
+import { panelRects } from "../../lib/panel-rects"
 
 /** Overlay elements are moved imperatively each frame, so motion never re-renders React. */
 const moveTo = (el: HTMLElement, x: number, y: number) => {

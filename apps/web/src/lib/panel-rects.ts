@@ -1,4 +1,4 @@
-import type { Rect } from "../../lib/label-layout"
+import type { Rect } from "./label-layout"
 
 /** The panels floating over a view: its left column's, and every dock and bar over its canvas. */
 const LEFT_COLUMN = "[data-overlay-panels] > *"

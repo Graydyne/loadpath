@@ -11,7 +11,7 @@ import {
   viewCubeMargin,
 } from "../../lib/panels"
 import { viewRoom } from "../../lib/view-room"
-import { coveredRects } from "./panel-rects"
+import { coveredRects } from "../../lib/panel-rects"
 import { OverlayColumn } from "./OverlayColumn"
 import { drawnPlot, meshQualityField, plotField } from "../../lib/plot"
 import { agentPhrase } from "../../lib/agent-phrase"
