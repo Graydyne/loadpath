@@ -142,7 +142,7 @@ const AGENT_CLIENTS_SEEN: AgentClients = {
   repaired: [],
 }
 
-const fakeBridge = (
+export const fakeBridge = (
   platform: DesktopBridge["platform"],
   agentServer: DesktopBridge["agentServer"] = { state: "listening", port: 7878, problem: null },
 ): DesktopBridge => ({
@@ -253,7 +253,7 @@ function Scene({ seed: s, children }: { seed: Seed; children: ReactNode }) {
 }
 
 /** macOS draws its traffic lights over the page; the gallery paints stand-ins where they sit. */
-function TrafficLights() {
+export function TrafficLights() {
   return (
     <div aria-hidden className="pointer-events-none absolute top-4 left-3.5 flex gap-2">
       <span className="size-3 rounded-full bg-line-strong" />

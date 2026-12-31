@@ -254,7 +254,7 @@ export const REPORT_STATES: Readonly<Record<ReportState, StudySnapshot>> = {
   }),
   "not-converged": solved({
     trusted: false,
-    checks: checksWith(convergenceWarn(7.82, ["the inside face of hole3"])),
+    checks: checksWith(convergenceWarn(7.82, ["the bore of the right hole in the base"])),
   }),
   "stale-changed": solved({}, { stale: STALE_CHANGED }),
   "stale-failed": solved({}, { stale: "Last run failed: the mesher could not mesh face.top." }),

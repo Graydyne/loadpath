@@ -6,6 +6,7 @@ import {
   Float32BufferAttribute,
   Matrix4,
   MeshStandardMaterial,
+  type MeshStandardMaterialParameters,
 } from "three"
 import {
   createArrowGeometry,
@@ -116,20 +117,39 @@ const FIXTURE = 0.045
 /** The fixture marker's disc radius, as a share of its size (createFixtureGeometry). */
 const DISC_RADIUS = 0.34
 
-/** How see-through a proposed (ghost) glyph is. */
-const GHOST_OPACITY = 0.38
-
 /**
- * A glyph's material. A ghost is see-through and never hides what is behind it, so a proposal
- * reads as "not there yet" next to the real glyphs.
+ * How an item's glyphs are drawn. "set": the study's own, solid. "proposed": an agent's, not yet
+ * accepted, see-through and over the part. While the person points at one change in the list, that
+ * one is "pointed": solid and seen through the part; the other proposed ones stand "aside".
  */
-function glyphMaterial(roughness: number, ghost: boolean): MeshStandardMaterial {
-  return new MeshStandardMaterial({
-    roughness,
-    metalness: 0,
-    ...(ghost ? { transparent: true, opacity: GHOST_OPACITY, depthWrite: false } : {}),
-  })
-}
+export type GlyphLook = "set" | "proposed" | "aside" | "pointed"
+
+export const GLYPH_LOOK = {
+  set: { opacity: 1, material: {}, order: 3 },
+  proposed: {
+    opacity: 0.7,
+    material: { transparent: true, opacity: 0.7, depthWrite: false },
+    order: 4,
+  },
+  aside: {
+    opacity: 0.25,
+    material: { transparent: true, opacity: 0.25, depthWrite: false },
+    order: 4,
+  },
+  pointed: { opacity: 1, material: { transparent: true, depthTest: false }, order: 21 },
+} as const satisfies Readonly<
+  Record<
+    GlyphLook,
+    {
+      readonly opacity: number
+      readonly material: MeshStandardMaterialParameters
+      readonly order: number
+    }
+  >
+>
+
+const glyphMaterial = (roughness: number, look: GlyphLook) =>
+  new MeshStandardMaterial({ roughness, metalness: 0, ...GLYPH_LOOK[look].material })
 
 /**
  * Green fixture markers and magenta load arrows, SolidWorks style, sized from the part. Drawn on
@@ -145,7 +165,7 @@ export function Glyphs({
   diagonal,
   centroid,
   colors,
-  ghost = false,
+  look = "set",
 }: {
   surface: DrawnSurface
   byFace: Map<FaceId, number[]>
@@ -154,13 +174,12 @@ export function Glyphs({
   diagonal: number
   centroid: Vec3
   colors: { fixture: string; load: string }
-  /** An agent's proposal, not yet accepted: the same glyphs, see-through, drawn over the part. */
-  ghost?: boolean
+  look?: GlyphLook
 }) {
   const arrow = useMemo(() => createArrowGeometry(1, 0.3, HEAD_RADIUS / 2.4), [])
   const fixture = useMemo(() => createFixtureGeometry(1), [])
-  const fixMat = useMemo(() => glyphMaterial(0.55, ghost), [ghost])
-  const loadMat = useMemo(() => glyphMaterial(0.5, ghost), [ghost])
+  const fixMat = useMemo(() => glyphMaterial(0.55, look), [look])
+  const loadMat = useMemo(() => glyphMaterial(0.5, look), [look])
   const invalidate = useThree((s) => s.invalidate)
   useEffect(() => {
     fixMat.color.set(colors.fixture)
@@ -230,11 +249,16 @@ export function Glyphs({
   return (
     <group>
       {patches.map((p, i) => (
-        <mesh key={`p${i}`} geometry={p.geometry} raycast={() => null} renderOrder={ghost ? 4 : 3}>
+        <mesh
+          key={`p${i}`}
+          geometry={p.geometry}
+          raycast={() => null}
+          renderOrder={GLYPH_LOOK[look].order}
+        >
           <meshBasicMaterial
             color={p.tone === "fixture" ? colors.fixture : colors.load}
             transparent
-            opacity={ghost ? GHOST_OPACITY * 0.6 : 0.45}
+            opacity={GLYPH_LOOK[look].opacity * 0.45}
             depthWrite={false}
             side={DoubleSide}
           />
@@ -248,12 +272,12 @@ export function Glyphs({
           matrix={m}
           matrixAutoUpdate={false}
           raycast={() => null}
-          renderOrder={ghost ? 4 : 3}
+          renderOrder={GLYPH_LOOK[look].order}
         />
       ))}
       {/* A service temperature: a small thermometer at the part's centre, bulb down. */}
       {matrices.thermometers.map((at, i) => (
-        <group key={`t${i}`} position={at} renderOrder={ghost ? 4 : 3}>
+        <group key={`t${i}`} position={at} renderOrder={GLYPH_LOOK[look].order}>
           <mesh material={loadMat} raycast={() => null} position={[0, 0, matrices.size * 0.12]}>
             <sphereGeometry args={[matrices.size * 0.09, 16, 12]} />
           </mesh>
@@ -277,7 +301,7 @@ export function Glyphs({
           matrix={m}
           matrixAutoUpdate={false}
           raycast={() => null}
-          renderOrder={ghost ? 4 : 3}
+          renderOrder={GLYPH_LOOK[look].order}
         />
       ))}
     </group>

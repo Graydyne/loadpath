@@ -1,21 +1,28 @@
-import { useId, useState } from "react"
-import { PROPOSAL_REASON_MAX, plural } from "@loadpath/contracts"
+import { useEffect, useId, useState } from "react"
+import { PROPOSAL_REASON_MAX, plural, type Vec3 } from "@loadpath/contracts"
 import { AgentMark } from "@/components/common/AgentMark"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
 import { Textarea } from "@/components/ui/textarea"
-import { type ShownProposal, shownProposal } from "../../lib/proposal"
+import {
+  type ProposedChange,
+  proposedChanges,
+  type ShownProposal,
+  shownProposal,
+} from "../../lib/proposal"
 import type { StudySnapshot } from "../../protocol"
 import type { ExecResult } from "../../protocol/rpc"
+import { faceCentre } from "../../lib/study-view"
 import { useUi } from "../../state/ui-store"
 import { Icon } from "../icon"
+import { Fold } from "../verdict/Fold"
 
 /**
- * An agent's proposed setup, beside its ghosts on the model: the setup in words as it would be
- * (study.check's intent), with the lines the proposal sets marked by the agent dot, and Accept and
- * Reject. Reject asks for an optional reason, which the agent reads. A rejected or dropped
+ * An agent's proposed setup, beside its ghosts on the model: one line for each change, with the
+ * agent's dot, the rest of the setup folded under them, and Accept and Reject. Pointing at a change
+ * or tabbing to it lights its place on the part; pressing it turns the view to it. Reject asks for an optional reason, which the agent reads. A rejected or dropped
  * proposal says so until it is closed. `answer` sends the person's command (the session store's
  * exec in the app).
  */
@@ -33,16 +40,42 @@ export function ProposalPanel({
   const dismissed = useUi((s) => s.dismissedProposal)
   const p = shownProposal(snap, dismissed)
   if (p === null) return null
-  return <ProposalView key={p.id} proposal={p} history={snap.history.length} answer={answer} />
+  return <ProposalView key={p.id} proposal={p} snap={snap} answer={answer} />
+}
+
+/** One change. With a place on the part it is a button; a change to the whole study is plain. */
+function ChangeLine({ change, centre }: { change: ProposedChange; centre: () => Vec3 | null }) {
+  const pointAt = useUi((s) => s.pointAt)
+  const focusAt = useUi((s) => s.focusAt)
+  if (change.faces.length === 0)
+    return <span className="min-w-0 py-0.5 text-pretty">{change.sentence}</span>
+  const point = () => pointAt({ item: change.item, faces: change.faces })
+  const leave = () => pointAt(null)
+  return (
+    <Button
+      variant="ghost"
+      className="-mr-2 h-auto min-w-0 flex-1 justify-start px-1 py-0.5 text-left text-sm font-normal text-pretty whitespace-normal"
+      onPointerEnter={point}
+      onPointerLeave={leave}
+      onFocus={point}
+      onBlur={leave}
+      onClick={() => {
+        const at = centre()
+        if (at !== null) focusAt(at)
+      }}
+    >
+      {change.sentence}
+    </Button>
+  )
 }
 
 function ProposalView({
   proposal: p,
-  history,
+  snap,
   answer,
 }: {
   proposal: ShownProposal
-  history: number
+  snap: StudySnapshot
   answer: Parameters<typeof ProposalPanel>[0]["answer"]
 }) {
   const agent = p.by.name
@@ -51,13 +84,15 @@ function ProposalView({
   const askReason = useUi((s) => s.askRejectReason)
   const [reason, setReason] = useState("")
   const reasonId = useId()
-  // Entries past the study's own history are the proposal's: the lines they set are its changes.
-  const proposed = (entry: string) => Number(entry.slice(2)) > history
+  // Answered while a change is pointed at: its light goes with the list.
+  const pointAt = useUi((s) => s.pointAt)
+  useEffect(() => () => pointAt(null), [pointAt])
+  const { changes, rest } = proposedChanges(p, snap)
   const blocking = p.problems.filter((x) => x.severity === "error")
 
   const title =
     p.status.state === "pending"
-      ? `${agent} proposes ${plural(p.changes.length, { one: "change", other: "changes" })}`
+      ? `${agent} proposes ${plural(changes.length, { one: "change", other: "changes" })}`
       : p.status.state === "rejected"
         ? `${p.status.by.name} rejected ${agent}'s proposal`
         : `${agent}'s proposal was dropped`
@@ -76,18 +111,25 @@ function ProposalView({
               <p className="text-pretty">
                 Drawn faintly on the model. Nothing changes until you accept.
               </p>
-              <ul aria-label="The setup with this proposal" className="flex flex-col gap-1.5">
-                {p.intent.map((line) => (
-                  <li key={`${line.topic}-${line.item ?? line.sentence}`} className="flex gap-1">
-                    {line.setBy !== null && proposed(line.setBy.entry) ? (
-                      <AgentMark className="mt-0.5" />
-                    ) : (
-                      <span aria-hidden className="size-4 shrink-0" />
-                    )}
-                    <span className="min-w-0 text-pretty">{line.sentence}</span>
+              <ul aria-label="Proposed changes" className="flex flex-col gap-1">
+                {changes.map((c) => (
+                  <li key={c.entry} className="flex gap-1">
+                    <AgentMark className="mt-1" />
+                    <ChangeLine change={c} centre={() => faceCentre(snap, c.faces)} />
                   </li>
                 ))}
               </ul>
+              {rest.length > 0 ? (
+                <Fold title="The rest of the setup">
+                  <ul className="flex flex-col gap-1.5 pl-5">
+                    {rest.map((sentence) => (
+                      <li key={sentence} className="text-pretty">
+                        {sentence}
+                      </li>
+                    ))}
+                  </ul>
+                </Fold>
+              ) : null}
               {blocking.length > 0 ? (
                 <p className="text-pretty">
                   It would still not run: {blocking.map((x) => x.message).join(" ")}

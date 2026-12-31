@@ -218,7 +218,7 @@ const RUN: RunInfo = {
   },
   change: null,
 }
-const WEAKEST = { at: [12, 20, 8] as Vec3, region: "the inside face of hole3" }
+const WEAKEST = { at: [12, 20, 8] as Vec3, region: "the bore of the right hole in the base" }
 const DISPLACED = { at: [4, 20, 60] as Vec3, region: "the top of the upright" }
 
 export interface SummaryFixtureInput {

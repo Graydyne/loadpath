@@ -29,7 +29,7 @@ import { UndeformedOutline } from "./UndeformedOutline"
 import { PlotOptions } from "./PlotOptions"
 import { FrameDemand } from "./FrameDemand"
 import { FreeMotionGhost } from "./FreeMotionGhost"
-import { Glyphs } from "./Glyphs"
+import { type GlyphLook, Glyphs } from "./Glyphs"
 import { RefineGlyphs } from "./RefineGlyphs"
 import { ThermalGlyphs } from "./ThermalGlyphs"
 import { GroundGrid } from "./GroundGrid"
@@ -211,17 +211,21 @@ export function Viewport({
     () => withoutHidden(snap ? refinementsOf(snap) : [], hidden),
     [snap, hidden],
   )
-  const ghosts = useMemo(
-    () =>
-      proposal === null
-        ? null
-        : {
-            supports: supportsOf(proposal),
-            loads: loadsOf(proposal),
-            thermals: thermalsOf(proposal),
-          },
-    [proposal],
-  )
+  // What an agent proposes, drawn over the part; the change the person points at in the list
+  // stands out from the others.
+  const pointed = useUi((s) => s.pointed?.item ?? null)
+  const ghosts = useMemo(() => {
+    if (proposal === null) return []
+    const drawn = (look: GlyphLook, keep: (item: { readonly id: string }) => boolean) => ({
+      look,
+      supports: supportsOf(proposal).filter(keep),
+      loads: loadsOf(proposal).filter(keep),
+      thermals: thermalsOf(proposal).filter(keep),
+    })
+    return pointed === null
+      ? [drawn("proposed", () => true)]
+      : [drawn("aside", (i) => i.id !== pointed), drawn("pointed", (i) => i.id === pointed)]
+  }, [proposal, pointed])
   const byFace = useMemo(() => (surface ? trianglesByFace(surface) : null), [surface])
   const tessByFace = useMemo(() => (tess ? trianglesByFace(tess) : null), [tess])
 
@@ -439,29 +443,31 @@ export function Viewport({
                   />
                 </>
               ) : null}
-              {snap && !showResult && ghosts ? (
-                <Glyphs
-                  ghost
-                  surface={tess}
-                  byFace={tessByFace}
-                  supports={ghosts.supports}
-                  loads={ghosts.loads}
-                  diagonal={geo.diagonal}
-                  centroid={geo.center}
-                  colors={{ fixture: colors.fixture, load: colors.load }}
-                />
-              ) : null}
-              {snap && !showResult && ghosts ? (
-                <ThermalGlyphs
-                  ghost
-                  surface={tess}
-                  byFace={tessByFace}
-                  thermals={ghosts.thermals}
-                  diagonal={geo.diagonal}
-                  centroid={geo.center}
-                  color={colors.thermal}
-                />
-              ) : null}
+              {snap && !showResult
+                ? ghosts.map((g) => (
+                    <group key={g.look}>
+                      <Glyphs
+                        look={g.look}
+                        surface={tess}
+                        byFace={tessByFace}
+                        supports={g.supports}
+                        loads={g.loads}
+                        diagonal={geo.diagonal}
+                        centroid={geo.center}
+                        colors={{ fixture: colors.fixture, load: colors.load }}
+                      />
+                      <ThermalGlyphs
+                        look={g.look}
+                        surface={tess}
+                        byFace={tessByFace}
+                        thermals={g.thermals}
+                        diagonal={geo.diagonal}
+                        centroid={geo.center}
+                        color={colors.thermal}
+                      />
+                    </group>
+                  ))
+                : null}
               {tess && !showResult ? (
                 <FreeMotionGhost surface={tess} diagonal={geo.diagonal} centre={geo.center} />
               ) : null}

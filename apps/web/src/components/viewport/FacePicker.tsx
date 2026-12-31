@@ -2,6 +2,7 @@ import { useThree } from "@react-three/fiber"
 import { useEffect, useMemo, type RefObject } from "react"
 import { BufferAttribute, BufferGeometry, DoubleSide, Vector2, Vector3 } from "three"
 import type { FaceId, Vec3 } from "@loadpath/contracts"
+import { useUi } from "../../state/ui-store"
 import { useViewMenu } from "../../state/view-menu"
 import { facesAlong, PART_MESH, PICK_TABLES } from "./face-picks"
 import { projectToScreen } from "./frame"
@@ -50,7 +51,7 @@ export function FacePicker({ apiRef }: { apiRef: RefObject<PickerApi | null> }) 
 }
 
 /**
- * The face a Select Other row is showing, drawn through the part in the selection colour, so a
+ * The face a Select Other row is showing, or the faces of a proposed change pointed at, drawn through the part in the selection colour, so a
  * hole's inside or a back face is seen before it is picked. Inside the model group.
  */
 export function FaceXray({
@@ -62,11 +63,13 @@ export function FaceXray({
   byFace: ReadonlyMap<FaceId, readonly number[]>
   color: string
 }) {
-  const face = useViewMenu((s) => s.xray)
+  const other = useViewMenu((s) => s.xray)
+  const pointed = useUi((s) => s.pointed)
   const invalidate = useThree((s) => s.invalidate)
   const geometry = useMemo(() => {
-    const triangles = face === null ? undefined : byFace.get(face)
-    if (triangles === undefined) return null
+    const faces = other === null ? (pointed?.faces ?? []) : [other]
+    const triangles = faces.flatMap((f) => byFace.get(f) ?? [])
+    if (triangles.length === 0) return null
     const out = new Float32Array(triangles.length * 9)
     triangles.forEach((t, i) => {
       for (let k = 0; k < 3; k++) {
@@ -77,7 +80,7 @@ export function FaceXray({
     const g = new BufferGeometry()
     g.setAttribute("position", new BufferAttribute(out, 3))
     return g
-  }, [face, byFace, surface])
+  }, [other, pointed, byFace, surface])
   useEffect(() => {
     invalidate()
     return () => geometry?.dispose()

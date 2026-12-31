@@ -203,7 +203,11 @@ const verdictEntries: GalleryEntry[] = [
         largeDeformation: false,
         reached: 1,
         plasticStrain: {
-          peak: { value: 0.0041, at: [12, 20, 8], region: "the inside face of hole3" },
+          peak: {
+            value: 0.0041,
+            at: [12, 20, 8],
+            region: "the bore of the right hole in the base",
+          },
           trusted: true,
           limit: plasticLimitOf(null, materialLibrary["al-6061-t6"]),
           curveEnd: 0.1,
@@ -211,7 +215,11 @@ const verdictEntries: GalleryEntry[] = [
         },
         unloaded: {
           permanentSet: { value: 0.021, at: [4, 20, 60], region: "the top of the upright" },
-          residualStress: { value: 118.4, at: [12, 20, 8], region: "the inside face of hole3" },
+          residualStress: {
+            value: 118.4,
+            at: [12, 20, 8],
+            region: "the bore of the right hole in the base",
+          },
         },
         incrementCheck: {
           maxIncrement: { first: 0.1, second: 0.05 },

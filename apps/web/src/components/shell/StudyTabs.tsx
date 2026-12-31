@@ -111,7 +111,7 @@ function Tab(props: {
           if (from !== "" && from !== tab.id) props.onDrop(from as TabId)
         }}
         className={cn(
-          "group flex h-7 max-w-48 min-w-24 shrink-0 cursor-default items-center gap-1.5 rounded-md pr-1.5 pl-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "group flex h-7 max-w-[min(12rem,100%)] min-w-24 shrink-0 cursor-default items-center gap-1.5 rounded-md pr-1.5 pl-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
           shown ? "bg-raised text-foreground" : "text-dim hover:bg-hover hover:text-foreground",
           dropping && "ring-1 ring-ring",
         )}
@@ -185,7 +185,14 @@ function StudyTabStrip({ view }: { readonly view: TabsView }) {
     const measure = () => setOverflowing(el.scrollWidth > el.clientWidth + 1)
     measure()
     // The strip resizes with the window; tabs come and go and change their names.
-    const resized = new ResizeObserver(measure)
+    // A narrower strip would leave the shown tab cut off or out of sight.
+    const resized = new ResizeObserver(() => {
+      measure()
+      el.querySelector('[aria-selected="true"]')?.scrollIntoView({
+        block: "nearest",
+        inline: "nearest",
+      })
+    })
     resized.observe(el)
     const changed = new MutationObserver(measure)
     changed.observe(el, { childList: true, subtree: true, characterData: true })

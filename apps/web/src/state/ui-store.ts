@@ -56,6 +56,12 @@ export type ViewAsk =
   | { readonly kind: "frame"; readonly at: Vec3; readonly radius: number }
   | { readonly kind: "previous" }
 
+/** A proposed change on the part: its item, when it has one, and its faces. */
+interface PointedChange {
+  readonly item: string | null
+  readonly faces: readonly FaceId[]
+}
+
 /** Who is previewing faces: a hovered tree row, chip or suggestion, a typed query, an open panel. */
 type PreviewSource = "tree" | "combo" | "query" | "failure" | "panel"
 
@@ -208,6 +214,8 @@ interface UiData {
   dismissedProposal: string | null
   /** The proposal whose Reject is asking for the optional reason (its id). */
   rejecting: string | null
+  /** The proposed change a person points at in the list: drawn solid, its faces lit; null for none. */
+  pointed: PointedChange | null
   /** The free motions of a hovered or focused under-held problem, drawn on the part; null for none. */
   motions: readonly FreeMotion[] | null
   /** A gesture in progress that the hint line speaks to (lib/mode-hints); null for none. */
@@ -302,6 +310,7 @@ interface UiActions {
   /** Show the reason field for rejecting proposal `id`; null closes it. */
   askRejectReason: (id: string | null) => void
   /** Show how an under-held part would move (a problem row hovered or focused); null stops. */
+  pointAt: (change: PointedChange | null) => void
   showMotions: (motions: readonly FreeMotion[] | null) => void
   /** A gesture started (the hint line says its keys) or ended (null). */
   setGesture: (gesture: HintGesture | null) => void
@@ -375,6 +384,7 @@ export const useUi = create<UiState>()(
       dismissedProposal: null,
       rejecting: null,
       motions: null,
+      pointed: null,
       gesture: null,
       recentCommands: [],
       rowRequest: null,
@@ -504,6 +514,7 @@ export const useUi = create<UiState>()(
       requestView: (view) => set({ viewRequest: { view, seq: get().viewRequest.seq + 1 } }),
       flashGuide: () => set({ guideFlash: get().guideFlash + 1 }),
       dismissProposal: (id) => set({ dismissedProposal: id }),
+      pointAt: (pointed) => set({ pointed }),
       showMotions: (motions) =>
         set({ motions: motions === null || motions.length === 0 ? null : motions }),
       askRejectReason: (id) => set({ rejecting: id }),

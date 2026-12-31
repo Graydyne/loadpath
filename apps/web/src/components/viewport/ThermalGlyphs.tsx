@@ -11,12 +11,12 @@ import { createArrowGeometry, glyphMatrix, type Vec3 } from "@loadpath/viewport/
 import type { FaceId } from "@loadpath/contracts"
 import { THERMAL_UI } from "../../lib/kinds/thermals"
 import type { ThermalView } from "../../lib/study-view"
+import { GLYPH_LOOK, type GlyphLook } from "./Glyphs"
 import { glyphAnchors, type DrawnSurface } from "./scene-data"
 
 /** Arrow length as a share of the part's diagonal: shorter than a load's, so the two read apart. */
 const ARROW = 0.11
 const HEAD = 0.3 * 0.045 * 1.6
-const GHOST_OPACITY = 0.38
 
 /** Which way heat crosses the faces: into the part, out of it, or neither (a held temperature). */
 function heatWay(t: ThermalView): "in" | "out" | null {
@@ -76,7 +76,7 @@ export function ThermalGlyphs({
   diagonal,
   centroid,
   color,
-  ghost = false,
+  look = "set",
 }: {
   surface: DrawnSurface
   byFace: Map<FaceId, number[]>
@@ -84,7 +84,7 @@ export function ThermalGlyphs({
   diagonal: number
   centroid: Vec3
   color: string
-  ghost?: boolean
+  look?: GlyphLook
 }) {
   const arrow = useMemo(() => createArrowGeometry(1, 0.3, HEAD), [])
   const material = useMemo(
@@ -92,9 +92,9 @@ export function ThermalGlyphs({
       new MeshStandardMaterial({
         roughness: 0.5,
         metalness: 0,
-        ...(ghost ? { transparent: true, opacity: GHOST_OPACITY, depthWrite: false } : {}),
+        ...GLYPH_LOOK[look].material,
       }),
-    [ghost],
+    [look],
   )
   const invalidate = useThree((s) => s.invalidate)
   useEffect(() => {
@@ -146,11 +146,11 @@ export function ThermalGlyphs({
   return (
     <group>
       {drawn.tints.map((g, i) => (
-        <mesh key={`t${i}`} geometry={g} raycast={() => null} renderOrder={ghost ? 4 : 3}>
+        <mesh key={`t${i}`} geometry={g} raycast={() => null} renderOrder={GLYPH_LOOK[look].order}>
           <meshBasicMaterial
             color={color}
             transparent
-            opacity={ghost ? GHOST_OPACITY * 0.5 : 0.32}
+            opacity={GLYPH_LOOK[look].opacity * 0.32}
             depthWrite={false}
             side={DoubleSide}
           />
@@ -164,7 +164,7 @@ export function ThermalGlyphs({
           matrix={m}
           matrixAutoUpdate={false}
           raycast={() => null}
-          renderOrder={ghost ? 4 : 3}
+          renderOrder={GLYPH_LOOK[look].order}
         />
       ))}
     </group>

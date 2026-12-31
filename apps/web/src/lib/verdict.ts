@@ -46,7 +46,7 @@ export interface SingularSpot {
   readonly key: string
   /** What every surface calls it: "the edge of the fixed support" (contracts singularName). */
   readonly name: string
-  /** Where it is: "Edge of hole3 on the underside of the base". */
+  /** Where it is: "The edge of the right hole on the underside of the base". */
   readonly place: string
   /** "118 → 152 MPa when refined, +29%"; the growth alone for a run that kept no stresses. */
   readonly evidence: string

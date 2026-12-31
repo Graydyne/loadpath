@@ -1,14 +1,18 @@
 import { describe, expect, it, onTestFinished } from "vitest"
-import { page } from "vitest/browser"
+import { page, userEvent } from "vitest/browser"
 import { render } from "vitest-browser-react"
-import type { Author, CommandJson } from "@loadpath/contracts"
+import type { Author, CommandJson, TabId, TabView } from "@loadpath/contracts"
 import { MIN_WINDOW } from "@loadpath/contracts/desktop"
+import { SERVER_CAPABILITIES } from "../../src/client/ws-client"
 import { Workspace } from "../../src/components/shell/Workspace"
 import { TooltipProvider } from "../../src/components/ui/tooltip"
+import { fakeBridge, TrafficLights } from "../../src/gallery/areas/chrome"
 import { checkDesignRules } from "../../src/gallery/design-rules"
 import { mockStudy } from "../../src/gallery/seed"
 import { BESIDE_MIN_WIDTH, isCompact } from "../../src/lib/panels"
 import { refresh, useSession } from "../../src/state/session-store"
+import { useDesktop } from "../../src/state/desktop-store"
+import { useTabs } from "../../src/state/tabs-store"
 import { useUi } from "../../src/state/ui-store"
 
 /*
@@ -53,6 +57,7 @@ const LONG: ProposedCommands = [
 async function mountAt(
   [width, height]: readonly [number, number],
   study: Parameters<typeof mockStudy>[0],
+  { mac = false }: { readonly mac?: boolean } = {},
 ) {
   await page.viewport(width, height)
   localStorage.clear()
@@ -63,6 +68,7 @@ async function mountAt(
     <TooltipProvider>
       <div className="dark">
         <Workspace />
+        {mac ? <TrafficLights /> : null}
       </div>
     </TooltipProvider>,
   )
@@ -164,7 +170,7 @@ describe.each(SIZES)("a %i x %i window", (...size) => {
     await propose(client, LONG)
     const accept = button("Accept").element()
     const before = accept.getBoundingClientRect()
-    const last = page.getByText(/criteria/).last()
+    const last = page.getByText(/mesh size/)
     last.element().scrollIntoView({ block: "end" })
     await expect.element(last).toBeInViewport()
     expect(accept.getBoundingClientRect().top).toBe(before.top)
@@ -241,5 +247,100 @@ describe("the view in a compact window", () => {
     useUi.getState().touchCamera()
     useUi.getState().closeEditor()
     expect(Math.abs((await settledX()) - beside)).toBeLessThan(5)
+  })
+})
+
+describe("a proposed change in the list", () => {
+  it("counts as many changes as it lists", async () => {
+    const client = await mountAt([735, 850], { commands: [IMPORT] })
+    await propose(client, LONG)
+    const list = page.getByRole("list", { name: "Proposed changes" })
+    expect(list.getByRole("listitem").elements()).toHaveLength(LONG.length)
+    await expect
+      .element(page.getByRole("heading", { name: `Claude proposes ${LONG.length} changes` }))
+      .toBeVisible()
+  })
+
+  it("lights its place on the part while pointed at or focused, and turns the view when pressed", async () => {
+    const client = await mountAt([735, 850], { commands: [IMPORT] })
+    await propose(client, LONG)
+    const line = page.getByRole("button", { name: /35 N/ })
+    const { proposal } = useSession.getState().snapshot ?? {}
+    const item = proposal?.items.find((i) => i.sentence.includes("35 N"))
+    if (item === undefined) throw new Error("no 35 N load")
+    await line.hover()
+    expect(useUi.getState().pointed).toEqual({ item: item.id, faces: item.faces })
+    await page.getByRole("heading", { name: /^Claude proposes/ }).hover()
+    expect(useUi.getState().pointed).toBeNull()
+    // The same from the keyboard: Tab reaches it, and Enter turns the view.
+    line.element().focus()
+    expect(useUi.getState().pointed?.item).toBe(item.id)
+    const asked = useUi.getState().focusRequest?.seq ?? 0
+    await userEvent.keyboard("{Enter}")
+    expect(useUi.getState().focusRequest?.seq).toBe(asked + 1)
+    // Answering takes the light away with the list.
+    await button("Accept").click()
+    await expect.poll(() => useUi.getState().pointed).toBeNull()
+  })
+})
+
+const LONG_NAMES = [
+  "SUP-4471-02_Mounting-Bracket_Al6061-T6_RevC_FINAL_for-FEA_2026-11-28.step",
+  "Robot-Arm-Link-3_Topology-Optimised_v12",
+  "GDS1-flexure-wheel-revision-p7-crash-case",
+  "shelf-bracket-with-gusset-and-two-slots",
+]
+
+/** The Mac app's window, connected to its server, with an update to install and an agent on it. */
+const macApp = (agent: string) => {
+  const snap = useSession.getState().snapshot
+  if (snap === null) throw new Error("no study")
+  useDesktop.setState({
+    bridge: fakeBridge("darwin"),
+    agentServer: { state: "listening", port: 7878, problem: null },
+    update: { running: "0.1.16", update: { state: "available", version: "0.1.17" } },
+  })
+  useSession.setState({
+    status: { state: "connected", url: "ws://127.0.0.1:7600/" },
+    capabilities: SERVER_CAPABILITIES,
+    snapshot: {
+      ...snap,
+      agents: { paused: false, connected: [{ name: agent, since: "2026-12-30T10:00:00.000Z" }] },
+    },
+  })
+}
+
+describe("the Mac title bar in the smallest window", () => {
+  it("keeps the shown tab, the update and the agent apart and in the bar", async () => {
+    const [first, second, ...others] = LONG_NAMES.map((title, i): TabView => ({
+      id: `tab-${i}` as TabId,
+      title,
+      file: null,
+      unsaved: i === 1,
+      state: "idle",
+      holds: "study",
+    }))
+    if (first === undefined || second === undefined) throw new Error("no tabs")
+    const before = useDesktop.getState()
+    onTestFinished(() => {
+      useTabs.setState({ view: null })
+      useDesktop.setState(before, true)
+    })
+    await mountAt([MIN_WINDOW.width, MIN_WINDOW.height], { run: true }, { mac: true })
+    macApp("Claude Code")
+    useTabs.setState({ view: { before: [first], shown: second, after: others, canReopen: false } })
+    const bar = document.querySelector("header[data-drag-region]")
+    if (bar === null) throw new Error("no title bar")
+    const shown = page.getByRole("tab", { selected: true })
+    await expect.element(shown).toBeInViewport({ ratio: 0.99 })
+    // Room to read which study it is, not a sliver of the tab.
+    expect(shown.element().getBoundingClientRect().width).toBeGreaterThanOrEqual(120)
+    for (const name of [/^Update available/, /^Claude Code/, /^All tabs/, /^New tab/, /^File/]) {
+      const el = page.getByRole("button", { name }).element()
+      expect(pressable(el), String(name)).toBe(true)
+      expect(el.getBoundingClientRect().right).toBeLessThanOrEqual(MIN_WINDOW.width)
+    }
+    // Nothing under the window buttons, which macOS draws over the page.
+    expect(bar.querySelector("button")?.getBoundingClientRect().left).toBeGreaterThanOrEqual(74)
   })
 })

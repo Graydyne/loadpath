@@ -1,3 +1,4 @@
+import type { Vec3 } from "@loadpath/contracts"
 import { type PartPlaces, placesOf } from "@loadpath/study"
 import { partDisplayName, type PartName } from "./format"
 import type {
@@ -172,6 +173,18 @@ export function partPlaces(snap: StudySnapshot | null): PartPlaces | null {
 export function faceInfoMap(snap: StudySnapshot | null): ReadonlyMap<string, FaceInfo> {
   const g = snap?.geometry
   return new Map(g?.status === "loaded" ? g.faces.map((f) => [f.id, f]) : [])
+}
+
+/** The middle of some faces, where the view turns to show them; null when it knows none of them. */
+export function faceCentre(snap: StudySnapshot | null, faces: readonly string[]): Vec3 | null {
+  const info = faceInfoMap(snap)
+  const at = faces.flatMap((id) => {
+    const face = info.get(id)
+    return face === undefined ? [] : [face.centroid]
+  })
+  if (at.length === 0) return null
+  const mean = (axis: 0 | 1 | 2) => at.reduce((sum, c) => sum + c[axis], 0) / at.length
+  return [mean(0), mean(1), mean(2)]
 }
 
 /** The tree's warning for an item whose faces moved or vanished after a geometry change. */

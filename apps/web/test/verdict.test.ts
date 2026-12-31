@@ -28,7 +28,7 @@ function summary(over: Partial<StaticSummary> = {}): StaticSummary {
     verdict: {
       outcome: "holds",
       headline: "Holds: safety factor 4.44 against a target of 2.",
-      detail: "Weakest at the inside face of hole3. More text that should not show.",
+      detail: "Weakest at the bore of the right hole in the base. More text that should not show.",
       pass: true,
       motion: { kind: "small", share: 0.001 },
       missed: [],
@@ -125,7 +125,7 @@ describe("verdictView", () => {
       failed: false,
     })
     expect(`${v.place} ${v.quality}.`).toBe(
-      "Weakest at the inside face of hole3. Trusted with caveats.",
+      "Weakest at the bore of the right hole in the base. Trusted with caveats.",
     )
   })
 
