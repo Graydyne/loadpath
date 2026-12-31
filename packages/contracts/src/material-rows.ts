@@ -4,6 +4,7 @@ import {
   type MaterialRow,
   READ_OFF,
   cda,
+  cdaTensile,
   dis,
   from70F,
   h5j,
@@ -1059,24 +1060,17 @@ export const FIRST_ROWS = {
     family: "Copper alloy",
     aliases: ["copper", "ETP copper", "C110", "C11000", "bus bar"],
     printed: false,
-    elongation: {
-      percent: 16,
+    ...cdaTensile("C11000", {
+      row: "rod, hard H04, 2 in.",
       basis: "typical",
-      ref: cda("C11000", "Mechanical Properties, rod, hard H04, 1 in., elongation"),
-    },
+      ultimate: 45,
+      yield: 40,
+      yieldAt: "0.5% extension",
+      elongation: 20,
+    }),
     E: { value: "17000 ksi", ref: cda("C11000", "Physical Properties") },
     nu: copperNu("C11000", 17000, 6400),
     density: { value: "0.322 lb/in^3", ref: cda("C11000", "Physical Properties") },
-    yield: {
-      value: "40 ksi",
-      basis: "typical",
-      ref: cda("C11000", "Mechanical Properties, rod, hard H04, 1 in., YS at 0.5% extension"),
-    },
-    ultimate: {
-      value: "45 ksi",
-      basis: "typical",
-      ref: cda("C11000", "Mechanical Properties, rod, hard H04, 1 in."),
-    },
     thermalExpansion: { value: "9.4e-6 /F", ref: cda("C11000", "Physical Properties, 68-212 °F") },
     thermalConductivity: {
       value: "226 Btu/hr/ft/F",
@@ -1091,7 +1085,7 @@ export const FIRST_ROWS = {
       ref: cda("C11000", "Physical Properties: expansion is the mean from 68 °F"),
     },
     notes: [
-      "Strengths are typical values; annealed copper yields at about 10 ksi (69 MPa).",
+      "Strengths are typical values for 2 in. rod. Thinner rod is stronger: 1 in. rod yields at about 44 ksi. Annealed copper yields at about 10 ksi (69 MPa).",
       "Yield is defined at 0.5% extension under load, as copper standards do.",
     ],
   },
@@ -1100,24 +1094,17 @@ export const FIRST_ROWS = {
     family: "Copper alloy",
     aliases: ["brass", "cartridge brass", "70/30 brass", "C260", "C26000"],
     printed: false,
-    elongation: {
-      percent: 8,
+    ...cdaTensile("C26000", {
+      row: "flat products, hard H04, 0.04 in.",
       basis: "typical",
-      ref: cda("C26000", "Mechanical Properties, flat products, hard H04, 0.04 in., elongation"),
-    },
+      ultimate: 76,
+      yield: 63,
+      yieldAt: "0.5% extension",
+      elongation: 8,
+    }),
     E: { value: "16000 ksi", ref: cda("C26000", "Physical Properties") },
     nu: copperNu("C26000", 16000, 6000),
     density: { value: "0.308 lb/in^3", ref: cda("C26000", "Physical Properties") },
-    yield: {
-      value: "63 ksi",
-      basis: "typical",
-      ref: cda("C26000", "Mechanical Properties, flat products, hard H04, YS at 0.5% extension"),
-    },
-    ultimate: {
-      value: "76 ksi",
-      basis: "typical",
-      ref: cda("C26000", "Mechanical Properties, flat products, hard H04"),
-    },
     thermalExpansion: {
       value: "11.1e-6 /F",
       ref: cda("C26000", "Physical Properties, mean over 68-572 °F (the only range given)"),
@@ -1141,27 +1128,17 @@ export const FIRST_ROWS = {
     family: "Copper alloy",
     aliases: ["brass", "free machining brass", "free-cutting brass", "C360", "C36000"],
     printed: false,
-    elongation: {
-      percent: 7,
+    ...cdaTensile("C36000", {
+      row: "rod, half hard H02, under 0.50 in.",
       basis: "typical",
-      ref: cda("C36000", "Mechanical Properties, rod, half hard H02, under 0.50 in., elongation"),
-    },
+      ultimate: 57,
+      yield: 25,
+      yieldAt: "0.5% extension",
+      elongation: 7,
+    }),
     E: { value: "14000 ksi", ref: cda("C36000", "Physical Properties") },
     nu: copperNu("C36000", 14000, 5300),
     density: { value: "0.307 lb/in^3", ref: cda("C36000", "Physical Properties") },
-    yield: {
-      value: "25 ksi",
-      basis: "typical",
-      ref: cda(
-        "C36000",
-        "Mechanical Properties, rod, half hard H02, under 0.50 in., YS at 0.5% extension",
-      ),
-    },
-    ultimate: {
-      value: "57 ksi",
-      basis: "typical",
-      ref: cda("C36000", "Mechanical Properties, rod, half hard H02, under 0.50 in."),
-    },
     thermalExpansion: {
       value: "11.4e-6 /F",
       ref: cda("C36000", "Physical Properties, mean over 68-572 °F (the only range given)"),
@@ -1187,11 +1164,14 @@ export const FIRST_ROWS = {
     family: "Copper alloy",
     aliases: ["beryllium copper", "BeCu", "C172", "C17200", "spring copper"],
     printed: false,
-    elongation: {
-      percent: 6,
+    ...cdaTensile("C17200", {
+      row: "flat products, TF00 (precipitation hardened), 0.188 in.",
       basis: "typical",
-      ref: cda("C17200", "Mechanical Properties, flat products, TF00, elongation"),
-    },
+      ultimate: 175,
+      yield: 155,
+      yieldAt: "0.2% offset",
+      elongation: 6,
+    }),
     plastic: {
       n: 11,
       yield: "153.6 ksi",
@@ -1205,19 +1185,6 @@ export const FIRST_ROWS = {
     density: {
       value: "8.26 g/cm^3",
       ref: cda("C17200", "Physical Properties, specific gravity 8.26"),
-    },
-    yield: {
-      value: "155 ksi",
-      basis: "typical",
-      ref: cda(
-        "C17200",
-        "Mechanical Properties, flat products, TF00 (precipitation hardened), 0.2% offset",
-      ),
-    },
-    ultimate: {
-      value: "175 ksi",
-      basis: "typical",
-      ref: cda("C17200", "Mechanical Properties, flat products, TF00"),
     },
     thermalExpansion: {
       value: "9.9e-6 /F",

@@ -4,6 +4,7 @@ import {
   type MaterialRow,
   READ_OFF,
   cda,
+  cdaTensile,
   from70F,
   h5j,
   readAt,
@@ -169,14 +170,14 @@ export const NICKEL_COPPER_ROWS = {
     family: "Copper alloy",
     aliases: ["C932", "C93200", "SAE 660", "bearing bronze", "leaded tin bronze", "bushing"],
     printed: false,
-    elongation: {
-      percent: 10,
+    ...cdaTensile("C93200", {
+      row: "as continuous cast M07, minimum for the standard",
       basis: "minimum",
-      ref: cda(
-        "C93200",
-        "Mechanical Properties, as continuous cast M07, elongation, minimum for the standard",
-      ),
-    },
+      ultimate: 35,
+      yield: 20,
+      yieldAt: "0.5% extension",
+      elongation: 10,
+    }),
     E: { value: "14500 ksi", ref: cda("C93200", "Physical Properties") },
     nu: {
       ...copperNu("C51000", 16000, 6000),
@@ -186,19 +187,6 @@ export const NICKEL_COPPER_ROWS = {
       ),
     },
     density: { value: "0.322 lb/in^3", ref: cda("C93200", "Physical Properties") },
-    yield: {
-      value: "20 ksi",
-      basis: "minimum",
-      ref: cda(
-        "C93200",
-        "Mechanical Properties, as continuous cast M07, YS at 0.5% extension, minimum for the standard",
-      ),
-    },
-    ultimate: {
-      value: "35 ksi",
-      basis: "minimum",
-      ref: cda("C93200", "Mechanical Properties, as continuous cast M07, minimum for the standard"),
-    },
     thermalExpansion: { value: "10e-6 /F", ref: cda("C93200", "Physical Properties, 68-212 °F") },
     thermalConductivity: {
       value: "33.6 Btu/hr/ft/F",
@@ -217,14 +205,14 @@ export const NICKEL_COPPER_ROWS = {
     family: "Copper alloy",
     aliases: ["C954", "C95400", "aluminum bronze", "aluminium bronze", "cast bronze"],
     printed: false,
-    elongation: {
-      percent: 12,
+    ...cdaTensile("C95400", {
+      row: "as sand cast M01, minimum for the standard",
       basis: "minimum",
-      ref: cda(
-        "C95400",
-        "Mechanical Properties, as sand cast M01, elongation, minimum for the standard",
-      ),
-    },
+      ultimate: 75,
+      yield: 30,
+      yieldAt: "0.5% extension",
+      elongation: 12,
+    }),
     E: { value: "15500 ksi", ref: cda("C95400", "Physical Properties") },
     nu: {
       ...copperNu("C63000", 17500, 6400),
@@ -234,19 +222,6 @@ export const NICKEL_COPPER_ROWS = {
       ),
     },
     density: { value: "0.269 lb/in^3", ref: cda("C95400", "Physical Properties") },
-    yield: {
-      value: "30 ksi",
-      basis: "minimum",
-      ref: cda(
-        "C95400",
-        "Mechanical Properties, as sand cast M01, YS at 0.5% extension, minimum for the standard",
-      ),
-    },
-    ultimate: {
-      value: "75 ksi",
-      basis: "minimum",
-      ref: cda("C95400", "Mechanical Properties, as sand cast M01, minimum for the standard"),
-    },
     thermalExpansion: {
       value: "9e-6 /F",
       ref: cda("C95400", "Physical Properties, mean over 68-572 °F (the only range given)"),
@@ -268,27 +243,17 @@ export const NICKEL_COPPER_ROWS = {
     family: "Copper alloy",
     aliases: ["C510", "C51000", "phosphor bronze", "spring bronze"],
     printed: false,
-    elongation: {
-      percent: 7,
+    ...cdaTensile("C51000", {
+      row: "flat products, hard H04, 0.04 in.",
       basis: "typical",
-      ref: cda("C51000", "Mechanical Properties, flat products, hard H04, 0.04 in., elongation"),
-    },
+      ultimate: 84,
+      yield: 80,
+      yieldAt: "0.2% offset",
+      elongation: 7,
+    }),
     E: { value: "16000 ksi", ref: cda("C51000", "Physical Properties") },
     nu: copperNu("C51000", 16000, 6000),
     density: { value: "0.320 lb/in^3", ref: cda("C51000", "Physical Properties") },
-    yield: {
-      value: "80 ksi",
-      basis: "typical",
-      ref: cda(
-        "C51000",
-        "Mechanical Properties, flat products, hard H04, 0.04 in., YS at 0.2% offset",
-      ),
-    },
-    ultimate: {
-      value: "84 ksi",
-      basis: "typical",
-      ref: cda("C51000", "Mechanical Properties, flat products, hard H04, 0.04 in."),
-    },
     thermalExpansion: {
       value: "9.9e-6 /F",
       ref: cda("C51000", "Physical Properties, mean over 68-572 °F (the only range given)"),
@@ -306,30 +271,17 @@ export const NICKEL_COPPER_ROWS = {
     family: "Copper alloy",
     aliases: ["C630", "C63000", "nickel aluminum bronze", "NAB", "aluminium bronze"],
     printed: false,
-    elongation: {
-      percent: 15,
+    ...cdaTensile("C63000", {
+      row: "rod, drawn and stress relieved HR50, 1 in.",
       basis: "typical",
-      ref: cda(
-        "C63000",
-        "Mechanical Properties, rod, drawn and stress relieved HR50, 1 in., elongation",
-      ),
-    },
+      ultimate: 118,
+      yield: 75,
+      yieldAt: "0.5% extension",
+      elongation: 15,
+    }),
     E: { value: "17500 ksi", ref: cda("C63000", "Physical Properties") },
     nu: copperNu("C63000", 17500, 6400),
     density: { value: "0.274 lb/in^3", ref: cda("C63000", "Physical Properties") },
-    yield: {
-      value: "75 ksi",
-      basis: "typical",
-      ref: cda(
-        "C63000",
-        "Mechanical Properties, rod, drawn and stress relieved HR50, 1 in., YS at 0.5% extension",
-      ),
-    },
-    ultimate: {
-      value: "118 ksi",
-      basis: "typical",
-      ref: cda("C63000", "Mechanical Properties, rod, drawn and stress relieved HR50, 1 in."),
-    },
     thermalExpansion: {
       value: "9e-6 /F",
       ref: cda("C63000", "Physical Properties, mean over 68-572 °F (the only range given)"),
@@ -347,24 +299,17 @@ export const NICKEL_COPPER_ROWS = {
     family: "Copper alloy",
     aliases: ["C655", "C65500", "silicon bronze", "high silicon bronze"],
     printed: false,
-    elongation: {
-      percent: 22,
+    ...cdaTensile("C65500", {
+      row: "rod, hard H04, 1 in.",
       basis: "typical",
-      ref: cda("C65500", "Mechanical Properties, rod, hard H04, 1 in., elongation"),
-    },
+      ultimate: 92,
+      yield: 55,
+      yieldAt: "0.5% extension",
+      elongation: 22,
+    }),
     E: { value: "15000 ksi", ref: cda("C65500", "Physical Properties") },
     nu: copperNu("C65500", 15000, 5600),
     density: { value: "0.308 lb/in^3", ref: cda("C65500", "Physical Properties") },
-    yield: {
-      value: "55 ksi",
-      basis: "typical",
-      ref: cda("C65500", "Mechanical Properties, rod, hard H04, 1 in., YS at 0.5% extension"),
-    },
-    ultimate: {
-      value: "92 ksi",
-      basis: "typical",
-      ref: cda("C65500", "Mechanical Properties, rod, hard H04, 1 in."),
-    },
     thermalExpansion: {
       value: "10e-6 /F",
       ref: cda("C65500", "Physical Properties, mean over 68-572 °F (the only range given)"),
