@@ -6,18 +6,19 @@ import { Result } from "effect"
 import { runExternal } from "./external.ts"
 import type { TaskResult } from "./grade.ts"
 import { recordIntervention } from "./interventions.ts"
-import { makeReference, storeReferences } from "./references.ts"
+import { keyChanges, makeReference, storeReferences } from "./references.ts"
 import { regrade } from "./regrade.ts"
 import { readRuns, recordRun, writeReport } from "./report.ts"
 import { SCRIPTED, runScripted } from "./scripted.ts"
-import { type Reference, type Task, loadTasks, selectTasks } from "./task.ts"
+import { type Reference, type Task, loadTasks, needsKey, selectTasks } from "./task.ts"
 
 const HELP = `Usage: bun run --cwd evals eval <command> [--task <id> ...] [options]
 
 Loadpath agent evals. The harness never calls a model: an agent it does not start does the driving.
 
 Commands:
-  scripted      Replay each task's known-good tool calls and grade them (CI runs this).
+  scripted      Replay each task's known-good tool calls and grade them; a task fails too when its
+                answer key is over 1 % from what the solver now gives.
   external      Prepare each task's folder and Loadpath session, then wait for an agent to do it.
                 Prints each task's TASK.md path: give one to each agent (e.g. a Claude Code
                 subagent: "Read <path> and do the task"). The agent calls Loadpath with
@@ -33,7 +34,8 @@ Commands:
   regrade --name <agent> --out <dir>
                 Grade a recorded agent run again from its task folders with the current tasks
                 (after a task fix), keeping its model and date, and regenerate the report.
-  references    Run the scripted solutions and store their numbers in the task files.
+  references    Run the scripted solutions and store their numbers in the task files, printing how
+                each answer key changed.
   report        Run the scripted solutions, record them and regenerate evals/REPORT.md.
 
 Options:
@@ -176,12 +178,13 @@ const main = async (): Promise<number> => {
     case "references": {
       const references = new Map<string, Reference>()
       const failed: string[] = []
-      for (const task of tasks) {
+      for (const task of tasks.filter(needsKey)) {
         const reference = await makeReference(task, outDir)
         if (Result.isFailure(reference)) failed.push(reference.failure)
         else {
           references.set(task.id, reference.success)
-          say(`${task.id}: ${JSON.stringify(reference.success)}`)
+          for (const change of keyChanges(task.reference ?? {}, reference.success))
+            say(`${task.id}: ${change}`)
         }
       }
       await storeReferences(references)

@@ -1,5 +1,10 @@
 import { readFile } from "node:fs/promises"
-import { AuthorSchema, ITEM_KINDS, type StudySnapshot } from "@loadpath/contracts"
+import {
+  AuthorSchema,
+  ITEM_KINDS,
+  type StudySnapshot,
+  ToolchainStampSchema,
+} from "@loadpath/contracts"
 import { Result, Schema } from "effect"
 
 /*
@@ -78,6 +83,8 @@ const EvalSnapshotSchema = Schema.Struct({
           outcome: Schema.String,
           pass: Schema.NullOr(Schema.Boolean),
         }),
+        // The tools that solved it; absent in runs recorded before summaries carried them.
+        run: Schema.optionalKey(Schema.Struct({ toolchain: ToolchainStampSchema })),
         quality: Schema.Struct({ badge: Schema.Literals(["green", "amber", "red"]) }),
         // A static summary's peaks; other analyses have none.
         peaks: Schema.optionalKey(

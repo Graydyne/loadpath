@@ -108,6 +108,18 @@
     }
   ],
   "reference": {
-    "safetyFactor": 9.392
+    "safetyFactor": 9.204,
+    "solved": {
+      "on": "2026-12-31",
+      "platform": "darwin-arm64",
+      "tools": {
+        "loadpath": "0.1.17",
+        "ccx": "2.24",
+        "linearSolver": "pastix",
+        "gmsh": "4.15.2",
+        "occ": "8.0.2"
+      },
+      "moves": 6
+    }
   }
 }

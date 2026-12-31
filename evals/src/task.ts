@@ -1,6 +1,7 @@
 import { readFile, readdir } from "node:fs/promises"
 import { basename, join } from "node:path"
-import { Result, Schema } from "effect"
+import { ToolchainStampSchema } from "@loadpath/contracts"
+import { Result, Schema, Struct } from "effect"
 
 /*
  * An eval task: a plain-English request, the STEP part it is about, a known-good script that
@@ -232,8 +233,7 @@ const ScriptSchema = Schema.Struct({
   concerns: Schema.Array(Schema.Literals(CONCERNS)),
 })
 
-/** Numbers from running the script, written by `bun run --cwd evals references`. */
-const ReferenceSchema = Schema.Struct({
+const KeyNumbersSchema = Schema.Struct({
   safetyFactor: Schema.optionalKey(Schema.Finite),
   /** MPa */
   peakStress: Schema.optionalKey(Schema.Finite),
@@ -245,6 +245,28 @@ const ReferenceSchema = Schema.Struct({
   permanentSet: Schema.optionalKey(Schema.Finite),
   /** In internal units: N, MPa, mm, or a plain number. */
   values: Schema.optionalKey(Schema.Record(Schema.String, Schema.Finite)),
+})
+export type KeyNumbers = typeof KeyNumbersSchema.Type
+
+/** What solved a key, so a key from before a solver change can be told from a current one. */
+const SolvedSchema = Schema.Struct({
+  on: Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/)),
+  platform: Schema.String,
+  /** Null for a sweep, which keeps no run to read them from. */
+  tools: Schema.NullOr(
+    Schema.Struct(
+      Struct.pick(ToolchainStampSchema.fields, ["loadpath", "ccx", "linearSolver", "gmsh", "occ"]),
+    ),
+  ),
+  /** Times a solver change had moved a frozen benchmark value by then (keys.ts movesSoFar). */
+  moves: Schema.Int,
+})
+export type Solved = typeof SolvedSchema.Type
+
+/** The task's answer key: numbers from running the script, written by `bun run --cwd evals references`. */
+const ReferenceSchema = Schema.Struct({
+  ...KeyNumbersSchema.fields,
+  solved: Schema.optionalKey(SolvedSchema),
 })
 export type Reference = typeof ReferenceSchema.Type
 
@@ -294,6 +316,10 @@ export const referenceNeeds = (task: Task) => ({
   plasticStrain: task.checks.some((c) => c.kind === "plasticStrain"),
   permanentSet: task.checks.some((c) => c.kind === "permanentSet"),
 })
+
+/** The task has a number to compare with, so it needs a key. */
+export const needsKey = (task: Task): boolean =>
+  (task.values ?? []).length > 0 || Object.values(referenceNeeds(task)).includes(true)
 
 /** Rules across fields that the schema alone cannot say; each names the task and what is wrong. */
 const consistent = (task: Task): string | null => {

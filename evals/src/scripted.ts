@@ -4,13 +4,17 @@ import { parseForceOrMass } from "@loadpath/contracts"
 import { Result } from "effect"
 import { COMPLETION_FILE, type Completion } from "./completion.ts"
 import { type TaskResult, grade } from "./grade.ts"
-import { openSession, prepareFolder } from "./session.ts"
-import type { Capture, Task, ValueDimension } from "./task.ts"
+import { keyNumbers, staleKeys } from "./keys.ts"
+import { SNAPSHOT_FILE, openSession, prepareFolder } from "./session.ts"
+import { readSnapshot } from "./snapshot.ts"
+import { type Capture, type Task, type ValueDimension, needsKey } from "./task.ts"
 
 /*
  * The scripted runner: replays a task's known-good tool calls through the same session and
  * grader an agent gets, then writes the completion the script declares, with each reported value
- * read from a tool reply. CI runs it to prove every task is passable and its checks are right.
+ * read from a tool reply. It proves every task is passable and its checks are right, and fails a
+ * task whose answer key is no longer what the solver gives (keys.ts). It takes about 15 minutes,
+ * so it is run by hand (`eval scripted`, `report`), not by `bun run test` or CI.
  */
 
 export const SCRIPTED = "scripted"
@@ -80,6 +84,18 @@ export interface ScriptedRun {
   readonly captured: Readonly<Record<string, number>>
 }
 
+/** What the task's key says that this run no longer gives; nothing for a task without a key. */
+const staleIn = async (
+  task: Task,
+  workDir: string,
+  captured: Readonly<Record<string, number>>,
+): Promise<readonly string[]> => {
+  if (task.reference === undefined || !needsKey(task)) return []
+  const snapshot = await readSnapshot(join(workDir, SNAPSHOT_FILE))
+  const now = Result.flatMap(snapshot, (s) => keyNumbers(task, s, captured))
+  return Result.isFailure(now) ? [now.failure] : staleKeys(task.reference, now.success)
+}
+
 export const runScripted = async (task: Task, outDir: string): Promise<ScriptedRun> => {
   const workDir = await prepareFolder(task, outDir)
   const session = await openSession(workDir, { agentName: "Scripted solution", waitSeconds: 600 })
@@ -126,13 +142,14 @@ export const runScripted = async (task: Task, outDir: string): Promise<ScriptedR
     answer: "Scripted solution.",
   }
   await writeFile(join(workDir, COMPLETION_FILE), `${JSON.stringify(completion, null, 2)}\n`)
+  const wrong = problems.length > 0 ? problems : await staleIn(task, workDir, captured)
   const result = await grade({
     task,
     runner: SCRIPTED,
     workDir,
     calls: session.calls,
     wallSeconds: Math.round((Date.now() - started) / 100) / 10,
-    ...(problems.length === 0 ? {} : { failure: problems.join("; ") }),
+    ...(wrong.length === 0 ? {} : { failure: wrong.join("; ") }),
   })
   return { result, captured }
 }

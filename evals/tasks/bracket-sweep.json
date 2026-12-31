@@ -98,6 +98,12 @@
   "reference": {
     "values": {
       "largestLoad": 1000
+    },
+    "solved": {
+      "on": "2026-12-31",
+      "platform": "darwin-arm64",
+      "tools": null,
+      "moves": 6
     }
   }
 }

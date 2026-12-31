@@ -120,7 +120,19 @@
     }
   ],
   "reference": {
-    "plasticStrain": 0.002276,
-    "permanentSet": 0.111
+    "plasticStrain": 0.002676,
+    "permanentSet": 0.1123,
+    "solved": {
+      "on": "2026-12-31",
+      "platform": "darwin-arm64",
+      "tools": {
+        "loadpath": "0.1.17",
+        "ccx": "2.24",
+        "linearSolver": "spooles",
+        "gmsh": "4.15.2",
+        "occ": "8.0.2"
+      },
+      "moves": 6
+    }
   }
 }

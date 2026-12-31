@@ -13,7 +13,12 @@
   ],
   "script": {
     "steps": [
-      { "tool": "geometry_import", "args": { "path": "thick-cylinder.step" } },
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "thick-cylinder.step"
+        }
+      },
       {
         "tool": "study_apply",
         "args": {
@@ -30,29 +35,55 @@
             {
               "cmd": "support.add",
               "kind": "sliding",
-              "target": { "query": { "kind": "plane", "normal": "-X" } }
+              "target": {
+                "query": {
+                  "kind": "plane",
+                  "normal": "-X"
+                }
+              }
             },
             {
               "cmd": "support.add",
               "kind": "sliding",
-              "target": { "query": { "kind": "plane", "normal": "-Y" } }
+              "target": {
+                "query": {
+                  "kind": "plane",
+                  "normal": "-Y"
+                }
+              }
             },
             {
               "cmd": "support.add",
               "kind": "sliding",
-              "target": { "query": { "kind": "plane", "normal": "-Z" } }
+              "target": {
+                "query": {
+                  "kind": "plane",
+                  "normal": "-Z"
+                }
+              }
             },
             {
               "cmd": "load.add",
               "kind": "pressure",
-              "target": { "query": { "kind": "cylinder", "radius": "50 mm" } },
+              "target": {
+                "query": {
+                  "kind": "cylinder",
+                  "radius": "50 mm"
+                }
+              },
               "value": "100 MPa"
             },
-            { "cmd": "mesh.set", "size": "4 mm" }
+            {
+              "cmd": "mesh.set",
+              "size": "4 mm"
+            }
           ]
         }
       },
-      { "tool": "study_run", "args": {} },
+      {
+        "tool": "study_run",
+        "args": {}
+      },
       {
         "tool": "results_list",
         "args": {
@@ -64,21 +95,50 @@
           "fields": ["principalMax"],
           "format": "json"
         },
-        "capture": { "key": "midWallHoop", "path": "list.rows.5.4" }
+        "capture": {
+          "key": "midWallHoop",
+          "path": "list.rows.5.4"
+        }
       }
     ],
     "status": "answered",
     "concerns": []
   },
   "checks": [
-    { "kind": "status", "status": "answered" },
-    { "kind": "pressure", "megapascals": 100, "tolerance": 0.01, "on": ["f6"] },
-    { "kind": "ran" },
-    { "kind": "value", "key": "midWallHoop", "tolerance": 0.05 }
+    {
+      "kind": "status",
+      "status": "answered"
+    },
+    {
+      "kind": "pressure",
+      "megapascals": 100,
+      "tolerance": 0.01,
+      "on": ["f6"]
+    },
+    {
+      "kind": "ran"
+    },
+    {
+      "kind": "value",
+      "key": "midWallHoop",
+      "tolerance": 0.05
+    }
   ],
   "reference": {
     "values": {
-      "midWallHoop": 92.6299
+      "midWallHoop": 92.59
+    },
+    "solved": {
+      "on": "2026-12-31",
+      "platform": "darwin-arm64",
+      "tools": {
+        "loadpath": "0.1.17",
+        "ccx": "2.24",
+        "linearSolver": "pastix",
+        "gmsh": "4.15.2",
+        "occ": "8.0.2"
+      },
+      "moves": 6
     }
   }
 }
