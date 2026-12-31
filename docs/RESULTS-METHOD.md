@@ -216,15 +216,19 @@ the top and the underside of its 5 mm base read within a few percent of each oth
 the check makes by ranking stresses takes a tie whole, so the verdict never depends on which of
 two mirror-image places a mesh happens to read, or number, first:
 
-- A spot that ties the weakest of the 3 kept is kept too.
+- A spot that ties the weakest of the 3 kept is kept too, if it also stands out from the surface
+  (1.01 × the median). A place that reads like the rest of the part is never a spot.
 - A spot stands for the places of its cluster that tie it: their faces are re-meshed with its
   own (the top and the underside of a plate beside a hole).
 - The node budget serves spots by purpose: those on a feature first (they decide what the
   verdict leaves out), then the places the verdict may be read, then smooth spots (they only
   decide a warning); within each, tied groups in stress order, each checked whole if it fits.
-  One that does not (a near-uniform field ties everything) is checked a spot at a time in order
-  of position, x then y then z: where the spots are does not depend on the mesh, which of them it
-  read higher does. Spots are tied only within their purpose, so smooth spots and read-out places
+  One that does not (a near-uniform field ties everything) is checked a spot at a time: the edge of
+  a fixed support first, because its stress is always singular, then in order of position, x then
+  y then z. What the spots are and where does not depend on the mesh; which of them it read higher
+  does. The estimate can pass a mesh that comes out too large. Then smooth spots are given up a
+  group at a time, then the places the verdict may be read, then spots on features one by one, the
+  fixed support's edge last. Spots are tied only within their purpose, so smooth spots and read-out places
   that cover a near-uniform part never take a singular edge's check down with them.
 - The verdict may be read at any trusted surface place within 10% of the first mesh's trusted
   peak (the convergence check calls a change of up to 10% converged, so the refined mesh may
@@ -238,7 +242,17 @@ two mirror-image places a mesh happens to read, or number, first:
   distance about the place and its elements are a quarter of that distance, not half the first
   mesh's.
 
-Before this, the L-bracket read a safety factor of 4.4434 on macOS, 4.3785 on Linux x86-64 and
+Rounding never decides either. CalculiX adds up a model in a different order on each run with more
+than one thread, so a study's stresses differ in about their twelfth digit from run to run. Spots
+are therefore found and ranked by stresses rounded to 6 digits, and places that then read the same
+are taken in order of position (`apps/server/src/pipeline/settled.ts`); the place a peak or a
+minimum is named at is chosen the same way. Before this, a bar pulled from a fixed root and meshed
+at 5 mm read 2.4952 on most runs on one Mac and 2.4454 on the others: a place at the load, higher
+than its neighbours only by rounding, counted as a spot, tied the root, and took the root's check
+with it when the refined mesh came out too large. On Linux x86-64 the check was lost on every run.
+`apps/server/test/rounding.test.ts` holds this.
+
+Before ties were taken whole, the L-bracket read a safety factor of 4.4434 on macOS, 4.3785 on Linux x86-64 and
 4.5636 here with its faces numbered differently (`examples/rematch/l-bracket--reordered.step`):
 the place the verdict was read was refined to 1.3 mm, or not at all, depending on which smooth
 spot beside a hole the first mesh read highest and whether its face fitted the budget. It now

@@ -182,3 +182,42 @@ describe("a place the verdict is read, on a face a feature spot refines", () => 
     expect(ballsWith(2.6, 0.5)).toHaveLength(1)
   })
 })
+
+/*
+ * The estimate can pass a mesh that comes out too big. The bar pulled from a fixed root then lost
+ * the check of its root, which has no finite stress, with the load's edge it was tied to: nothing
+ * was checked, and the safety factor was read at the root.
+ */
+describe("tied edges whose refined mesh comes out too big", () => {
+  const plan = { globalSize: 5.6, refinements: [], patches: [] }
+  const roomy = { nodes: 1_000_000, density: 19 }
+  const loaded: HotSpot = {
+    ...spot(1.5, 100, "f1", [-10, 0, 0]),
+    cause: { kind: "loadBoundary", face: FaceIdSchema.make("f1") },
+  }
+  const fixed: HotSpot = {
+    ...spot(1.5, 99, "f2", [10, 0, 0]),
+    cause: { kind: "supportBoundary", face: FaceIdSchema.make("f2"), support: "fixed" },
+  }
+  const roller: HotSpot = {
+    ...spot(1.5, 100, "f1", [0, 0, 0]),
+    cause: { kind: "supportBoundary", face: FaceIdSchema.make("f1"), support: "sliding" },
+  }
+
+  it("gives up one edge at a time, the fixed support's last", () => {
+    const all = planCheck(plan, [loaded, roller, fixed], roomy, geometry)
+    const fewer = withoutWeakest(plan, all)
+    expect(fewer.checked).toEqual([loaded, fixed])
+    expect(fewer.unchecked).toEqual([roller])
+    const fewest = withoutWeakest(plan, fewer)
+    expect(fewest.checked).toEqual([fixed])
+    expect(fewest.unchecked).toEqual([loaded, roller])
+    expect(withoutWeakest(plan, fewest).checked).toEqual([])
+  })
+
+  it("checks the fixed support's edge first when only one fits", () => {
+    const oneFace = refinementNodes({ area: 1000, perimeter: 0 }, 1.5, 19)
+    const first = { nodes: 1.5 * oneFace, density: 19 }
+    expect(planCheck(plan, [loaded, fixed], first, geometry).checked).toEqual([fixed])
+  })
+})
