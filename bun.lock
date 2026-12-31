@@ -45,7 +45,7 @@
     },
     "apps/desktop": {
       "name": "@loadpath/desktop",
-      "version": "0.1.15",
+      "version": "0.1.16",
       "devDependencies": {
         "@loadpath/cli": "workspace:*",
         "@loadpath/contracts": "workspace:*",
