@@ -164,3 +164,34 @@ describe("the stress switch", () => {
     expect(useUi.getState()).toMatchObject({ stress: "element", plot: "vonMises" })
   })
 })
+
+describe("the mesh quality plot", () => {
+  // The run's results were there, and the view still showed the mesh coloured by quality.
+  it("gives way to whatever shows a result: a finished run, a plot, a stress or a factor", () => {
+    const at = { at: [0, 0, 0] } as unknown as Parameters<
+      ReturnType<typeof useUi.getState>["showWeakestSpot"]
+    >[0]
+    const shows: Readonly<Record<string, () => void>> = {
+      showNewResult: () => useUi.getState().showNewResult("static"),
+      showPlot: () => useUi.getState().showPlot("displacement"),
+      setStress: () => useUi.getState().setStress("element"),
+      setFos: () => useUi.getState().setFos("belowTarget"),
+      showWeakestSpot: () => useUi.getState().showWeakestSpot(at),
+      resetResultView: () => useUi.getState().resetResultView(),
+      "view.set plot": () => useUi.getState().applyView({ plot: "vonMises" }),
+    }
+    for (const [name, show] of Object.entries(shows)) {
+      useUi.getState().showMeshQuality(true)
+      show()
+      expect(useUi.getState().meshQuality, name).toBe(false)
+      expect(useUi.getState().plot, name).not.toBeNull()
+    }
+  })
+
+  it("shows over the plot when an agent asks for it, and hiding it brings the plot back", () => {
+    useUi.getState().applyView({ plot: "displacement", meshQuality: true })
+    expect(useUi.getState()).toMatchObject({ plot: "displacement", meshQuality: true })
+    useUi.getState().showMeshQuality(false)
+    expect(useUi.getState()).toMatchObject({ plot: "displacement", meshQuality: false })
+  })
+})

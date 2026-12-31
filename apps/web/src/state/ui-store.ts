@@ -327,6 +327,9 @@ export type UiSeed = Partial<UiData>
 let probeSeq = 0
 export const nextProbeId = () => ++probeSeq
 
+/** Show a result plot. The mesh quality plot is drawn in place of any result, so it goes. */
+const resultPlot = (plot: Plot) => ({ plot, meshQuality: false }) as const
+
 /** Leaves an editor without touching probing. */
 const leaveEditor = (mode: Mode): Mode => (mode.kind === "editing" ? IDLE_MODE : mode)
 
@@ -405,10 +408,11 @@ export const useUi = create<UiState>()(
         const plot = get().plot
         if (plot !== null) set({ ranges: { ...get().ranges, [plot]: range } })
       },
-      setFos: (fos) => set({ fos, plot: "safetyFactor", mode: leaveEditor(get().mode) }),
-      showPlot: (plot) => set({ plot, mode: leaveEditor(get().mode) }),
+      setFos: (fos) => set({ fos, ...resultPlot("safetyFactor"), mode: leaveEditor(get().mode) }),
+      showPlot: (plot) => set({ ...resultPlot(plot), mode: leaveEditor(get().mode) }),
       hidePlot: () => set({ plot: null }),
-      setStress: (stress) => set({ stress, plot: "vonMises", mode: leaveEditor(get().mode) }),
+      setStress: (stress) =>
+        set({ stress, ...resultPlot("vonMises"), mode: leaveEditor(get().mode) }),
       showMesh: (on) =>
         set({
           meshView: on,
@@ -419,14 +423,19 @@ export const useUi = create<UiState>()(
         set(on ? { meshQuality: true, meshView: true } : { meshQuality: false }),
       showNewResult: (type) =>
         set({
-          plot: keptPlot(get().plot, type),
+          ...resultPlot(keptPlot(get().plot, type)),
           probes: [],
           sectionProbes: [],
           mode: leaveEditor(get().mode),
           unseenDone: ["mesh", "results"],
         }),
       resetResultView: () =>
-        set({ plot: "vonMises", probes: [], sectionProbes: [], mode: leaveEditor(get().mode) }),
+        set({
+          ...resultPlot("vonMises"),
+          probes: [],
+          sectionProbes: [],
+          mode: leaveEditor(get().mode),
+        }),
       openEditor: (editor, pick) => {
         const patch = editorPatch(editor, useSession.getState().snapshot)
         set({
