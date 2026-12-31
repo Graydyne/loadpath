@@ -12,7 +12,7 @@ import {
 } from "@loadpath/contracts"
 import { formatSummary, verdictLine } from "@loadpath/text"
 import { Result } from "effect"
-import { EXIT, HEADLESS_FLAG, defaultAuthor, report, start, toolFailure, usage } from "../cli.ts"
+import { EXIT, HEADLESS_FLAG, scriptAuthor, report, start, toolFailure, usage } from "../cli.ts"
 import { openStudy } from "../place.ts"
 import { runStudy } from "../study.ts"
 
@@ -181,7 +181,7 @@ export const render = async (argv: readonly string[], host: Host): Promise<numbe
     ...numbers,
   })
   if (Result.isFailure(command)) return report(out, toolFailure(command.failure))
-  const author = defaultAuthor(undefined)
+  const author = scriptAuthor()
   const study = await openStudy(host, {
     command: "render",
     file,

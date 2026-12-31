@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { plotLabel, plotName } from "@loadpath/viewport"
-import type { Author, FaceId } from "@loadpath/contracts"
+import { type Author, type FaceId, isPerson } from "@loadpath/contracts"
 import { THERMAL_UI, loadUi, supportUi } from "../../lib/item-kinds"
 import {
   abilitiesOf,
@@ -434,7 +434,7 @@ function StudyTreeRows({ snap }: { snap: StudySnapshot }) {
       parentId: n.parentId,
       ...look,
       // The marker only on what the agent changed in its current turn (lib/agent-turn).
-      agent: author?.kind === "agent" && turn.has(n.id) ? author : null,
+      agent: author && !isPerson(author) && turn.has(n.id) ? author : null,
       // An item's warning is a lost target, which blocks the run; the rest are notes.
       broken: n.kind === "item" && n.warn !== null,
       ...(n.kind === "item" ? { suppressed: n.item.suppressed } : {}),

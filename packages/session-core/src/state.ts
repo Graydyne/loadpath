@@ -4,6 +4,7 @@ import type {
   JobKind,
   LoadpathError,
   MeshPreviewSnapshot,
+  Person,
   ResultsSnapshot,
   Progress,
   RunRecord,
@@ -150,6 +151,11 @@ export interface SessionConfig {
   readonly allowedRoots: readonly string[]
   /** Which folders agents may read and write (paths.ts); absent: no limit beyond the default. */
   readonly agentLimits?: AgentLimits
+  /**
+   * "any": a script's paths are not checked, for the command line working in its own process,
+   * which can already touch every file its user can. Absent: scripts have an agent's limits.
+   */
+  readonly scriptFiles?: "any"
   /** The bundled samples (contracts SAMPLES): the repo's examples/, or a packaged app's resources/samples. */
   readonly samplesDir: string
   /** Where unsaved changes are copied, debounced, so a crash or quit cannot lose them; null: off. */
@@ -174,7 +180,8 @@ export interface SessionConfig {
 }
 
 /**
- * A company's limits on the files agents touch. A person's own actions are never limited. Every
+ * A company's limits on the files agents and scripts touch. A person's own actions are never
+ * limited. Every
  * folder is absolute; paths are compared after links and ".." are resolved.
  */
 export interface AgentLimits {
@@ -223,7 +230,7 @@ export interface Platform {
   readonly now: () => string
 }
 
-/** The study's file, and who chose it: an agent may write next to it only if a person did. */
+/** The study's file, and who chose it: anyone else may write next to it only if a person did. */
 export interface StudyFile {
   readonly path: string
   readonly chosenBy: Author["kind"]
@@ -397,4 +404,9 @@ export const byteLength = (text: string): number => new TextEncoder().encode(tex
 export interface Call {
   readonly author: Author
   readonly events: SessionEvent[]
+}
+
+/** The call of a command only a person may send, once that is known (person-only.ts). */
+export interface PersonCall extends Call {
+  readonly author: Person
 }

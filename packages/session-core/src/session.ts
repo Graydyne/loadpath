@@ -19,6 +19,7 @@ import {
   decodeCommand,
   decodeOrError,
   errorReply,
+  isPerson,
   loadpathError,
   outcomeOf,
   resolveItemNames,
@@ -297,9 +298,10 @@ const sessionOn = (
       example: { kind: "human", name: "Maya" },
     })
     if (Result.isFailure(author)) return refused(author.failure)
-    const agent = author.success.kind === "agent" ? author.success.name : null
-    if (client !== undefined && agent !== null) connections.seen(client, agent)
-    if (core.paused && agent !== null) return refused(agentsPaused())
+    if (!isPerson(author.success)) {
+      if (client !== undefined) connections.seen(client, author.success.name)
+      if (core.paused) return refused(agentsPaused())
+    }
     // An item's name goes wherever its id goes; the command is decoded, and kept, with the id.
     const items = core.timeline.present.items.map((i) => ({ id: i.id, name: itemLabel(i) }))
     const command = Result.flatMap(resolveItemNames(input, items), decodeCommand)

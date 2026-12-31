@@ -3,15 +3,22 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import { WebSocket } from "ws"
 import { LOADPATH_VERSION, type RunningServer, startServer } from "../src/index.ts"
 import { workspaceOf } from "@loadpath/session-core"
+import { whenDone } from "@loadpath/temp/testing"
 import { messageText } from "../src/ws-text.ts"
 import { example, maya, newSession, tempDir, testSession, rpcResult } from "./helpers.ts"
-import { RPC_PROTOCOL, isRecord } from "@loadpath/contracts"
+import { PERSON_ONLY_METHODS, RPC_ERROR, RPC_PROTOCOL, isRecord } from "@loadpath/contracts"
 
 const TOKEN = "s3cret"
 let server: RunningServer
 
 beforeAll(async () => {
-  server = await startServer({ session: newSession(), port: 0, token: TOKEN, connector: null })
+  server = await startServer({
+    session: newSession(),
+    port: 0,
+    token: TOKEN,
+    connector: null,
+    actsAs: "person",
+  })
 })
 afterAll(() => server.close())
 
@@ -77,11 +84,16 @@ describe("process mode: WebSocket JSON-RPC and HTTP blobs", () => {
       port: 0,
       token: TOKEN,
       connector: launcher,
+      actsAs: "person",
     })
     try {
       const rpc = await connect(local.url, auth)
       expect(await rpc.call("hello")).toMatchObject({
-        result: { version: LOADPATH_VERSION, protocol: RPC_PROTOCOL, connector: launcher },
+        result: {
+          version: LOADPATH_VERSION,
+          protocol: RPC_PROTOCOL,
+          connector: launcher,
+        },
       })
       rpc.close()
     } finally {
@@ -191,6 +203,7 @@ describe("process mode: WebSocket JSON-RPC and HTTP blobs", () => {
         host: "0.0.0.0",
         token: TOKEN,
         connector: null,
+        actsAs: "person",
       }),
     ).rejects.toThrow(/loopback/)
   })
@@ -205,6 +218,7 @@ describe("process mode: connections", () => {
       port: 0,
       token: TOKEN,
       connector: null,
+      actsAs: "agent",
       onClientsChanged: (n) => counts.push(n),
     })
     try {
@@ -228,6 +242,7 @@ describe("process mode: connections", () => {
       port: 0,
       token: TOKEN,
       connector: null,
+      actsAs: "person",
     })
     const socket = new WebSocket(local.url, { headers: auth })
     await new Promise((resolve) => socket.once("open", resolve))
@@ -251,7 +266,13 @@ describe("process mode: the RPC table", () => {
 
   it("keeps the app's selection, in target words, until its connection closes", async () => {
     const session = newSession()
-    const local = await startServer({ session, port: 0, token: TOKEN, connector: null })
+    const local = await startServer({
+      session,
+      port: 0,
+      token: TOKEN,
+      connector: null,
+      actsAs: "person",
+    })
     try {
       const app = await connect(local.url, auth)
       await app.call("execute", {
@@ -301,6 +322,70 @@ describe("process mode: the RPC table", () => {
   })
 })
 
+/** A connection to a server of its own, for a person or for agents. */
+const over = async (actsAs: "person" | "agent") => {
+  const local = await startServer({
+    session: newSession(),
+    port: 0,
+    token: TOKEN,
+    connector: null,
+    actsAs,
+  })
+  whenDone(() => local.close())
+  const rpc = await connect(local.url, auth)
+  return { local, rpc }
+}
+
+describe("who a connection acts as", () => {
+  const you = { kind: "human", name: "You" }
+  const claude = { kind: "agent", name: "Claude" }
+  const check = { cmd: "study.check" }
+
+  it("is an agent or a script on the agent port, and never a person", async () => {
+    const { rpc } = await over("agent")
+    const as = (author: unknown) => rpc.call("execute", { command: check, author })
+    expect(await as(claude)).toMatchObject({ result: { ok: true } })
+    expect(await as({ kind: "script", name: "Maya" })).toMatchObject({ result: { ok: true } })
+    // "You" is what the app calls the person at the window.
+    for (const author of [you, maya, { kind: "agent", name: "You" }, {}, null])
+      expect(await as(author), JSON.stringify(author)).toMatchObject({
+        result: { ok: false, error: { code: "InvalidAuthor" } },
+      })
+  })
+
+  it("is a person on the window's own server", async () => {
+    const { rpc } = await over("person")
+    const as = (author: unknown) => rpc.call("execute", { command: check, author })
+    expect(await as(you)).toMatchObject({ result: { ok: true } })
+    expect(await as(claude)).toMatchObject({ result: { error: { code: "InvalidAuthor" } } })
+  })
+
+  it("leaves the window's own methods to the window", async () => {
+    const { rpc } = await over("agent")
+    const params: Readonly<Record<string, unknown>> = {
+      select: { faces: [], item: null },
+      viewer: { cameraTouched: true },
+    }
+    for (const method of PERSON_ONLY_METHODS)
+      expect(await rpc.call(method, params[method]), method).toMatchObject({
+        error: { code: RPC_ERROR.personOnly },
+      })
+  })
+
+  it("never lets a browser store a URL that holds the token", async () => {
+    const { local, rpc } = await over("person")
+    await rpc.call("execute", {
+      command: { cmd: "geometry.import", path: example("cantilever") },
+      author: maya,
+    })
+    const { geometry } = rpcResult("snapshot", await rpc.call("snapshot"))
+    const id = geometry.status === "loaded" ? geometry.tessellation?.positions : undefined
+    const blob = await fetch(`http://127.0.0.1:${local.port}/blob/${id}?token=${TOKEN}`)
+    expect(blob.status).toBe(200)
+    expect(blob.headers.get("cache-control")).toBe("no-store")
+  })
+})
+
 describe("process mode: recovery copies for the restore prompt", () => {
   it("offers, restores and discards an earlier launch's unsaved changes", async () => {
     const workDir = tempDir()
@@ -310,7 +395,13 @@ describe("process mode: recovery copies for the restore prompt", () => {
     await earlier.execute({ cmd: "mesh.set", size: "fine" }, maya)
     await earlier.recovery.flush()
 
-    const local = await startServer({ session: launch(), port: 0, token: TOKEN, connector: null })
+    const local = await startServer({
+      session: launch(),
+      port: 0,
+      token: TOKEN,
+      connector: null,
+      actsAs: "person",
+    })
     try {
       const app = await connect(local.url, auth)
       const offer = rpcResult("recovery", await app.call("recovery"))
@@ -339,6 +430,7 @@ describe("process mode: a request that fails", () => {
       port: 0,
       token: TOKEN,
       connector: null,
+      actsAs: "person",
     })
     try {
       const reply = await new Promise<{ status: number; body: string }>((resolve, reject) => {

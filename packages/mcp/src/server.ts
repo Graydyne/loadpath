@@ -1,5 +1,5 @@
 import {
-  type Author,
+  type AgentPortAuthor,
   type CommandName,
   commandClient,
   loadpathError,
@@ -155,7 +155,7 @@ export const createMcpServer = (options: McpServerOptions): McpServer => {
    * Let a call in, one at a time: with no other call running, the session may first move to an app
    * that has opened. The answer is what the call works with to its end.
    */
-  const enter = (opens: boolean, author: Author): Promise<Attached> => {
+  const enter = (opens: boolean, author: AgentPortAuthor): Promise<Attached> => {
     const entered = entering.then(async () => {
       if (running === 0) {
         const look = await lookForApp(live.backend, opens, author)
@@ -201,7 +201,7 @@ export const createMcpServer = (options: McpServerOptions): McpServer => {
 
   server.setRequestHandler("tools/call", async (request, ctx) => {
     const { name } = request.params
-    const author: Author = {
+    const author: AgentPortAuthor = {
       kind: "agent",
       name: options.agentName ?? agentName(clientName(ctx.mcpReq.envelope)),
     }
@@ -226,7 +226,7 @@ export const createMcpServer = (options: McpServerOptions): McpServer => {
   const answerCall = async (
     { backend, tools, toolFor, appCommands }: Attached,
     name: string,
-    author: Author,
+    author: AgentPortAuthor,
     given: unknown,
     req: CallRequest,
   ): Promise<ToolReply> => {

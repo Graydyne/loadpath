@@ -1,7 +1,8 @@
 import { type ChildProcess, spawn } from "node:child_process"
-import { existsSync, readFileSync, statSync } from "node:fs"
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs"
 import { join } from "node:path"
 import { type RpcMethod, type RpcResult, decodeRpcResult } from "@loadpath/contracts"
+import { APP_COMMAND_ENV, APP_RESOURCES_ENV } from "@loadpath/packaging/cli-launcher"
 import { tempDir } from "@loadpath/temp/testing"
 import { Client } from "@modelcontextprotocol/client"
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio"
@@ -15,6 +16,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 
 const BIN = join(import.meta.dirname, "..", "bin", "loadpath.js")
 const PART = join(import.meta.dirname, "..", "..", "..", "examples", "l-bracket.step")
+
+const WEB = "http://127.0.0.1:5173"
 
 /** A home of its own, so the test never reads or writes the user's ~/.loadpath. */
 const isolatedEnv = (home: string): NodeJS.ProcessEnv => ({
@@ -30,14 +33,20 @@ interface Served {
   readonly proc: ChildProcess
   readonly port: number
   readonly tokenFile: string
+  /** The link --web prints: the browser app's own server and token. */
+  readonly link: URL
 }
 
 /** Start `loadpath serve` on a free port, in `home`, and wait until it listens. */
 const startServe = async (home: string): Promise<Served> => {
-  const proc = spawn(process.execPath, [BIN, "serve", "--port", "0", "--workdir", home], {
-    env: isolatedEnv(home),
-    stdio: ["ignore", "ignore", "pipe"],
-  })
+  const proc = spawn(
+    process.execPath,
+    [BIN, "serve", "--port", "0", "--workdir", home, "--web", WEB],
+    {
+      env: isolatedEnv(home),
+      stdio: ["ignore", "ignore", "pipe"],
+    },
+  )
   let stderr = ""
   proc.stderr?.on("data", (chunk: Buffer) => {
     stderr += String(chunk)
@@ -45,7 +54,9 @@ const startServe = async (home: string): Promise<Served> => {
   const listening = /ws:\/\/127\.0\.0\.1:(\d+)\//
   await vi.waitFor(() => expect(stderr).toMatch(listening), { timeout: 30_000, interval: 50 })
   const port = Number(listening.exec(stderr)?.[1])
-  return { proc, port, tokenFile: join(home, ".loadpath", `agent-token-${port}`) }
+  const link = URL.parse(/Open the web app: (\S+)/.exec(stderr)?.[1] ?? "")
+  if (link === null) throw new Error(`serve printed no link: ${stderr}`)
+  return { proc, port, tokenFile: join(home, ".loadpath", `agent-token-${port}`), link }
 }
 
 const stopServe = async ({ proc }: Served): Promise<void> => {
@@ -106,7 +117,14 @@ const mcp = async (args: readonly string[], env: NodeJS.ProcessEnv) => {
   return { call, close: () => client.close() }
 }
 
-/** The app's side of the socket: the web app sends the token in the query. */
+/** The browser app's side: the server and token its link names. */
+const browser = () =>
+  app(
+    served.link.searchParams.get("token") ?? "",
+    Number(new URL(served.link.searchParams.get("server") ?? "").port),
+  )
+
+/** A client of the socket: the web app sends the token in the query. */
 const app = (token: string, at = port) =>
   new Promise<{
     call: <M extends RpcMethod>(method: M, params?: unknown) => Promise<RpcResult<M>>
@@ -144,6 +162,48 @@ describe("loadpath serve", () => {
     expect(entry.token).toMatch(/^[0-9a-f]{64}$/)
   })
 
+  it("gives the browser app a server and token of its own, in the link and in no file", async () => {
+    const token = served.link.searchParams.get("token") ?? ""
+    expect(token).toMatch(/^[0-9a-f]{64}$/)
+    expect(served.link.searchParams.get("server")).not.toContain(`:${port}/`)
+    // Neither token opens the other's door.
+    await expect(app(token)).rejects.toThrow("refused")
+    const files = readdirSync(home, { recursive: true, withFileTypes: true }).filter((f) =>
+      f.isFile(),
+    )
+    expect(files.length).toBeGreaterThan(0)
+    for (const f of files)
+      expect(readFileSync(join(f.parentPath, f.name), "utf8"), f.name).not.toContain(token)
+    const user = await browser()
+    const paused = (value: boolean) =>
+      user.call("execute", {
+        command: { cmd: "agents.pause", paused: value },
+        author: { kind: "human", name: "You" },
+      })
+    expect(await paused(true)).toMatchObject({ ok: true })
+    expect(await paused(false)).toMatchObject({ ok: true })
+    user.close()
+  })
+
+  it("makes no person's token from an installed Loadpath", async () => {
+    const elsewhere = tempDir("loadpath-bridge-none-")
+    const proc = spawn(process.execPath, [BIN, "serve", "--port", "0", "--web", WEB], {
+      cwd: elsewhere,
+      env: {
+        ...isolatedEnv(elsewhere),
+        [APP_RESOURCES_ENV]: elsewhere,
+        [APP_COMMAND_ENV]: "loadpath",
+      },
+      stdio: ["ignore", "ignore", "pipe"],
+    })
+    let stderr = ""
+    proc.stderr?.on("data", (chunk: Buffer) => (stderr += String(chunk)))
+    const code = await new Promise((done) => proc.once("close", done))
+    expect(code).toBe(2)
+    expect(stderr).toContain("--web is for working on Loadpath from its source.")
+    expect(stderr).not.toContain("token=")
+  }, 60_000)
+
   it("refuses a connection without the token, or with a wrong one", async () => {
     expect(await health({})).toBe(401)
     expect(await health({ Authorization: "Bearer nope" })).toBe(401)
@@ -159,7 +219,7 @@ describe("loadpath mcp, bridged with the token file", () => {
       expect(imported.isError).toBe(false)
       expect(imported.text.split("\n").at(-1)).toBe("Selected in the app: nothing.")
 
-      const user = await app(tokenIn(tokenFile))
+      const user = await browser()
       const snap = await user.call("snapshot")
       const hole =
         snap.geometry.status === "loaded"

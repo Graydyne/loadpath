@@ -133,7 +133,7 @@ const openAgentServer = async (
   const token = newToken()
   let agents: RunningServer
   try {
-    agents = await startServer({ ...served, port, host: "127.0.0.1", token })
+    agents = await startServer({ ...served, port, host: "127.0.0.1", token, actsAs: "agent" })
   } catch (error) {
     log(`agent server: ${error instanceof Error ? error.message : String(error)}`)
     return {
@@ -196,6 +196,7 @@ export const startCore = async (options: CoreOptions): Promise<Core> => {
     port: 0,
     host: "127.0.0.1",
     token,
+    actsAs: "person",
     allowedOrigins: options.allowedOrigins,
     connector: options.connector,
   })

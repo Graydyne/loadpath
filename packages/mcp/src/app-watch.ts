@@ -1,5 +1,5 @@
 import {
-  type Author,
+  type AgentPortAuthor,
   type LoadpathError,
   type StudySnapshot,
   type TabView,
@@ -22,7 +22,7 @@ import type { ToolDef } from "./tool.ts"
 export interface FoundApp {
   readonly backend: BridgedBackend
   /** Work in a tab of the agent's own: the one the user has in front stays theirs. */
-  readonly takeTab: (author: Author) => Promise<Result.Result<TabView, LoadpathError>>
+  readonly takeTab: (author: AgentPortAuthor) => Promise<Result.Result<TabView, LoadpathError>>
 }
 
 export interface AppWatch {
@@ -64,7 +64,7 @@ export const followApp = (watch: AppWatch | undefined) => {
     said = note
     return note
   }
-  return async (backend: Backend, opens: boolean, author: Author): Promise<Look> => {
+  return async (backend: Backend, opens: boolean, author: AgentPortAuthor): Promise<Look> => {
     if (watch === undefined || backend.mode === "bridged") return { backend, note: null }
     const found = await watch.look()
     if (found === null) {

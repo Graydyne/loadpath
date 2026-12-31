@@ -214,15 +214,15 @@ cpSync(join(ROOT, "examples"), join(studyDir, "examples"), {
   filter: (src) => !src.endsWith(".py"),
 })
 
-/** Logs go to files in the work folder with the session token blanked out. */
-let token = ""
-const redact = (text: string) => (token === "" ? text : text.split(token).join("<token>"))
+/** Logs go to files in the work folder with the token in the page's link blanked out. */
+const redact = (text: string) => text.replaceAll(/token=[0-9a-f]+/g, "token=<token>")
 const logTo = (name: string) => {
   const stream = createWriteStream(join(work, name))
   return (chunk: Buffer) => stream.write(redact(chunk.toString()))
 }
 
-// 1. loadpath serve
+// 1. loadpath serve. The page's port is chosen first: --web prints the link that opens it.
+const webPort = await freePort()
 const serverPort = await freePort()
 const serveLog = logTo("serve.log")
 const server = spawn(
@@ -234,23 +234,27 @@ const server = spawn(
     studyDir,
     "--port",
     `${serverPort}`,
+    "--web",
+    `http://127.0.0.1:${webPort}`,
   ],
   { env: { ...process.env, LOADPATH_HOME: home }, stdio: ["ignore", "pipe", "pipe"] },
 )
 started.push(server)
 server.stdout?.on("data", serveLog)
+let said = ""
+server.stderr?.on("data", (chunk: Buffer) => (said += chunk.toString()))
 server.stderr?.on("data", serveLog)
+// The agent connects with the token in this file; the page with the one in the link, as a person.
 const tokenFile = join(home, `agent-token-${serverPort}`)
-for (let i = 0; i < 300 && token === ""; i++) {
+let appUrl: string | undefined
+for (let i = 0; i < 300 && appUrl === undefined; i++) {
   if (server.exitCode !== null) throw new Error(`loadpath serve exited; see ${work}/serve.log`)
-  // The file is {"port", "token", "pid"}, written by @loadpath/server's writeAgentToken.
-  try {
-    token = stringField(JSON.parse(readFileSync(tokenFile, "utf8")), "token", tokenFile)
-  } catch {
-    await sleep(100) // not written yet, or half written
-  }
+  appUrl = /Open the web app: (\S+)\s/.exec(said)?.[1]
+  if (appUrl === undefined) await sleep(100)
 }
-if (token === "") throw new Error(`loadpath serve wrote no token in 30 s; see ${work}/serve.log`)
+if (appUrl === undefined)
+  throw new Error(`loadpath serve printed no link in 30 s; see ${work}/serve.log`)
+const pageUrl = appUrl
 log(`loadpath serve: pid ${server.pid}, port ${serverPort}`)
 
 // 2. Vite, in this process: no watcher and no HMR, so UI edits elsewhere cannot reload the take.
@@ -269,7 +273,6 @@ const isViteApi = (module: unknown): module is ViteApi =>
   typeof field(module, "createServer") === "function"
 const vite: unknown = await import(vitePath)
 if (!isViteApi(vite)) throw new Error(`${vitePath} has no createServer`)
-const webPort = await freePort()
 const devServer = await vite.createServer({
   root: webRoot,
   configFile: join(webRoot, "vite.config.ts"),
@@ -281,9 +284,6 @@ log(`vite: port ${webPort}`)
 
 // 3. Chrome, one recording per theme, all watching the same session.
 const browser = await chromium.launch({ channel: "chrome", headless: true })
-const appUrl =
-  `http://127.0.0.1:${webPort}/?server=${encodeURIComponent(`ws://127.0.0.1:${serverPort}/`)}` +
-  `&token=${encodeURIComponent(token)}`
 interface Recording {
   readonly theme: Theme
   readonly context: BrowserContext
@@ -306,7 +306,7 @@ const open = async (theme: Theme): Promise<Recording> => {
   page.on("console", (m) => {
     if (m.type() === "error") log(`[${theme}] console: ${redact(m.text()).slice(0, 300)}`)
   })
-  await page.goto(appUrl, { waitUntil: "load" }).catch((e: Error) => {
+  await page.goto(pageUrl, { waitUntil: "load" }).catch((e: Error) => {
     throw new Error(redact(e.message))
   })
   return { theme, context, page }

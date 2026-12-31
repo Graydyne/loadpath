@@ -1,4 +1,4 @@
-import { RunAnsweredSchema, type HistoryEntry, snapshotOrder } from "@loadpath/contracts"
+import { RunAnsweredSchema, type HistoryEntry, snapshotOrder, isPerson } from "@loadpath/contracts"
 import { Option, Schema } from "effect"
 import { runCancelledToast } from "../lib/run-toast"
 import { PLAYBACK_STEP_MS, type PlaybackStep, planPlayback } from "../lib/agent-playback"
@@ -559,7 +559,7 @@ export function attachClient(c: SessionClient) {
     switch (e.type) {
       case "command.applied": {
         const entry = e.entry
-        if (entry.author.kind !== "agent") {
+        if (isPerson(entry.author)) {
           void refresh()
           break
         }
@@ -647,7 +647,7 @@ export function attachClient(c: SessionClient) {
         break
       case "command.read":
         // An agent only looked: show where (the ghost highlight), without a history row.
-        if (e.author.kind === "agent")
+        if (!isPerson(e.author))
           agentActed({
             author: e.author,
             faces: e.faces,
@@ -661,7 +661,7 @@ export function attachClient(c: SessionClient) {
       // said while the view changes.
       case "view.set":
       case "selection.set":
-        if (e.author.kind === "agent")
+        if (!isPerson(e.author))
           agentActed({
             author: e.author,
             faces: e.type === "selection.set" ? e.faces : [],

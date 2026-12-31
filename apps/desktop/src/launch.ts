@@ -120,7 +120,7 @@ const parseTestCopy = (
 }
 
 /**
- * Dev (`--dev` or LOADPATH_WEB_URL) loads the Vite dev server; otherwise the built apps/web.
+ * From source, dev (`--dev` or LOADPATH_WEB_URL) loads the Vite dev server; otherwise the built apps/web.
  * From the repo, studies live in `<repo>/examples` and tools in `<repo>/.tools`; a
  * packaged app uses ~/Documents/Loadpath and its bundled resources and tools.
  * LOADPATH_STUDY_DIR puts the studies elsewhere.
@@ -129,7 +129,9 @@ export const parseLaunch = (input: LaunchInput): LaunchResult => {
   const { join } = input.platform === "win32" ? win32 : posix
   const repo = input.isPackaged ? null : resolve(input.appPath, "..", "..")
   const webUrl = input.env["LOADPATH_WEB_URL"]
-  const dev = input.argv.includes("--dev") || (webUrl !== undefined && webUrl !== "")
+  // The page in the window acts as the person: an installed app loads its own and no other.
+  const dev =
+    !input.isPackaged && (input.argv.includes("--dev") || (webUrl !== undefined && webUrl !== ""))
   let renderer: RendererSource
   if (dev) {
     const url = parseDevUrl(webUrl === undefined || webUrl === "" ? DEFAULT_DEV_URL : webUrl)

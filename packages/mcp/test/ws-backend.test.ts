@@ -190,7 +190,8 @@ describe("the bridge to the app", () => {
 const realApp = async (ask: OwnTab) => {
   const workspace = createWorkspace({ workDir: tempDir("loadpath-own-tab-") })
   whenDone(workspace.close)
-  const serve = (port: number) => startServer({ workspace, port, token: "t", connector: null })
+  const serve = (port: number) =>
+    startServer({ workspace, port, token: "t", connector: null, actsAs: "agent" })
   let server = await serve(0)
   whenDone(() => server.close())
   const backend = bridgeTo(server.url)

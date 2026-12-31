@@ -6,7 +6,7 @@ import { Result } from "effect"
 import {
   EXIT,
   HEADLESS_FLAG,
-  defaultAuthor,
+  scriptAuthor,
   report as fail,
   start,
   toolFailure,
@@ -56,7 +56,7 @@ export const report = async (argv: readonly string[], host: Host): Promise<numbe
   const format = formatFlag(values.format)
   if (Result.isFailure(format))
     return fail(out, usage(format.failure, "Run `loadpath report --help` for the usage."))
-  const author = defaultAuthor(undefined)
+  const author = scriptAuthor()
   const study = await openStudy(host, {
     command: "report",
     file,

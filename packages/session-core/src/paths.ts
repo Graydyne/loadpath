@@ -2,6 +2,7 @@ import {
   type AgentFolders,
   type Author,
   type LoadpathError,
+  isPerson,
   loadpathError,
   tildePath,
 } from "@loadpath/contracts"
@@ -10,8 +11,8 @@ import { type Core, fileOf } from "./state.ts"
 
 /*
  * Every file path a command names is resolved here, against the study folder when relative, and
- * every path an agent's command reads or writes is checked here. A person's own actions are never
- * limited.
+ * every path an agent's or a script's command reads or writes is checked here. A person's own
+ * actions are never limited, nor is a script in the command line's own process (`scriptFiles`).
  *
  * By default an agent may read any file (geometry.import and study.open overwrite nothing) and
  * write only inside the session's work folder, a folder the host allowed (`allowedRoots`), or the
@@ -153,6 +154,10 @@ const check = async (
   return Result.fail(refused(core, access, absolute, real, roots))
 }
 
+/** Whether `author` may use any path. */
+const unlimited = (core: Core, author: Author): boolean =>
+  isPerson(author) || (author.kind === "script" && core.config.scriptFiles === "any")
+
 /** The absolute path of a file a command reads, refused for an agent outside its folders. */
 export const agentRead = (
   core: Core,
@@ -160,7 +165,7 @@ export const agentRead = (
   author: Author,
 ): Promise<Result.Result<string, LoadpathError>> => {
   const absolute = resolveRead(core, path)
-  if (author.kind === "human") return Promise.resolve(Result.succeed(absolute))
+  if (unlimited(core, author)) return Promise.resolve(Result.succeed(absolute))
   return check(core, "read", absolute, core.config.agentLimits?.read ?? null)
 }
 
@@ -171,6 +176,6 @@ export const resolveWrite = (
   author: Author,
 ): Promise<Result.Result<string, LoadpathError>> => {
   const absolute = resolveRead(core, path)
-  if (author.kind === "human") return Promise.resolve(Result.succeed(absolute))
+  if (unlimited(core, author)) return Promise.resolve(Result.succeed(absolute))
   return check(core, "write", absolute, writeRoots(core))
 }

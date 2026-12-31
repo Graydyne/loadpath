@@ -2,7 +2,11 @@ import { timingSafeEqual } from "node:crypto"
 import { type IncomingMessage, type ServerResponse, createServer } from "node:http"
 import type { Duplex } from "node:stream"
 import {
+  AgentPortAuthorSchema,
   type AppHello,
+  type Author,
+  type LoadpathError,
+  PersonSchema,
   RPC_ERROR,
   RPC_METHODS,
   RPC_PROTOCOL,
@@ -14,8 +18,12 @@ import {
   type SessionEvent,
   SessionEventSchema,
   encodeRpcEvent,
+  decodeOrError,
   encodeRpcTabs,
+  errorReply,
+  isPersonOnlyMethod,
   isRpcMethod,
+  loadpathError,
 } from "@loadpath/contracts"
 import { type Workspace, type WorkspaceClient, workspaceOf } from "@loadpath/session-core"
 import { Result, Schema } from "effect"
@@ -52,6 +60,12 @@ interface ServerCommon {
    * launch (`newToken`); there is no token-less server.
    */
   readonly token: string
+  /**
+   * Who everyone connected here is, whatever they say. "person": the Loadpath window, so its token
+   * goes to that page alone and never to a file. "agent": the agent port, whose token any program
+   * of this user can read; nothing sent to it is a person's. No default: each server says which.
+   */
+  readonly actsAs: "person" | "agent"
   /** Extra browser origins to accept besides http(s)://localhost|127.0.0.1|[::1]:*. */
   readonly allowedOrigins?: readonly string[]
   /** Called with the number of open WebSocket connections whenever it changes. */
@@ -164,6 +178,12 @@ const sendJson = (
   res.end(JSON.stringify(body))
 }
 
+/**
+ * A blob or picture is asked for with the token in its URL, and a browser's disk cache keeps URLs:
+ * stored, the window's token would lie in a file under the app's user data for any program to read.
+ */
+const NOT_STORED = "no-store"
+
 /** A CORS preflight: allowed loopback origins get 204 with the CORS headers, no token needed. */
 const preflight = (req: IncomingMessage, res: ServerResponse, options: ServerOptions) => {
   const allowed = loopbackGate(req, options)
@@ -192,6 +212,7 @@ export const encodeEvent = (event: SessionEvent): unknown =>
 interface Connection {
   /** What `hello` answers. */
   readonly hello: AppHello
+  readonly actsAs: ServerOptions["actsAs"]
   readonly workspace: Workspace
   /** This socket's client: its commands, snapshot and events are its tab's. */
   readonly client: WorkspaceClient
@@ -203,9 +224,34 @@ type Handlers = {
   readonly [M in RpcMethod]: (params: RpcParams<M>, c: Connection) => Promise<RpcResult<M>>
 }
 
+const notAPerson = (): LoadpathError =>
+  loadpathError(
+    "InvalidAuthor",
+    'The agent port takes commands from an agent or a script only: the author must be {"kind": "agent", "name": "..."} or {"kind": "script", "name": "..."}.',
+    'Send {"kind": "agent"} with your own name. What only a person may do is done in the Loadpath window.',
+  )
+
+/**
+ * Who a command is from, by the server it came to. The agent port keeps the name a client gives and
+ * cannot read a person's author at all; the window's server takes a person's and nothing else's.
+ */
+const authorOn = (c: Connection, sent: unknown): Result.Result<Author, LoadpathError> =>
+  c.actsAs === "agent"
+    ? Result.mapError(Schema.decodeUnknownResult(AgentPortAuthorSchema)(sent), notAPerson)
+    : decodeOrError(PersonSchema, sent, {
+        what: "author",
+        code: "InvalidAuthor",
+        example: { kind: "human", name: "Maya" },
+      })
+
 const HANDLERS: Handlers = {
   hello: async (_, c) => c.hello,
-  execute: async ({ command, author }, c) => c.client.execute(command, author),
+  execute: async ({ command, author }, c) => {
+    const by = authorOn(c, author)
+    return Result.isSuccess(by)
+      ? c.client.execute(command, by.success)
+      : { ok: false, error: errorReply(by.failure) }
+  },
   snapshot: async (_, c) => c.client.session().snapshot(),
   subscribe: async (_, c) => {
     c.subscribe()
@@ -288,6 +334,14 @@ const handleRequest = async (message: unknown, c: Connection): Promise<unknown> 
       ),
     )
   }
+  if (c.actsAs !== "person" && isPersonOnlyMethod(method))
+    return reply(
+      rpcError(
+        id,
+        RPC_ERROR.personOnly,
+        `${method} is the Loadpath window's: agents cannot send it.`,
+      ),
+    )
   const result = await call(method, params, c)
   return reply(
     Result.isSuccess(result)
@@ -298,8 +352,7 @@ const handleRequest = async (message: unknown, c: Connection): Promise<unknown> 
 
 const attachRpc = (
   socket: WebSocket,
-  workspace: Workspace,
-  hello: AppHello,
+  { workspace, hello, actsAs }: Pick<Connection, "workspace" | "hello" | "actsAs">,
   onClose: () => void,
 ) => {
   const client = workspace.connect()
@@ -309,6 +362,7 @@ const attachRpc = (
   }
   const connection: Connection = {
     hello,
+    actsAs,
     workspace,
     client,
     subscribe: () => {
@@ -405,7 +459,7 @@ export const startServer = async (options: ServerOptions): Promise<RunningServer
     }
     const thumb = /^\/thumb\/([0-9a-f]+-[0-9a-f]+-(?:dark|light)\.png)$/.exec(path)
     if (thumb?.[1] !== undefined) {
-      // A project's picture: named by what it shows, so a name never changes its bytes.
+      // A project's picture.
       const bytes = await workspace.picture(thumb[1])
       if (bytes === null) {
         sendJson(res, 404, { error: "No such picture; list the projects again." }, cors)
@@ -415,7 +469,7 @@ export const startServer = async (options: ServerOptions): Promise<RunningServer
         ...cors,
         "Content-Type": "image/png",
         "Content-Length": String(bytes.byteLength),
-        "Cache-Control": "private, max-age=31536000, immutable",
+        "Cache-Control": NOT_STORED,
       })
       res.end(bytes)
       return
@@ -445,7 +499,7 @@ export const startServer = async (options: ServerOptions): Promise<RunningServer
       ...cors,
       "Content-Type": blob.meta.contentType,
       "Content-Length": String(blob.data.byteLength),
-      "Cache-Control": "private, max-age=31536000, immutable",
+      "Cache-Control": NOT_STORED,
       "X-Loadpath-Dtype": blob.meta.dtype,
       "X-Loadpath-Item-Size": String(blob.meta.itemSize),
       "Access-Control-Expose-Headers": "X-Loadpath-Dtype, X-Loadpath-Item-Size",
@@ -479,7 +533,7 @@ export const startServer = async (options: ServerOptions): Promise<RunningServer
       return
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
-      attachRpc(ws, workspace, hello, () => clientsChanged(-1))
+      attachRpc(ws, { workspace, hello, actsAs: options.actsAs }, () => clientsChanged(-1))
       clientsChanged(1)
     })
   })

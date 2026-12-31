@@ -1,3 +1,4 @@
+import { authorName } from "@loadpath/contracts"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import {
   activityItems,
@@ -27,8 +28,8 @@ export function itemText(item: ActivityItem): string {
   if (item.kind === "run")
     return `Run finished: ${item.summary.verdict.headline.replace(/\.$/, "")}, ${BADGE[item.summary.quality.badge].label.toLowerCase()}`
   if (item.kind === "run-failed") return `Run failed: ${item.error.message}`
-  if (item.kind === "run-cancelled") return `${item.by.name} cancelled the run`
-  if (item.kind === "report-shown") return `${item.by.name} opened the report`
+  if (item.kind === "run-cancelled") return `${authorName(item.by)} cancelled the run`
+  if (item.kind === "report-shown") return `${authorName(item.by)} opened the report`
   return item.direction === "open"
     ? "Opened a study"
     : movedSentence(item.direction, item.entries, item.by)
@@ -48,6 +49,7 @@ function pillText(item: ActivityItem): string {
 const GLYPH = {
   agent: <AgentMark />,
   person: <Icon name="person" size="md" className="text-dim" />,
+  script: <Icon name="script" size="md" className="text-dim" />,
   history: <Icon name="history" size="md" className="text-dim" />,
 } as const
 

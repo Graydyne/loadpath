@@ -3,7 +3,7 @@ import { dirname, resolve } from "node:path"
 import {
   AppDisconnected,
   AppVersionMismatch,
-  type Author,
+  type AgentPortAuthor,
   type LoadpathError,
   type Send,
   type StudySnapshot,
@@ -64,7 +64,7 @@ export interface Opening {
   readonly command: StudyCommand
   /** The script or study file. Relative paths in it resolve next to it; its tab is named after it. */
   readonly file: string
-  readonly author: Author
+  readonly author: AgentPortAuthor
   /** --headless. */
   readonly headless: boolean
   readonly out: Output
@@ -115,9 +115,7 @@ const inApp = async (
       Effect.promise(() => backend.close()),
     ),
   )
-  const { command, out, file } = opening
-  // In the app the agents' rules hold (folders, pausing): it cannot tell who typed the command.
-  const author: Author = { kind: "agent", name: opening.author.name }
+  const { command, out, file, author } = opening
   const cliWords = (error: LoadpathError) => inCliWords(error, command)
   const tab = await backend.ownTab({
     author,
@@ -184,6 +182,8 @@ export const newStudy = async (
   })
   const session = hostedSession(host, author, {
     workDir: dirname(resolve(file)),
+    // This process can already touch every file its user can: a limit here would protect nothing.
+    scriptFiles: "any",
     ...(opening.sweepLimit === undefined ? {} : { sweepLimit: opening.sweepLimit }),
   })
   return Result.succeed({

@@ -33,6 +33,7 @@ import {
   AgentsStateSchema,
   FollowStateSchema,
   AuthorSchema,
+  PersonSchema,
   ProblemSchema,
   JOB_KINDS,
   ResultSummarySchema,
@@ -199,7 +200,7 @@ const HistorySnapshotStruct = Schema.Struct({
   sentence: Schema.String,
   cmd: CommandJsonSchema,
   /** The person who accepted it, when an agent proposed it. */
-  approvedBy: Schema.optionalKey(AuthorSchema),
+  approvedBy: Schema.optionalKey(PersonSchema),
 })
 // Interfaces, so the study snapshot's inferred type stays short enough to emit.
 export interface HistorySnapshot extends Readonly<typeof HistorySnapshotStruct.Type> {}
@@ -229,10 +230,10 @@ export type ProposalRef = typeof ProposalRefSchema.Type
  */
 export const ProposalStatusSchema = Schema.Union([
   Schema.Struct({ state: Schema.Literal("pending") }),
-  Schema.Struct({ state: Schema.Literal("accepted"), by: AuthorSchema }),
+  Schema.Struct({ state: Schema.Literal("accepted"), by: PersonSchema }),
   Schema.Struct({
     state: Schema.Literal("rejected"),
-    by: AuthorSchema,
+    by: PersonSchema,
     /** The person's reason, for the agent; null when they gave none. */
     reason: Schema.NullOr(Schema.String),
   }),

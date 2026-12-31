@@ -1,3 +1,4 @@
+import { isPerson } from "@loadpath/contracts"
 import { AgentMark } from "@/components/common/AgentMark"
 import { useId, type ReactNode } from "react"
 import { ActionMenu, type MenuEntry } from "@/components/common/menus"
@@ -173,9 +174,7 @@ function AgentStatus({ stopOpen = false }: { stopOpen?: boolean }) {
   const setOpen = useUi((s) => s.setOpen)
   const paused = snap?.agents.paused ?? false
   const recent =
-    focus?.author.name ??
-    snap?.history.findLast((h) => h.author.kind === "agent")?.author.name ??
-    null
+    focus?.author.name ?? snap?.history.findLast((h) => !isPerson(h.author))?.author.name ?? null
   const status = agentStatus({
     connected: (snap?.agents.connected ?? []).map((a) => a.name),
     recent,

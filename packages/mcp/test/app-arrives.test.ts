@@ -1,5 +1,5 @@
 import { join } from "node:path"
-import { type Author, AppVersionMismatch, tabsInOrder } from "@loadpath/contracts"
+import { type AgentPortAuthor, AppVersionMismatch, tabsInOrder } from "@loadpath/contracts"
 import { type Workspace, createSession, createWorkspace } from "@loadpath/server"
 import { tempDir, whenDone } from "@loadpath/temp/testing"
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client"
@@ -41,7 +41,7 @@ const foundIn = (workspace: Workspace) => {
   }
   return {
     backend,
-    takeTab: (author: Author) => client.ownTab({ author, script: null, show: false }),
+    takeTab: (author: AgentPortAuthor) => client.ownTab({ author, script: null, show: false }),
   }
 }
 

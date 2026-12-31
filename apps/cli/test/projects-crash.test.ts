@@ -83,7 +83,7 @@ const serve = async (home: string, tmp: string, projects: string) => {
     }).then((result) => Result.getOrThrow(decodeRpcResult(method, result)))
   const client = commandClient(
     async (command, author) => outcomeOf(await call("execute", { command, author })),
-    { kind: "human", name: "Maya" },
+    { kind: "agent", name: "Claude" },
   )
   const snapshot = () => call("snapshot")
   const kill = async (signal: "SIGKILL" | "SIGTERM") => {

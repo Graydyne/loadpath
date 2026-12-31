@@ -358,18 +358,20 @@ the same label. A move emits `study.changed {reason, by, entries}`, so every cli
 moved which changes ("You undid added force 500 N … (Claude)") and select what changed.
 
 `agents.pause { paused }` is a session control command (not in history, answers during a job):
-only a human author may send it. While paused, every command from an author of kind `"agent"`
-fails with `AgentsPaused`, whose fix tells the agent to stop and ask the user; people keep
+only a person may send it. While paused, every command from an author who is not a person (an agent
+or a script) fails with `AgentsPaused`, whose fix says to stop and ask the user; people keep
 working. Pausing emits `agents.paused { paused, by }`; the value and `snapshot.agents` are
 `{ paused, connected: [{ name, since }] }`.
 
 `standards.use { path }` chooses the company standards file (null: find one next to the study
-again). Like `agents.pause` it is human-only, so an agent cannot choose the rules it is judged by;
+again). Like `agents.pause` only a person may send it, so an agent cannot choose the rules it is
+judged by;
 its value is the snapshot's `standards`. A workspace sends it to every tab and repeats it on new
 ones. Company standards are described below the study file.
 
 Every applied mutating command is stored in history with
-`{ id, cmd, author: { kind: "human" | "agent", name: string }, at: ISO8601, sentence }`. Items
+`{ id, cmd, author: { kind: "human" | "agent" | "script", name: string }, at: ISO8601, sentence }`
+(who each kind is: [Who is acting](#who-is-acting)). Items
 created by a command carry the same `author` (`createdBy`), and so do the material and each named
 set, so reports and the study tree can show who set up what (M17, guardrail). In study files
 the material's and sets' authors are not stored separately: they come from the history.
@@ -801,11 +803,63 @@ change runs `dropMovedProposal`, so any other setup change (a command, undo, red
 turns a pending one stale. `proposal.accept {id}` re-applies the same commands to that same study
 as one undo step whose entries keep the agent as `author` and record the person as `approvedBy`;
 anything but the pending proposal is `ProposalStale`. `proposal.reject {id, reason?}` changes
-nothing. Both are in `HUMAN_ONLY_COMMANDS` (contracts catalog), which session `dispatch` refuses
-for agents before any handler runs, as it does `agents.pause`; no MCP tool sends one. Each
+nothing. Both are in `HUMAN_ONLY_COMMANDS`, which only a person may send, from the Loadpath window
+([Who is acting](#who-is-acting)). An agent or a script may undo an accepted change but not redo it:
+that would put back an approval the person may have taken back. Each
 change of state is a `proposal.changed` event; MCP `study_apply {propose: true}` waits for it as a
 run waits for `job.ended`, then answers "still waiting", and the same call again attaches to the
 same proposal (or gets its answer) instead of proposing twice.
+
+### Who is acting
+
+Who acts is decided by how they are connected, never by what they say. There are three kinds of
+author, and a rule asks one question of them, `isPerson` (contracts `results.ts`), so a kind added
+later is refused what only a person may do (`test/author-kind.test.ts` refuses a rule that asks for
+an agent).
+
+| Connected by                                                  | Acts as                   | Its token                                            |
+| ------------------------------------------------------------- | ------------------------- | ---------------------------------------------------- |
+| the Loadpath window                                           | a person (`human`)        | given to that page over IPC, never written to a file |
+| the agent port: MCP and anything else holding the agent token | an `agent`, or a `script` | in the agent token file, readable by the user        |
+| the command line, in the app or without it                    | a `script`                | the agent port's, in the app; none without it        |
+| `loadpath serve`                                              | as the agent port         | in the agent token file                              |
+| the web app from source (`loadpath serve --web <url>`)        | a person                  | only in the link it prints                           |
+
+`startServer` takes `actsAs`, with no default. On the agent port an author is decoded with
+`AgentPortAuthorSchema`, which cannot say `human` (nor use the name "You", the app's name for the
+person at the window): a client that claims it gets `InvalidAuthor` and nothing runs. The window's
+server takes a person and nothing else. The methods that speak for the person at the window
+(`PERSON_ONLY_METHODS`: `select`, `viewer`, `recoveryRestore`, `recoveryDiscard`) answer an error on
+the agent port.
+
+Commands only a person may send are `HUMAN_ONLY_COMMANDS` (contracts catalog): `agents.pause`,
+`standards.use`, `proposal.accept`, `proposal.reject` and `project.delete`. `personOnly`
+(session-core `person-only.ts`) refuses them for anyone else before a handler runs, and
+`approvedBy` can hold only a person. `apps/cli/test/person-only-routes.test.ts` is made from that
+list and sends each one through every route that is not the window.
+
+**Scripts.** A change made from the command line is a script's. The command line cannot tell a
+person from an agent with a shell (a terminal can be faked), so it says neither. `--author Maya`
+labels it: "Maya (script)" wherever the name shows, never an approval by Maya. In the app a script
+has an agent's folder limits and stops when agents are paused. Without the app
+(`scriptFiles: "any"`) its paths are not limited: that process can already touch every file its user
+can, so a limit there would protect nothing. MCP without the app keeps an agent's limits.
+
+**What an approval means, and what it does not.** "Approved by You" means the change was accepted
+through a connection only the Loadpath window has. Loadpath closes its own doors to an agent: MCP,
+the agent port, the command line and `loadpath serve`. It is not proof against a program running as
+the same user, which can:
+
+- write a study file by hand, `approvedBy` included. A study file is plain JSON and nothing in it is
+  signed, so an approval in a file is a record, not evidence. Loadpath does not mark approvals read
+  from a file as unverified.
+- drive the screen: press Accept through the accessibility tree or with synthetic input.
+- read the app's memory, or open the app with a debugging switch and take the window's token.
+- run Loadpath's source with `serve --web`, or a changed copy of it, on a study of its own.
+- edit the standards file a person chose, or the app's `preferences.json`.
+
+Where an approval must stand up to that, keep it outside the computer the agent works on, such as a
+review of the study file in version control.
 
 ### Review notes (WB-markups)
 
@@ -1466,7 +1520,8 @@ study is opened. Progress reaches clients only as `run.progress` events and the 
 itself, then answer "still running:" from the snapshot).
 
 **Paths.** Relative paths resolve against the study folder. A person's own actions are never
-limited. Every path an agent's command names is checked in session-core `paths.ts`, after links
+limited, nor is the command line without the app. Every path an agent's command names, or a
+script's in the app, is checked in session-core `paths.ts`, after links
 and `..` are resolved (`realPath` of the path, or of its nearest existing folder for a new file),
 so a link inside the study folder that points outside it is outside. By default an agent may read
 any file (`geometry.import` and `study.open` overwrite nothing, so it may import a part from the
@@ -1561,7 +1616,8 @@ on `127.0.0.1` only. The methods are one table, `RPC_METHODS` in `@loadpath/cont
 `ownTab { author, script, show }` and `hello`. The server decodes params and encodes
 results and events with it; the MCP bridge and the web client encode params and decode results
 with the same entries. Closing the socket unsubscribes. There is no other entry point: the
-desktop app starts the same server in process, and `bun run dev:server` runs `loadpath serve`.
+desktop app starts the same server in process, and `bun run dev:server` runs `loadpath serve` with a
+link that opens `bun run dev:web`.
 
 **Versions.** The MCP bridge's first call on every connection is `hello`, which answers the app's
 Loadpath version, its `RPC_PROTOCOL` and the command of the connector that ships with it (the
@@ -1650,7 +1706,11 @@ listener (`Os.listeningProcess`: lsof, or netstat and tasklist): a Loadpath that
 (`AgentTokenMissing`, fix: open the current build), another program (`AgentTokenMissing`), or
 nothing (`AppNotRunning`). `loadpath doctor` runs the same lookup for `--port` (default 7878) as
 its `agent-port` check. The web app in Electron gets the renderer server's own token through the
-bootstrap IPC; in a browser it is `?token=`.
+bootstrap IPC. An installed app loads only its own pages into the window (`--dev` and
+`LOADPATH_WEB_URL` count from source only), since whatever page is there gets that token. In a
+browser it is `?token=` in the link `loadpath serve --web` prints, which only a source checkout
+offers. Blobs and pictures are asked for with the token in the URL, so they are never cached
+(`no-store`): a disk cache keeps URLs.
 
 In auto mode (neither `--connect` nor `--headless`), when no app answers, `loadpath mcp` opens the
 installed app rather than quietly working headless (`apps/cli/src/app-launch.ts`): on macOS,
@@ -1687,9 +1747,8 @@ holds every session to that one file):
 
 They choose as `loadpath mcp` does (`appOrHeadless`), opening the installed app when none runs, except
 that CI never looks for one. An app of another protocol fails the command with how to match, and an app
-that pauses agents fails it with `AgentsPaused`. In the app their author is an agent's (name from
-`--author`, else "command line"), since nothing tells the app who typed the command, so the folder
-limits and pausing hold. An agent client without a Loadpath connection gets one line a day naming
+that pauses agents fails it with `AgentsPaused`. Their author is a script (name from `--author`, else
+"command line"; [Who is acting](#who-is-acting)), so in the app the folder limits and pausing hold. An agent client without a Loadpath connection gets one line a day naming
 `loadpath mcp setup <client>` (`agent-hint.ts`).
 
 **Tests never touch the real folders.** The root `vitest.config.ts` points `LOADPATH_HOME` and
@@ -1697,7 +1756,7 @@ limits and pausing hold. An agent client without a Loadpath connection gets one 
 global setup compares the real folders before and after the run (`test/user-folders.ts`): a
 token file or socket a test left there, or a running server's token file removed or written
 over, fails the run.
-Each WebSocket is one `session.connect()` client: the distinct agent authors that sent commands
+Each WebSocket is one `session.connect()` client: the distinct agents and scripts that sent commands
 on open sockets are `snapshot.agents.connected`. `startServer({ onClientsChanged })` reports the
 number of open sockets. `OPTIONS` preflights from allowed origins get 204 with CORS headers
 without the token (browsers never send Authorization on a preflight).

@@ -8,7 +8,7 @@ import { stripComments, walk } from "./source-scan"
 // agent ran the command. Nothing reads the account name to credit anyone. The lint config refuses
 // `userInfo` from node:os (.oxlintrc.json); this scan refuses the environment's copies of the name,
 // USER, LOGNAME and USERNAME. A change from the command line is credited to the name given, else
-// "command line" (apps/cli/src/cli.ts defaultAuthor); an MCP agent's to its client's name.
+// "command line" (apps/cli/src/cli.ts scriptAuthor); an MCP agent's to its client's name.
 
 const ROOT = join(import.meta.dirname, "..")
 const CODE = /\.(ts|tsx|mts|cts|js|mjs|cjs)$/

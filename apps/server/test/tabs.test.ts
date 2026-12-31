@@ -93,7 +93,13 @@ const settle = () => new Promise((r) => setTimeout(r, 50))
 describe("study tabs over the server", () => {
   it("open in their own sessions, push the tabs, and move the app's connection to the shown tab", async () => {
     const workspace = testWorkspace({ workDir: tempDir() })
-    server = await startServer({ workspace, port: 0, token: TOKEN, connector: null })
+    server = await startServer({
+      workspace,
+      port: 0,
+      token: TOKEN,
+      connector: null,
+      actsAs: "person",
+    })
     const app = await connect(server.port)
     await app.call("viewer", { cameraTouched: false })
     await app.call("subscribe")

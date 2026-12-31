@@ -49,7 +49,7 @@
     "bench:timings": "bun run --cwd benchmarks bench:timings",
     "diagrams": "node scripts/diagrams.ts",
     "dev:web": "bun run --cwd apps/web dev",
-    "dev:server": "node apps/cli/bin/loadpath.js serve --workdir examples",
+    "dev:server": "node apps/cli/bin/loadpath.js serve --workdir examples --web http://127.0.0.1:5178",
     "check": "sh scripts/heavy.sh bun run check:now",
     "check:now": "bun run --parallel fmt:check lint knip typecheck && bun run test",
     "ci:install": "bun install --frozen-lockfile",

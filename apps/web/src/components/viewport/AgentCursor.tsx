@@ -1,3 +1,4 @@
+import { authorName } from "@loadpath/contracts"
 import { useThree } from "@react-three/fiber"
 import { useEffect, useMemo, useRef, useState, type Ref } from "react"
 import { Vector3 } from "three"
@@ -97,7 +98,7 @@ export function AgentCursorMark({
           className="absolute top-[18px] left-[15px] flex flex-col items-start gap-[7px] group-data-[x=w]:right-[6px] group-data-[x=w]:left-auto group-data-[x=w]:items-end group-data-[y=n]:top-auto group-data-[y=n]:bottom-[6px]"
         >
           <span className="rounded-[4px] bg-agent px-[5px] py-[2px] text-caption leading-none font-medium whitespace-nowrap text-on-agent">
-            {focus.author.name}
+            {authorName(focus.author)}
           </span>
           {/* Two lines at most, not one long line that runs under a panel. */}
           <span className="w-max max-w-[280px] rounded-[4px] bg-overlay px-1.5 py-[3px] text-caption leading-tight text-pretty text-text shadow-[var(--shadow-pop)]">

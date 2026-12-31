@@ -8,7 +8,7 @@ import { type AssertionOutcome, evaluate, parseAssertions } from "../assert.ts"
 import {
   EXIT,
   HEADLESS_FLAG,
-  defaultAuthor,
+  scriptAuthor,
   positiveInt,
   report,
   start,
@@ -121,7 +121,7 @@ export const sweep = async (argv: readonly string[], host: Host): Promise<number
     values: values.values.split(",").map(parseValue),
   })
   if (Result.isFailure(command)) return report(out, toolFailure(command.failure))
-  const author = defaultAuthor(undefined)
+  const author = scriptAuthor()
   const study = await openStudy(host, {
     command: "sweep",
     file,

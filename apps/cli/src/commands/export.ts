@@ -12,7 +12,7 @@ import { Result } from "effect"
 import {
   EXIT,
   HEADLESS_FLAG,
-  defaultAuthor,
+  scriptAuthor,
   report as fail,
   start,
   toolFailure,
@@ -77,7 +77,7 @@ export const exportResults = async (argv: readonly string[], host: Host): Promis
   const study = await openStudy(host, {
     command: "export",
     file,
-    author: defaultAuthor(undefined),
+    author: scriptAuthor(),
     headless: values.headless === true,
     out,
     writes: values.out === undefined ? [] : [values.out],

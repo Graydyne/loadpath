@@ -168,6 +168,16 @@ describe("parseLaunch", () => {
     }
   })
 
+  it("loads only its own pages when installed: the page in the window acts as the person", () => {
+    const launched = parseLaunch({
+      ...fromRepo,
+      isPackaged: true,
+      argv: ["Loadpath", "--dev"],
+      env: { LOADPATH_WEB_URL: "http://127.0.0.1:3000" },
+    })
+    expect(launched).toMatchObject({ ok: true, config: { renderer: { kind: "dist" } } })
+  })
+
   it("loads the Vite dev server with --dev or LOADPATH_WEB_URL", () => {
     const dev = parseLaunch({ ...fromRepo, argv: ["electron", ".", "--dev"] })
     expect(dev.ok && dev.config.renderer).toEqual({
