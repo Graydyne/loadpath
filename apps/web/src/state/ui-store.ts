@@ -254,6 +254,11 @@ interface UiActions {
    * (temperature for a thermal run); drop probes of the old result, mark its rows new.
    */
   showNewResult: (type: AnalysisType) => void
+  /**
+   * Another study is shown: drop what was picked, pointed at, being edited or newly done in the one
+   * left behind. Its faces and rows are not this study's, whatever their ids say.
+   */
+  leaveStudy: () => void
   /** Start from the stress plot with nothing open: the agent demo's clean slate. */
   resetResultView: () => void
   /** Edit an item or setting. Editing an existing item starts from its target unless `pick` is given. */
@@ -329,6 +334,23 @@ export const nextProbeId = () => ++probeSeq
 
 /** Show a result plot. The mesh quality plot is drawn in place of any result, so it goes. */
 const resultPlot = (plot: Plot) => ({ plot, meshQuality: false }) as const
+
+/** Everything that names faces, rows or items of the shown study. */
+const NOTHING_POINTED_AT = {
+  mode: IDLE_MODE,
+  selection: [],
+  treeSelection: null,
+  pick: [],
+  hoverFace: null,
+  outline: [],
+  preview: [],
+  meshQuality: false,
+  unseenDone: [],
+  rejecting: null,
+  pointed: null,
+  motions: null,
+  gesture: null,
+} satisfies Partial<UiData>
 
 /** Leaves an editor without touching probing. */
 const leaveEditor = (mode: Mode): Mode => (mode.kind === "editing" ? IDLE_MODE : mode)
@@ -429,6 +451,7 @@ export const useUi = create<UiState>()(
           mode: leaveEditor(get().mode),
           unseenDone: ["mesh", "results"],
         }),
+      leaveStudy: () => set(NOTHING_POINTED_AT),
       resetResultView: () =>
         set({
           ...resultPlot("vonMises"),

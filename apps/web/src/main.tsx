@@ -20,7 +20,8 @@ import { chooseFile, openFile } from "./lib/open-part"
 import { initDesktop } from "./state/desktop-store"
 import { syncViewer } from "./state/viewer-sync"
 import { syncSelection } from "./state/selection-sync"
-import { attachClient, refresh } from "./state/session-store"
+import { attachClient } from "./state/session-store"
+import { tabShown } from "./state/tab-shown"
 import { attachTabs } from "./state/tabs-store"
 import { useUi } from "./state/ui-store"
 
@@ -144,14 +145,7 @@ const target = sessionTarget(
 if (!gallery)
   void connectSession(target).then((client) => {
     attachClient(client)
-    // Another tab shown: this connection now talks to its session. What was picked or being
-    // edited belongs to the tab left behind; read the shown tab's study.
-    attachTabs(client, () => {
-      const ui = useUi.getState()
-      if (ui.mode.kind === "editing") ui.closeEditor()
-      ui.setSelection([])
-      void refresh()
-    })
+    attachTabs(client, () => void tabShown())
     syncSelection((selection) => client.select(selection))
     syncViewer(client)
     if (search.demo === "agent") void startAgentDemo()

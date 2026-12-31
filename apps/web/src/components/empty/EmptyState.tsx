@@ -12,7 +12,7 @@ import { runCommand } from "@/components/shell/command-context"
 import { Spinner } from "@/components/ui/spinner"
 import { DEFAULT_SAMPLE_COMMAND, SAMPLE } from "@/lib/commands"
 import { cn } from "@/lib/utils"
-import { useSession } from "@/state/session-store"
+import { useImporting } from "@/state/session-store"
 
 /**
  * Shown in the viewport when no part is open: one line, one button (DESIGN.md), and the sample as
@@ -21,7 +21,7 @@ import { useSession } from "@/state/session-store"
  * by the workspace; Link SolidCraft lives in the command bar menus and the palette.
  */
 export function EmptyState({ dragging }: { dragging: boolean }) {
-  const importing = useSession((s) => s.importing)
+  const importing = useImporting()
   return (
     // A file over the view tints the whole view, the drop target: no box drawn around the words.
     <Empty

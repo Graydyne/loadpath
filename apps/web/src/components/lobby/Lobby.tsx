@@ -6,7 +6,7 @@ import { type Listing, projectListing } from "@/lib/project-listing"
 import { LOBBY_REFRESH_MS, projectsOf } from "@/lib/projects"
 import type { ExecResult } from "@/protocol/rpc"
 import { useDesktop } from "@/state/desktop-store"
-import { exec, getClient, pushToast, useSession } from "@/state/session-store"
+import { exec, getClient, pushToast, useImporting, useSession } from "@/state/session-store"
 import { useTabs } from "@/state/tabs-store"
 import type { ProjectActions } from "./ProjectCard"
 import { type PictureSource, PictureSourceContext } from "./ProjectPicture"
@@ -42,7 +42,7 @@ const START: StartActions = {
  * in-browser demo, `loadpath serve` without --projects) shows the plain empty state instead.
  */
 export function Lobby({ dragging }: { dragging: boolean }) {
-  const importing = useSession((s) => s.importing)
+  const importing = useImporting()
   const bridge = useDesktop((s) => s.bridge)
   // A session without projects is known at once: no flash before the plain empty state.
   const pictures = getClient()?.projects ?? null

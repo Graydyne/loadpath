@@ -13,7 +13,7 @@ import {
 } from "../../lib/tree-model"
 import type { ItemView } from "../../lib/study-view"
 import type { StudySnapshot } from "../../protocol"
-import { exec, jobOf, useSession } from "../../state/session-store"
+import { exec, jobOf, stillShown, useSession } from "../../state/session-store"
 import { editedItem, editorOf, type Editor } from "../../state/editor"
 import { type Plot, useUi } from "../../state/ui-store"
 import { Icon, type IconName } from "../icon"
@@ -412,11 +412,13 @@ function StudyTreeRows({ snap }: { snap: StudySnapshot }) {
       case "showMesh":
         showMesh(true)
         return
-      case "createMesh":
+      case "createMesh": {
+        const here = stillShown()
         void exec({ cmd: "mesh.generate" }).then((r) => {
-          if (r.ok) showMeshQuality(true)
+          if (r.ok && here()) showMeshQuality(true)
         })
         return
+      }
       case "hidePlot":
         hidePlot()
         return

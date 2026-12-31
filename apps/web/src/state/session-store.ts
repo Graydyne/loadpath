@@ -1,4 +1,11 @@
-import { RunAnsweredSchema, type HistoryEntry, snapshotOrder, isPerson } from "@loadpath/contracts"
+import {
+  RunAnsweredSchema,
+  type HistoryEntry,
+  type SessionId,
+  type TabId,
+  snapshotOrder,
+  isPerson,
+} from "@loadpath/contracts"
 import { Option, Schema } from "effect"
 import { runCancelledToast } from "../lib/run-toast"
 import { PLAYBACK_STEP_MS, type PlaybackStep, planPlayback } from "../lib/agent-playback"
@@ -10,6 +17,7 @@ import type {
   ResultSummary,
   Vec3,
 } from "@loadpath/contracts"
+import { type Timers, createTimers } from "../lib/timers"
 import { notify } from "../lib/toast"
 import { create } from "zustand"
 import { isAbort } from "../client/blob-cache"
@@ -43,6 +51,7 @@ import {
   type SceneLoad,
   type SceneLoadEvent,
 } from "./scene-load"
+import { shownTab, shownTitle, useTabs } from "./tabs-store"
 import { currentJob, IDLE, reduceRun, type CurrentJob, type Run, type RunEvent } from "./run"
 
 export { LOCAL_AUTHOR }
@@ -110,12 +119,64 @@ export interface AgentFocus {
   readonly seq: number
 }
 
-/** An agent batch playing back now (lib/agent-playback): its step timers. */
-interface PlaybackRun {
-  readonly timers: readonly ReturnType<typeof setTimeout>[]
+/** An agent's commands that arrive together, until they are played back as one batch. */
+interface AgentBatch {
+  /** The study before the first of them. */
+  readonly before: StudySnapshot | null
+  readonly entries: readonly HistoryEntry[]
 }
 
-interface SessionState {
+/**
+ * What this client follows as it happens in the shown study, apart from the study itself (the
+ * snapshot). It ends when the study is left (another tab, session or client): `freshFollowing`
+ * names every field, so none carries over.
+ */
+interface Following {
+  /** The session all of this is about; null until its first snapshot arrives. */
+  session: SessionId | null
+  /** The Run area's run: going, or how the last one ended (state/run.ts). */
+  run: Run
+  activity: ActivityEvent[]
+  /** The tree row an undo or redo changed, for the tree to select (a new `seq` each time). */
+  revealed: { readonly row: string; readonly seq: number } | null
+  agentFocus: AgentFocus | null
+  lastAgentAt: number
+  /** True while an agent has acted in the last few seconds. */
+  agentWorking: boolean
+  /** An agent's batch still being gathered; null when none is. */
+  batch: AgentBatch | null
+  /** Rows of an agent's batch not yet played back (lib/agent-playback): the tree hides them. */
+  hiddenRows: ReadonlySet<string>
+  /** Whether an agent batch is playing back now, step by step. */
+  playing: boolean
+  /** Tree rows the agent changed in its current turn: the only rows with the agent marker. */
+  agentTurn: AgentTurn
+  /** The agent's timers: looking again whether it works, gathering a batch, the next step. */
+  timers: Timers<"working" | "batch" | "step">
+}
+
+const freshFollowing = (): Following => ({
+  session: null,
+  run: IDLE,
+  activity: [],
+  revealed: null,
+  agentFocus: null,
+  lastAgentAt: 0,
+  agentWorking: false,
+  batch: null,
+  hiddenRows: new Set(),
+  playing: false,
+  agentTurn: new Set(),
+  timers: createTimers(),
+})
+
+/** A part import this client asked for that is on its way, and the tab it opens in. */
+interface PartImport {
+  /** Null in a session without tabs. */
+  readonly tab: TabId | null
+}
+
+interface SessionState extends Following {
   status: ConnectionStatus
   /** What the attached client can do; the server's until one attaches (the default target). */
   capabilities: ClientCapabilities
@@ -142,23 +203,8 @@ interface SessionState {
   volumeWanted: boolean
   /** The volume's scene load. */
   volumeLoad: SceneLoad
-  /** The Run area's run: going, or how the last one ended (state/run.ts). */
-  run: Run
-  activity: ActivityEvent[]
-  /** The tree row an undo or redo changed, for the tree to select (a new `seq` each time). */
-  revealed: { readonly row: string; readonly seq: number } | null
-  agentFocus: AgentFocus | null
-  lastAgentAt: number
-  /** True while an agent has acted in the last few seconds. */
-  agentWorking: boolean
-  /** Rows of an agent's batch not yet played back (lib/agent-playback): the tree hides them. */
-  hiddenRows: ReadonlySet<string>
-  /** The agent batch playing back now, step by step; null when none is. */
-  playback: PlaybackRun | null
-  /** Tree rows the agent changed in its current turn: the only rows with the agent marker. */
-  agentTurn: AgentTurn
-  /** A part import this client asked for is on its way (the empty state shows it is working). */
-  importing: boolean
+  /** Read with `importingIn`: each import shows only in the tab it opens in. */
+  imports: readonly PartImport[]
 }
 
 let client: SessionClient | null = null
@@ -166,22 +212,18 @@ let refreshing: Promise<void> | null = null
 let refreshAgain = false
 let focusSeq = 0
 let eventSeq = 0
-let busyTimer: ReturnType<typeof setTimeout> | undefined
 
 /** Re-read whether the agent is working now (lib/agent-turn): after a beat, or when a job ends. */
 function settleWorking() {
   const s = useSession.getState()
   const agentWorking = agentWorkingNow({
     sinceLastMs: Date.now() - s.lastAgentAt,
-    playing: s.playback !== null,
+    playing: s.playing,
     agentJob: isAgentJob(s.run),
   })
   if (agentWorking !== s.agentWorking) useSession.setState({ agentWorking })
   // Still working: look again after the next beat.
-  if (agentWorking) {
-    clearTimeout(busyTimer)
-    busyTimer = setTimeout(settleWorking, AGENT_BUSY_MS)
-  }
+  if (agentWorking) s.timers.set("working", AGENT_BUSY_MS, settleWorking)
 }
 
 export const useSession = create<SessionState>(() => ({
@@ -200,19 +242,33 @@ export const useSession = create<SessionState>(() => ({
   volume: null,
   volumeWanted: false,
   volumeLoad: NO_LOAD,
-  run: IDLE,
-  activity: [],
-  revealed: null,
-  agentFocus: null,
-  lastAgentAt: 0,
-  agentWorking: false,
-  agentTurn: new Set(),
-  hiddenRows: new Set(),
-  playback: null,
-  importing: false,
+  imports: [],
+  ...freshFollowing(),
 }))
 
 export const getClient = () => client
+
+/** Leave the shown study: what was followed in it ends, its timers with it. */
+export function leaveStudy() {
+  useSession.getState().timers.end()
+  useSession.setState(freshFollowing())
+}
+
+/** A check to make after waiting: whether the study shown now is still the one shown then. */
+export function stillShown(): () => boolean {
+  const { timers } = useSession.getState()
+  return () => !timers.ended()
+}
+
+/** Whether a part this client asked for is on its way in `tab`. */
+export const importingIn = (s: Pick<SessionState, "imports">, tab: TabId | null): boolean =>
+  s.imports.some((i) => i.tab === tab)
+
+/** Whether a part this client asked for is on its way in the shown tab. */
+export const useImporting = (): boolean => {
+  const tab = useTabs((t) => t.view?.shown.id ?? null)
+  return useSession((s) => importingIn(s, tab))
+}
 
 /** What is running now: the one reading of the run for every surface (`currentJob`). */
 export const jobOf = (s: Pick<SessionState, "snapshot" | "run">): CurrentJob | null =>
@@ -243,8 +299,7 @@ export function pushToast(t: { tone: "error" | "info"; message: string; fix?: st
 /** Record agent activity: drives the "working" pill and the cursor fade. */
 function agentActed(focus: AgentFocus) {
   useSession.setState({ agentFocus: focus, lastAgentAt: Date.now(), agentWorking: true })
-  clearTimeout(busyTimer)
-  busyTimer = setTimeout(settleWorking, AGENT_BUSY_MS)
+  useSession.getState().timers.set("working", AGENT_BUSY_MS, settleWorking)
 }
 
 const pushActivity = (item: ActivityEvent) =>
@@ -382,20 +437,18 @@ async function refreshOnce(c: SessionClient) {
   const order = current === null ? "other-session" : snapshotOrder(current, snap)
   // Replies can overtake each other; never go back to an older state of the same session.
   if (order === "older") return
-  if (order === "other-session") {
+  const { session, batch } = useSession.getState()
+  if (session !== null && session !== snap.session) {
     // A new session (the server restarted): nothing this client followed belongs to it.
-    useSession.setState({
-      snapshot: snap,
-      run: IDLE,
-      activity: [],
-      agentTurn: new Set(),
-      agentFocus: null,
-    })
-  } else
-    useSession.setState((s) => ({
-      snapshot: snap,
-      agentTurn: agentTurnAfter(s.agentTurn, current, snap),
-    }))
+    leaveStudy()
+    // A batch let go may have changed the study after this snapshot was taken.
+    if (batch !== null) refreshAgain = true
+  }
+  useSession.setState((s) => ({
+    snapshot: snap,
+    session: snap.session,
+    agentTurn: order === "other-session" ? new Set() : agentTurnAfter(s.agentTurn, current, snap),
+  }))
   loadScenes(c, snap)
 }
 
@@ -443,8 +496,6 @@ function touchedFaces(
 
 /** How long to gather an agent's commands that arrive together into one batch. */
 const BATCH_GATHER_MS = 30
-let batch: { before: StudySnapshot | null; entries: HistoryEntry[] } | null = null
-let batchTimer: ReturnType<typeof setTimeout> | undefined
 
 /** Show a batch at once: reduced motion, or a person is using the app right now. */
 const instantPlayback = (): boolean =>
@@ -460,17 +511,19 @@ export function personActed() {
 
 /** End the playback now: its remaining steps never run and every row it hid shows. */
 function stopPlayback() {
-  const p = useSession.getState().playback
-  if (p === null) return
-  for (const t of p.timers) clearTimeout(t)
-  useSession.setState({ playback: null, hiddenRows: new Set() })
+  const { playing, timers } = useSession.getState()
+  if (!playing) return
+  timers.clear("step")
+  useSession.setState({ playing: false, hiddenRows: new Set() })
 }
 
 async function flushBatch() {
-  const b = batch
-  batch = null
+  const { batch: b, timers } = useSession.getState()
+  useSession.setState({ batch: null })
   if (b === null) return
   await refresh()
+  // The study was left meanwhile: its batch is not played over another.
+  if (timers.ended()) return
   const after = useSession.getState().snapshot
   if (after === null) return
   const plan = planPlayback(b.before, after, b.entries)
@@ -492,32 +545,28 @@ async function flushBatch() {
     if (last) act(last)
     return
   }
-  const timers: ReturnType<typeof setTimeout>[] = []
-  const run: PlaybackRun = { timers }
-  plan.steps.forEach((step, i) =>
-    timers.push(
-      setTimeout(() => {
-        // A batch that was stopped or replaced does nothing more.
-        if (useSession.getState().playback !== run) return
-        act(step)
-        if (step.reveal !== null)
-          useSession.setState((st) => {
-            const hiddenRows = new Set(st.hiddenRows)
-            hiddenRows.delete(step.reveal ?? "")
-            return { hiddenRows }
-          })
-        if (i === plan.steps.length - 1) {
-          useSession.setState({ playback: null })
-          settleWorking()
-        }
-      }, i * PLAYBACK_STEP_MS),
-    ),
-  )
-  useSession.setState({ hiddenRows: plan.hidden, playback: run })
+  const play = (i: number) => {
+    const step = plan.steps[i]
+    if (step === undefined) return
+    act(step)
+    if (step.reveal !== null) {
+      const hiddenRows = new Set(useSession.getState().hiddenRows)
+      hiddenRows.delete(step.reveal)
+      useSession.setState({ hiddenRows })
+    }
+    if (i < plan.steps.length - 1) {
+      timers.set("step", PLAYBACK_STEP_MS, () => play(i + 1))
+      return
+    }
+    useSession.setState({ playing: false })
+    settleWorking()
+  }
+  useSession.setState({ hiddenRows: plan.hidden, playing: true })
+  timers.set("step", 0, () => play(0))
 }
 
 export function attachClient(c: SessionClient) {
-  stopPlayback()
+  leaveStudy()
   client?.close()
   client = c
   for (const slot of [
@@ -532,8 +581,7 @@ export function attachClient(c: SessionClient) {
   }
   useSession.setState({
     capabilities: c.capabilities,
-    activity: [],
-    revealed: null,
+    imports: [],
     snapshot: null,
     geometry: null,
     results: null,
@@ -545,8 +593,6 @@ export function attachClient(c: SessionClient) {
     previousLoad: NO_LOAD,
     volume: null,
     volumeLoad: NO_LOAD,
-    run: IDLE,
-    agentTurn: new Set(),
   })
   c.onStatus((status) => {
     if (client !== c) return
@@ -564,10 +610,14 @@ export function attachClient(c: SessionClient) {
           break
         }
         // An agent's commands that arrive together are one batch, played back step by step.
-        batch ??= { before: useSession.getState().snapshot, entries: [] }
-        batch.entries.push(entry)
-        clearTimeout(batchTimer)
-        batchTimer = setTimeout(() => void flushBatch(), BATCH_GATHER_MS)
+        const { batch, snapshot, timers } = useSession.getState()
+        useSession.setState({
+          batch: {
+            before: batch === null ? snapshot : batch.before,
+            entries: [...(batch?.entries ?? []), entry],
+          },
+        })
+        timers.set("batch", BATCH_GATHER_MS, () => void flushBatch())
         break
       }
       case "study.changed": {
@@ -580,7 +630,9 @@ export function attachClient(c: SessionClient) {
         const { reason, by, entries } = e
         pushActivity({ kind: "moved", id: nextId("m"), at, direction: reason, by, entries })
         // Then show what moved: its tree row selected and its faces previewed.
+        const here = stillShown()
         void refresh().then(() => {
+          if (!here()) return
           const snap = useSession.getState().snapshot
           const row = snap === null ? null : affectedRow(reason, entries, snap)
           if (row !== null)
@@ -725,11 +777,24 @@ export async function exec(
     }
   const runRequest = RUN_AREA.has(command.cmd)
   if (runRequest) runEvent({ type: "requested", by: LOCAL_AUTHOR, at: Date.now() })
-  const importing = command.cmd === "geometry.import"
-  if (importing) useSession.setState({ importing: true })
+  const here = stillShown()
+  const title = shownTitle()
+  const opening: PartImport | null = command.cmd === "geometry.import" ? { tab: shownTab() } : null
+  if (opening !== null) useSession.setState((s) => ({ imports: [...s.imports, opening] }))
   const res = await c.execute(command, LOCAL_AUTHOR).finally(() => {
-    if (importing) useSession.setState({ importing: false })
+    if (opening !== null)
+      useSession.setState((s) => ({ imports: s.imports.filter((i) => i !== opening) }))
   })
+  if (!here()) {
+    // Its study was left: the Run area is another's now, so a refusal is said by the study's name.
+    if (!res.ok && res.error.code !== "RunCancelled" && (runRequest || opts.quiet !== true))
+      pushToast({
+        tone: "error",
+        message: title === null ? res.error.message : `${title}: ${res.error.message}`,
+        fix: res.error.fix,
+      })
+    return res
+  }
   // A Run answered from results the session already had: no job ran and no event says so.
   if (res.ok && command.cmd === "study.run") {
     const answered = Schema.decodeUnknownOption(RunAnsweredSchema)(res.value)

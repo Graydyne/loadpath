@@ -45,6 +45,7 @@ import { facesToTokens, selectorToTokens, tokenFaces, type Token } from "./selec
 import { facesLook } from "./normal-to"
 import { faceInfoMap, partPlaces } from "./study-view"
 import { upOf } from "./up-frame"
+import { stillShown } from "../state/session-store"
 import { lobbyTab, tabBeside } from "./study-tabs"
 
 /** Which command-bar menu a command lives in (SolidWorks CommandManager tabs). */
@@ -526,10 +527,12 @@ const COMMANDS = [
     keywords: "generate preview quality",
     sends: "mesh.generate",
     disabledReason: notRunning,
-    run: (c) =>
+    run: (c) => {
+      const here = stillShown()
       void c.exec({ cmd: "mesh.generate" }).then((r) => {
-        if (r.ok) c.ui.showMeshQuality(true)
-      }),
+        if (r.ok && here()) c.ui.showMeshQuality(true)
+      })
+    },
   },
   {
     id: "view.meshQuality",
