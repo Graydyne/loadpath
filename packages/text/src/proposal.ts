@@ -11,7 +11,7 @@ export const waitingSentence = (p: Pick<ProposalSnapshot, "changes">): string =>
   `Waiting in Loadpath: accept or reject ${plural(p.changes.length, "change")}.`
 
 export const formatProposal = (p: ProposalSnapshot): string => {
-  const what = plural(p.commands.length, "change")
+  const what = plural(p.changes.length, "change")
   switch (p.status.state) {
     case "pending":
       return `Proposal ${p.id} (${what}) by ${authorName(p.by)} is waiting for the user's answer in the app; nothing is applied yet. Tell them now, in one plain sentence: "${waitingSentence(p)}"`

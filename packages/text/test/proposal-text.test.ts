@@ -34,4 +34,19 @@ describe("a waiting proposal in words", () => {
       "accept or reject 1 change.",
     )
   })
+
+  it("counts the changes the person sees, not the commands behind them, everywhere it counts", () => {
+    const two = {
+      ...by({ kind: "agent", name: "Claude" }, 1),
+      changes: ["Held fixed at the left hole.", "Loaded by a 500 N force on the right hole."],
+    }
+    const maya = { kind: "human", name: "Maya" } as const
+    for (const said of [
+      formatProposal(two),
+      formatProposal({ ...two, status: { state: "accepted", by: maya } }),
+    ]) {
+      expect(said).toContain("2 changes")
+      expect(said).not.toMatch(/\b1 change\b/)
+    }
+  })
 })
