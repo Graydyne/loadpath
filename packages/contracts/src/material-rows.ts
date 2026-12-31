@@ -214,6 +214,22 @@ const ductileIron = {
   },
 } as const
 
+/**
+ * An ASTM A536 grade's minimums. The grade's name is its tensile strength, yield strength (ksi)
+ * and elongation (%), so the three come from it and cannot disagree.
+ */
+const ductileGrade = (ultimate: number, yieldAt: number, elongation: number) => {
+  const grade = `${ultimate}/${yieldAt}/${String(elongation).padStart(2, "0")}`
+  const ref = dis(
+    `Section XII, p. 12-4, ASTM A 536 "Tensile Requirements", grade ${grade}, specified minimum`,
+  )
+  return {
+    yield: { value: `${yieldAt} ksi`, basis: "minimum", ref },
+    ultimate: { value: `${ultimate} ksi`, basis: "minimum", ref },
+    elongation: { percent: elongation, basis: "minimum", ref },
+  } as const
+}
+
 const DUCTILE_NOTE =
   "Strengths are the ASTM A536 grade minimums the grade name encodes (tensile-yield-elongation, ksi-ksi-%)."
 
@@ -993,24 +1009,8 @@ export const FIRST_ROWS = {
       "cast iron",
     ],
     printed: false,
-    elongation: {
-      percent: 12,
-      basis: "minimum",
-      ref: dis(
-        "p. 3-9: the grade designation 65-45-12 sets the minimum elongation (ASTM A536); Figure 3.5, p. 3-6",
-      ),
-    },
     ...ductileIron,
-    yield: {
-      value: "45 ksi",
-      basis: "minimum",
-      ref: dis("Figure 3.6, p. 3-9, ASTM A536 grade 65-45-12"),
-    },
-    ultimate: {
-      value: "65 ksi",
-      basis: "minimum",
-      ref: dis("Figure 3.6, p. 3-9, ASTM A536 grade 65-45-12"),
-    },
+    ...ductileGrade(65, 45, 12),
     thermalConductivity: {
       value: "36 W/(m*K)",
       ref: dis("p. 3-61, Thermal Conductivity, ferritic grades"),
@@ -1029,24 +1029,8 @@ export const FIRST_ROWS = {
       "cast iron",
     ],
     printed: false,
-    elongation: {
-      percent: 6,
-      basis: "minimum",
-      ref: dis(
-        "p. 3-9: the grade designation 80-55-06 sets the minimum elongation (ASTM A536); Figure 3.5, p. 3-6",
-      ),
-    },
     ...ductileIron,
-    yield: {
-      value: "55 ksi",
-      basis: "minimum",
-      ref: dis("Figure 3.6, p. 3-9, ASTM A536 grade 80-55-06"),
-    },
-    ultimate: {
-      value: "80 ksi",
-      basis: "minimum",
-      ref: dis("Figure 3.6, p. 3-9, ASTM A536 grade 80-55-06"),
-    },
+    ...ductileGrade(80, 55, 6),
     thermalConductivity: {
       value: "29 W/(m*K)",
       ref: dis(

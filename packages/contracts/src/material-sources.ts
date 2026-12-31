@@ -89,7 +89,7 @@ export const MATERIAL_SOURCES = {
     kind: "trade-association",
     short: "Ductile Iron Data for Design Engineers (1990)",
     title:
-      "Ductile Iron Data for Design Engineers, Rio Tinto Iron & Titanium / QIT-Fer et Titane, 1990, Section III (published free by the Ductile Iron Society)",
+      "Ductile Iron Data for Design Engineers, Rio Tinto Iron & Titanium / QIT-Fer et Titane, 1990, Sections III and XII (published free by the Ductile Iron Society)",
     url: "https://assets.noviams.com/novi-file-uploads/dis/Education/Ductile_Iron_Data-49ae2969.pdf",
   },
   "copper-org": {

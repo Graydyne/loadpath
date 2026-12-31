@@ -42,3 +42,27 @@ describe("copper alloy strengths", () => {
     expect((m.elongation?.value ?? 0) * 100).toBeCloseTo(elongation, 9)
   })
 })
+
+/** ASTM A 536 "Tensile Requirements", p. 12-4: [minimum tensile, minimum yield psi, elongation %]. */
+const A536_ROWS = {
+  "cast-iron-ductile-65-45-12": ["65/45/12", 65_000, 45_000, 12],
+  "cast-iron-ductile-80-55-06": ["80/55/06", 80_000, 55_000, 6],
+} as const
+
+describe("ductile iron strengths", () => {
+  it.each(["cast-iron-ductile-65-45-12", "cast-iron-ductile-80-55-06"] as const)(
+    "%s cites the table of ASTM A536 minimums, not the figure of typical ranges",
+    (id) => {
+      const m = materialLibrary[id]
+      const [grade, ultimate, yieldAt, elongation] = A536_ROWS[id]
+      for (const property of ["yield", "ultimate", "elongation"] as const) {
+        expect(m.citations[property].at, property).toContain("p. 12-4")
+        expect(m.citations[property].at, property).toContain(`grade ${grade}`)
+      }
+      expect([m.yieldBasis, m.ultimateBasis]).toEqual(["minimum", "minimum"])
+      expect((m.ultimate / MPA_PER_KSI) * 1000).toBeCloseTo(ultimate, 0)
+      expect(((m.yield ?? 0) / MPA_PER_KSI) * 1000).toBeCloseTo(yieldAt, 0)
+      expect((m.elongation?.value ?? 0) * 100).toBeCloseTo(elongation, 9)
+    },
+  )
+})
