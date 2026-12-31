@@ -44,12 +44,15 @@ RUN curl -fsSL -o /tmp/bun.zip \
   && rm /tmp/bun.zip \
   && bun --version
 
+# conda-forge's package, whose file never changes: GitHub's single binary for this version was
+# published again on 2026-12-18 with other bytes (scripts/get-micromamba.sh pins the same package).
 ARG MICROMAMBA_VERSION=2.10.0-0
-ARG MICROMAMBA_SHA256=701f39c06f8e6a670a0e186c8479b9e5c0502a2f0cda6cef65d83bdd2875e8bd
-RUN curl -fsSL -o /usr/local/bin/micromamba \
-    "https://github.com/mamba-org/micromamba-releases/releases/download/${MICROMAMBA_VERSION}/micromamba-linux-64" \
-  && echo "${MICROMAMBA_SHA256}  /usr/local/bin/micromamba" | sha256sum -c - \
-  && chmod +x /usr/local/bin/micromamba \
+ARG MICROMAMBA_SHA256=9a97976244929bbae28fb1fae504e74a3e7e6d1932870e3a03321f01b7fbd07b
+RUN curl -fsSL -o /tmp/micromamba.tar.bz2 \
+    "https://conda.anaconda.org/conda-forge/linux-64/micromamba-${MICROMAMBA_VERSION}.tar.bz2" \
+  && echo "${MICROMAMBA_SHA256}  /tmp/micromamba.tar.bz2" | sha256sum -c - \
+  && tar -xjf /tmp/micromamba.tar.bz2 -C /usr/local bin/micromamba \
+  && rm /tmp/micromamba.tar.bz2 \
   && micromamba --version
 
 ENV MAMBA_ROOT_PREFIX=/work/mamba \

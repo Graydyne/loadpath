@@ -1,7 +1,15 @@
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import { lockedVersion } from "../src/build.ts"
-import { lockPath, parseDryRun, toExplicit } from "../src/lock.ts"
+import {
+  DEV_PLATFORMS,
+  envLockPath,
+  lockPath,
+  lockedUrls,
+  packageOf,
+  parseDryRun,
+  toExplicit,
+} from "../src/lock.ts"
 import { PLATFORMS } from "../src/platform.ts"
 
 describe("lock files", () => {
@@ -49,5 +57,16 @@ describe("lock files", () => {
     expect(lockedVersion(lock, "gmsh")).toBe("4.15.2")
     expect(lockedVersion(lock, "python")).toMatch(/^3\.12\./)
     expect(lockedVersion(lock, "python-gmsh")).toBe("4.15.2")
+  })
+
+  // Tests and benchmarks run on the dev tools, installers ship the others: a difference in any of
+  // these packages would check numbers nobody gets.
+  it.each(DEV_PLATFORMS)("gives a %s checkout the solver and mesher the installers ship", (p) => {
+    const numeric = ["calculix", "gmsh", "python-gmsh", "occt", "libopenblas", "numpy", "python"]
+    const builds = (lock: string) =>
+      lockedUrls(readFileSync(lock, "utf8")).filter((url) => numeric.includes(packageOf(url).name))
+    const dev = builds(envLockPath("dev", p))
+    expect(dev).toHaveLength(numeric.length)
+    expect(dev.toSorted()).toEqual(builds(lockPath(p)).toSorted())
   })
 })
