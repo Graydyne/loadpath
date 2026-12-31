@@ -3,6 +3,7 @@ import {
   type ProblemCode,
   type SuggestedFix,
   partSizeFinding,
+  personWords,
   prerequisiteReason,
 } from "@loadpath/contracts"
 import { freeMotionWords } from "@loadpath/viewport"
@@ -32,7 +33,9 @@ const labelOf = (snap: Labelled, id: string | undefined): string | null =>
   id === undefined ? null : (snap.items.find((i) => i.id === id)?.label ?? null)
 
 /** One short sentence for a problem, naming items by their tree labels. */
-export function problemText(p: Problem, snap: Labelled): string {
+export const problemText = (p: Problem, snap: Labelled): string => personWords(wordsOf(p, snap))
+
+function wordsOf(p: Problem, snap: Labelled): string {
   const first = labelOf(snap, p.items?.[0])
   switch (p.code) {
     case "AnalysisNotAvailable":

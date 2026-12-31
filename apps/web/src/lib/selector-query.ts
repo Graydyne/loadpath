@@ -1,3 +1,4 @@
+import { personWords } from "@loadpath/contracts"
 /**
  * Typing help for CadQuery-style selector strings in a selection box (docs/ARCHITECTURE.md,
  * selector item 5). The grammar and its errors are the server's; this only proposes the next
@@ -90,12 +91,7 @@ export function describeMatches(matches: readonly { readonly name: string }[]): 
 export const isMidTerm = (input: string): boolean =>
   !COMPLETE_END.test(input) && queryCompletions(input).length > 0
 
-/**
- * A server error about a typed string as one line: its reason and its fix, without the command
- * envelope ("Invalid geometry.query command: field …:") or the example command meant for agents.
- */
+/** A server error about a typed string as one line: its reason, and what a person can do about it. */
 export function queryErrorSentence(error: { readonly message: string; readonly fix: string }) {
-  const reason = error.message.replace(/^Invalid [\w.]+ command: field "[^"]*": /, "")
-  const fix = error.fix.split(/\s*Example of a valid /)[0]?.trim() ?? ""
-  return reason === error.message || fix === "" ? reason : `${reason} ${fix}`
+  return `${personWords(error.message)} ${personWords(error.fix)}`.trim()
 }

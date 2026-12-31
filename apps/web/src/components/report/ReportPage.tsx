@@ -1,4 +1,4 @@
-import { authorName, formatDateTime } from "@loadpath/contracts"
+import { authorName, formatDateTime, personWords } from "@loadpath/contracts"
 import { STALE_CHANGED } from "@loadpath/study"
 import type { Author, UpAxis } from "@loadpath/contracts"
 import {
@@ -568,7 +568,7 @@ export function ReportDocument({ snap }: { snap: StudySnapshot }) {
     <ReportBody
       model={reportModel(reportInputOf(snap))}
       run={results ? `Run ${formatDateTime(results.finishedAt)}` : null}
-      stale={results?.stale === true ? (results.staleReason ?? STALE_CHANGED) : null}
+      stale={results?.stale === true ? personWords(results.staleReason ?? STALE_CHANGED) : null}
       figure={<ResultPlot snap={snap} />}
     />
   )

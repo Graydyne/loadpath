@@ -1,7 +1,10 @@
+import { COMMAND_VALUE_SCHEMAS } from "./values"
+
 /*
  * Words a person reads (sentences, status lines, toasts, dialogs) name a file by its name, never by
  * an absolute path, and never hold a system's error code: those are for agents (JSON fields) and
- * logs. A sentence is written that way; `personWords` is for one that carries another program's or
+ * logs. Nor do they tell a person which command to send: that is an agent's fix, and the app offers
+ * its own button. A sentence is written that way; `personWords` is for one that carries another program's or
  * the system's own words.
  */
 
@@ -22,10 +25,34 @@ const SYSTEM_CODE = /\b(?:[a-z]+ )?E(?!RROR\b)[A-Z0-9]{3,}: /g
 /** ", open '/x/y'": the call that failed, after them. */
 const SYSTEM_CALL = /, [a-z]+(?: '[^']*'(?: -> '[^']*')?)?(?=$|[).])/g
 
-/** `text` with each absolute path cut to its file's name, and system errors to their words. */
+const COMMANDS: ReadonlySet<string> = new Set(Object.keys(COMMAND_VALUE_SCHEMAS))
+
+/** The commands `text` names, in order: "load.add". A face or a file ("face.top") is not one. */
+export const commandsNamed = (text: string): string[] =>
+  [...text.matchAll(/(?<![\w.])[a-z]+\.[a-zA-Z]+(?![\w]|\.\w)/g)]
+    .map((m) => m[0])
+    .filter((word) => COMMANDS.has(word))
+
+/** "Invalid item.update command: field "value": …": the envelope before the reason. */
+const COMMAND_ENVELOPE = /^Invalid [\w.]+ command: (?:field "[^"]*": )?/
+
+/** The sentences of `text` that name no command. */
+const withoutCommands = (text: string): string =>
+  commandsNamed(text).length === 0
+    ? text
+    : text
+        .replace(COMMAND_ENVELOPE, "")
+        .split(/(?<=[.!?]["”)]?)(?<!e\.g\.)\s+(?=[A-Z“"])/)
+        .filter((sentence) => commandsNamed(sentence).length === 0)
+        .join(" ")
+
+/**
+ * `text` for a person: each absolute path cut to its file's name, system errors to their words,
+ * and no sentence about which command to send. Empty when that was all it said.
+ */
 export const personWords = (text: string): string => {
   const uncoded = text.replaceAll(SYSTEM_CODE, "")
-  const plain = uncoded === text ? text : uncoded.replaceAll(SYSTEM_CALL, "")
+  const plain = withoutCommands(uncoded === text ? text : uncoded.replaceAll(SYSTEM_CALL, ""))
   return absolutePaths(plain).reduce(
     (said, path) => said.replace(path, path.split(/[\\/]/).findLast((part) => part !== "") ?? ""),
     plain,

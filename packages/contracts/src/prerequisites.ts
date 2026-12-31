@@ -4,8 +4,8 @@ import { commandText } from "./fix"
 
 /*
  * The earlier steps a command can be refused for, declared once. The agent's error and the app's
- * greyed-out button both say the same thing from here: what is missing, in plain words, and the
- * command that supplies it ("No load yet. Add one with load.add."). A command's list is in
+ * greyed-out button both say what is missing from here, in plain words. The agent is then given the
+ * command that supplies it, and a person what to do ("No load yet. Add one first."). A command's list is in
  * COMMAND_PREREQUISITES, which must name every command, so a new one says what it needs before it
  * compiles; apps/server/test/prerequisites.test.ts refuses each one for each step it lists and
  * fails when a command is refused for a step it does not list.
@@ -28,6 +28,8 @@ interface PrerequisiteInfo {
   readonly missing: string
   /** How the command supplies it, before the command: "Add one with". */
   readonly supplyWith: string
+  /** What a person does about it: no command name. */
+  readonly person: string
   /** The command that supplies it, as an agent would send it. */
   readonly supply: CommandJson
 }
@@ -36,37 +38,44 @@ const INFO: { readonly [P in Prerequisite]: PrerequisiteInfo } = {
   part: {
     missing: "No part yet",
     supplyWith: "Import one with",
+    person: "Import one first.",
     supply: { cmd: "geometry.import", path: "part.step" },
   },
   material: {
     missing: "No material yet",
     supplyWith: "Assign one with",
+    person: "Assign one first.",
     supply: { cmd: "material.assign", material: "al-6061-t6" },
   },
   support: {
     missing: "No support yet",
     supplyWith: "Add one with",
+    person: "Add one first.",
     supply: { cmd: "support.add", kind: "fixed", target: { query: { kind: "hole" } } },
   },
   load: {
     missing: "No load yet",
     supplyWith: "Add one with",
+    person: "Add one first.",
     supply: { cmd: "load.add", kind: "force", target: "face.top", value: "500 N", direction: "-Z" },
   },
   results: {
     missing: "No results yet",
     supplyWith: "Run the study with",
+    person: "Run the study first.",
     supply: { cmd: "study.run" },
   },
   freshResults: {
     missing: "The results are out of date: the study changed after the last run",
     supplyWith: "Run it again with",
+    person: "Run it again.",
     supply: { cmd: "study.run" },
   },
   earlierRun: {
     missing:
       "No earlier run yet: Loadpath keeps the run before the last one once the study has been run twice",
     supplyWith: "Change the study and run it again with",
+    person: "Change the study and run it again.",
     supply: { cmd: "study.run" },
   },
 }
@@ -77,9 +86,9 @@ export const supplyingCommand = (p: Prerequisite): CommandName => INFO[p].supply
 /** What is missing, the words every refusal for `p` starts with: "No load yet". */
 export const missingWords = (p: Prerequisite): string => INFO[p].missing
 
-/** The app's reason, for a greyed-out button: "No load yet. Add one with load.add." */
+/** The app's reason, for a greyed-out button or a problem: "No load yet. Add one first." */
 export const prerequisiteReason = (p: Prerequisite): string =>
-  `${INFO[p].missing}. ${INFO[p].supplyWith} ${supplyingCommand(p)}.`
+  `${INFO[p].missing}. ${INFO[p].person}`
 
 /** The agent's fix: the supplying command as it sends it. */
 export const prerequisiteFix = (p: Prerequisite): string =>

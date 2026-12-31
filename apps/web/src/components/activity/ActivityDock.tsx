@@ -1,4 +1,4 @@
-import { authorName } from "@loadpath/contracts"
+import { authorName, personWords } from "@loadpath/contracts"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import {
   activityItems,
@@ -27,7 +27,7 @@ export function itemText(item: ActivityItem): string {
   if (item.kind === "change") return bylineOf(item.entry)
   if (item.kind === "run")
     return `Run finished: ${item.summary.verdict.headline.replace(/\.$/, "")}, ${BADGE[item.summary.quality.badge].label.toLowerCase()}`
-  if (item.kind === "run-failed") return `Run failed: ${item.error.message}`
+  if (item.kind === "run-failed") return `Run failed: ${personWords(item.error.message)}`
   if (item.kind === "run-cancelled") return `${authorName(item.by)} cancelled the run`
   if (item.kind === "report-shown") return `${authorName(item.by)} opened the report`
   return item.direction === "open"

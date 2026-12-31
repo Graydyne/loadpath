@@ -1,5 +1,5 @@
 import { basename, join } from "node:path"
-import { type StudySnapshot, hasUnsavedChanges } from "@loadpath/contracts"
+import { type StudySnapshot, hasUnsavedChanges, personWords } from "@loadpath/contracts"
 import type { Session } from "@loadpath/server"
 
 /*
@@ -59,7 +59,7 @@ export const createUnsavedGuard = (options: {
     if (path === null) return false
     const reply = await session.execute({ cmd: "study.save", path }, person)
     if (!reply.ok) {
-      await prompt.failed(`${reply.error.message} ${reply.error.fix}`)
+      await prompt.failed(personWords(`${reply.error.message} ${reply.error.fix}`))
       return false
     }
     // Saved: the recovery copy is deleted now rather than after the debounce.

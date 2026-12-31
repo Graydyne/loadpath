@@ -1,5 +1,11 @@
 import { useEffect, useId, useState } from "react"
-import { PROPOSAL_REASON_MAX, authorName, plural, type Vec3 } from "@loadpath/contracts"
+import {
+  PROPOSAL_REASON_MAX,
+  authorName,
+  personWords,
+  plural,
+  type Vec3,
+} from "@loadpath/contracts"
 import { AgentMark } from "@/components/common/AgentMark"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
@@ -141,7 +147,7 @@ function ProposalView({
               ) : null}
               {blocking.length > 0 ? (
                 <p className="text-pretty">
-                  It would still not run: {blocking.map((x) => x.message).join(" ")}
+                  It would still not run: {blocking.map((x) => personWords(x.message)).join(" ")}
                 </p>
               ) : null}
             </>

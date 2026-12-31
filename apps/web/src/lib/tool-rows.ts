@@ -6,6 +6,7 @@ import {
   RUN_STAGES,
   type RunStage,
   percentOf,
+  personWords,
   stepWords,
 } from "@loadpath/contracts"
 import { VERDICT_WORD } from "@loadpath/study"
@@ -81,7 +82,8 @@ export function compactArgs(cmd: { readonly cmd: string }): string | null {
 }
 
 /** A sentence someone else wrote, as a row says it: part paths as names, capital first. */
-const said = (text: string): string => capitalise(tidyPartRefs(text).replace(/\.$/, ""))
+const said = (text: string): string =>
+  capitalise(tidyPartRefs(personWords(text)).replace(/\.$/, ""))
 
 const DONE: ToolStatus = { kind: "done" }
 

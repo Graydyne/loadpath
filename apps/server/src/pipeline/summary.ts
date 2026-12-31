@@ -846,7 +846,7 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
   const uncheckedNote =
     unchecked.length === 0
       ? ""
-      : ` ${unchecked.length} hot spot${unchecked.length === 1 ? " was" : "s were"} not checked, because refining there would more than double the model: ${unchecked.map((s) => region(s.at)).join("; ")}; check ${unchecked.length === 1 ? "it" : "them"} with mesh.refine on ${unchecked.length === 1 ? "that face" : "those faces"}.`
+      : ` ${unchecked.length} hot spot${unchecked.length === 1 ? " was" : "s were"} not checked, because refining there would more than double the model: ${unchecked.map((s) => region(s.at)).join("; ")}. Check ${unchecked.length === 1 ? "it" : "them"} with mesh.refine on ${unchecked.length === 1 ? "that face" : "those faces"}.`
   const singularityCheck: Check =
     singular.length > 0
       ? {

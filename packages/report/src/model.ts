@@ -11,6 +11,7 @@ import {
   formatPercent,
   isSameDay,
   matchSummary,
+  personWords,
   plural,
   type ResultSummary,
   standardsTitle,
@@ -365,7 +366,7 @@ function checkLine(c: Check, s: ResultSummary): string {
     case "connectors":
     case "preload":
     case "standard":
-      return c.message
+      return personWords(c.message)
     case "increments":
       return c.status === "pass"
         ? "Every load step converged to the full load"
@@ -389,7 +390,7 @@ function checkText(c: Check, s: ResultSummary, line: string): string {
   const short =
     c.status === "pass" ||
     (c.id === "singularity" && (staticResultsOf(s)?.singularities.length ?? 0) > 0)
-  const text = short ? line : tidyNumbers(c.message)
+  const text = short ? line : tidyNumbers(personWords(c.message))
   if (c.id !== "mesh" || s.mesh.elements === 0) return text
   const elements = formatCount(s.mesh.elements)
   const size = formatNumber(s.mesh.size)

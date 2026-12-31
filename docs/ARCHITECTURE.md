@@ -438,7 +438,7 @@ name every command. A refusal for one starts with what is missing and its fix na
 that supplies it (`prerequisiteError`: "No part yet, so there is nothing to mesh." /
 `Import one with {"cmd":"geometry.import",...}`), and so do the run's `NoGeometry`, `NoMaterial`,
 `NoSupports` and `NoLoads` problems. The app greys out a button whose command (`sends`) lacks a
-step, with `prerequisiteReason` as its tooltip ("No load yet. Add one with load.add.").
+step, with `prerequisiteReason` as its tooltip ("No load yet. Add one first.").
 `apps/server/test/prerequisites.test.ts` runs every catalog example at each stage of a setup and
 fails when a refusal does not say the step and its command, or a command is refused for a step it
 does not list; `apps/web/test/commands.test.ts` holds the buttons to the same words.

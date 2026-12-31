@@ -1,7 +1,7 @@
 import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
-import { pathsShownToPerson } from "../../../packages/contracts/test/person-text"
+import { shownButNotForPerson } from "../../../packages/contracts/test/person-text"
 import type { Session } from "../src/index.ts"
 import { answer, example, ok, solve, tempDir, testSession } from "./helpers.ts"
 
@@ -32,7 +32,7 @@ const checked = async (session: Session) => {
   return session.snapshot()
 }
 
-describe("text a person reads never holds an absolute path", () => {
+describe("text a person reads never holds an absolute path or a command", () => {
   it.each([
     [
       "a field of the wrong kind",
@@ -49,10 +49,10 @@ describe("text a person reads never holds an absolute path", () => {
       await setUp(session)
       const snap = await checked(session)
       expect(snap.standards.inForce.state).toBe("error")
-      expect(pathsShownToPerson(snap)).toEqual([])
+      expect(shownButNotForPerson(snap)).toEqual([])
       // The run's summary says the standards were not applied, in the same words.
       await solve(session)
-      expect(pathsShownToPerson(session.snapshot())).toEqual([])
+      expect(shownButNotForPerson(session.snapshot())).toEqual([])
     },
     300_000,
   )
@@ -72,15 +72,15 @@ describe("text a person reads never holds an absolute path", () => {
     await setUp(first)
     await ok(first, { cmd: "study.set", targetSafetyFactor: 1.2 })
     await ok(first, { cmd: "study.save", path: file })
-    expect(pathsShownToPerson(await checked(first))).toEqual([])
+    expect(shownButNotForPerson(await checked(first))).toEqual([])
     await solve(first)
-    expect(pathsShownToPerson(first.snapshot())).toEqual([])
+    expect(shownButNotForPerson(first.snapshot())).toEqual([])
     await first.close()
 
     writeFileSync(join(dir, STANDARDS), JSON.stringify({ ...rules, version: "2" }))
     const second = testSession({ workDir: dir })
     await ok(second, { cmd: "study.open", path: file })
     expect(second.snapshot().standards.changed).not.toBeNull()
-    expect(pathsShownToPerson(await checked(second))).toEqual([])
+    expect(shownButNotForPerson(await checked(second))).toEqual([])
   }, 300_000)
 })

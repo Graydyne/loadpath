@@ -251,7 +251,7 @@ describe("a button whose command needs an earlier step", () => {
     c.sends === undefined ? [] : [{ c, sends: c.sends }],
   )
 
-  it("says what is missing and the command that supplies it, as the agent is told", async () => {
+  it("says what is missing and what to do, with no command name", async () => {
     expect(sending.map(({ c }) => c.id)).toEqual(
       expect.arrayContaining(["study.run", "report.export"]),
     )
@@ -263,10 +263,10 @@ describe("a button whose command needs an earlier step", () => {
           expect(c.disabledReason?.({ ...stubCtx, snap }), c.id).toBe(prerequisiteReason(missing))
       }
     expect(commandById("study.run").disabledReason?.({ ...stubCtx, snap: part })).toBe(
-      "No material yet. Assign one with material.assign.",
+      "No material yet. Assign one first.",
     )
     expect(commandById("report.export").disabledReason?.({ ...stubCtx, snap: part })).toBe(
-      "No results yet. Run the study with study.run.",
+      "No results yet. Run the study first.",
     )
   })
 })

@@ -120,8 +120,8 @@ export interface CommandSpec {
   readonly offered?: (c: Ctx) => boolean
   /**
    * The session command it sends, when it sends one: until that command's earlier steps are there
-   * (@loadpath/contracts COMMAND_PREREQUISITES), it is disabled with the agent's own reason ("No
-   * load yet. Add one with load.add.").
+   * (@loadpath/contracts COMMAND_PREREQUISITES), it is disabled with the reason ("No load yet.
+   * Add one first.").
    */
   readonly sends?: CommandName
   /** Why the command can't run now, or null when it can. Ask `canRun` rather than testing this. */
@@ -312,7 +312,7 @@ const sampleCmd = <N extends SampleName>(name: N) =>
     tab: "study",
     group: "Geometry",
     icon: "sample",
-    tooltip: `Open the sample ${SAMPLES[name].title} (study.sample).`,
+    tooltip: `Open the sample ${SAMPLES[name].title}.`,
     run: (c) => void c.exec({ cmd: "study.sample", name }),
   }) as const satisfies CommandSpec
 
@@ -401,7 +401,7 @@ const COMMANDS = [
     group: "Geometry",
     icon: "step-file",
     shortcut: "mod+o",
-    tooltip: "Import a STEP file (geometry.import).",
+    tooltip: "Import a STEP file.",
     keywords: "import file step stp",
     run: (c) => c.app.openFile(),
   },

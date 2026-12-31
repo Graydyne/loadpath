@@ -245,7 +245,7 @@ export const importReportLines = (
     ...(issues.length === 0
       ? []
       : [
-          `Import found ${issues.join("; ")}. Meshing may fail near these faces; geometry.heal can close small gaps and slivers.`,
+          `Import found ${issues.join("; ")}. Meshing may fail near these faces. Close small gaps and slivers with geometry.heal.`,
         ]),
   ]
 }

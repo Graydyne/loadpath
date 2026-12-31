@@ -26,11 +26,12 @@ export interface Notice {
 }
 
 export const notify = (said: Notice): void => {
-  // Many of these carry the server's own error, written for agents too: a file by its name here.
+  // Many of these carry the server's own error, written for agents too.
+  const description = personWords(said.description ?? "")
   const notice = {
     ...said,
-    message: personWords(said.message),
-    ...(said.description === undefined ? {} : { description: personWords(said.description) }),
+    message: personWords(said.message) || "That could not be done.",
+    description: description === "" ? undefined : description,
   }
   const options = {
     // Named by what it says, so the same notice again updates the toast already showing instead

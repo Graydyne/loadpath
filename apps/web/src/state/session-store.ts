@@ -17,6 +17,7 @@ import type {
   ResultSummary,
   Vec3,
 } from "@loadpath/contracts"
+import { errorForPerson, resultForPerson } from "../lib/person-error"
 import { type Timers, createTimers } from "../lib/timers"
 import { notify } from "../lib/toast"
 import { create } from "zustand"
@@ -672,7 +673,7 @@ export function attachClient(c: SessionClient) {
           by: e.author,
           error: e.error,
         })
-        runEvent({ type: "failed", error: e.error })
+        runEvent({ type: "failed", error: errorForPerson(e.error) })
         notify({
           tone: "error",
           message: `Solve failed: ${e.error.message}`,
@@ -783,10 +784,12 @@ export async function exec(
   const title = shownTitle()
   const opening: PartImport | null = command.cmd === "geometry.import" ? { tab: shownTab() } : null
   if (opening !== null) useSession.setState((s) => ({ imports: [...s.imports, opening] }))
-  const res = await c.execute(command, LOCAL_AUTHOR).finally(() => {
-    if (opening !== null)
-      useSession.setState((s) => ({ imports: s.imports.filter((i) => i !== opening) }))
-  })
+  const res = resultForPerson(
+    await c.execute(command, LOCAL_AUTHOR).finally(() => {
+      if (opening !== null)
+        useSession.setState((s) => ({ imports: s.imports.filter((i) => i !== opening) }))
+    }),
+  )
   if (!here()) {
     // Its study was left: the Run area is another's now, so a refusal is said by the study's name.
     if (!res.ok && res.error.code !== "RunCancelled" && (runRequest || opts.quiet !== true))

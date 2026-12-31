@@ -21,6 +21,10 @@ export type ExecResult = CommandResult | { readonly ok: false; readonly error: C
 /** Every error the UI sees says whether retrying can help; offer a retry only when "safe". */
 export type ExecError = LoadpathErrorReply | ClientError
 
+/** An error of the connection, not an answer from the server. */
+export const isClientError = (error: ExecError): error is ClientError =>
+  error.code === "Disconnected" || error.code === "ProtocolViolation"
+
 const SAME_VERSION = "Update Loadpath so the app and its server are the same version, then reload."
 
 /**

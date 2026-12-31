@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { incrementWords, plural } from "@loadpath/contracts"
+import { incrementWords, personWords, plural } from "@loadpath/contracts"
 import { timeLeft } from "../../lib/run-progress"
 import { Tip } from "@/components/common/Tip"
 import { Button } from "@/components/ui/button"
@@ -369,7 +369,7 @@ export function RunControlView({
           // A new refusal opens afresh.
           key={runError.message}
           error={runError}
-          saidByVerdict={results?.staleReason?.includes(runError.message) === true}
+          saidByVerdict={personWords(results?.staleReason ?? "").includes(runError.message)}
         />
       ) : null}
       <Popover open={problemsOpen} onOpenChange={openChange}>
@@ -458,7 +458,7 @@ function RunRefusal({ error, saidByVerdict }: { error: ExecError; saidByVerdict:
         <PopoverHeader>
           <PopoverTitle>{error.message}</PopoverTitle>
         </PopoverHeader>
-        <p className="text-xs">{error.fix}</p>
+        {error.fix === "" ? null : <p className="text-xs">{error.fix}</p>}
         <MeshFailure error={error} />
       </PopoverContent>
     </Popover>

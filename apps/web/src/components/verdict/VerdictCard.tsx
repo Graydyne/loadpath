@@ -3,7 +3,7 @@ import type { ContactState, SuggestedFix } from "@loadpath/contracts"
 import { runCommand } from "../shell/command-context"
 import { commandById } from "../../lib/commands"
 import { fixLabel } from "../../lib/suggested-fix"
-import { formatNumber, staticResultsOf, staticSummaryOf } from "@loadpath/contracts"
+import { formatNumber, personWords, staticResultsOf, staticSummaryOf } from "@loadpath/contracts"
 import { formatTime } from "@loadpath/contracts"
 import { reactionName } from "../../lib/study-view"
 import { changeBrief } from "../../lib/verdict-brief"
@@ -505,7 +505,7 @@ export function VerdictPanel({
         {stale ? (
           <div className="flex items-center justify-between gap-3">
             <p className="min-w-0 text-sm text-pretty">
-              {running ? STALE_RUNNING : (results.staleReason ?? STALE_CHANGED)}
+              {running ? STALE_RUNNING : personWords(results.staleReason ?? STALE_CHANGED)}
             </p>
             {running ? null : (
               <Button

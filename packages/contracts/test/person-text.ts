@@ -1,6 +1,6 @@
 import { constants } from "node:os"
 import type { StudySnapshot } from "../src"
-import { absolutePaths, standardsChange, standardsLine } from "../src"
+import { absolutePaths, commandsNamed, standardsChange, standardsLine } from "../src"
 
 /*
  * Text a person reads (problems, plain sentences, status lines, toasts) never holds an absolute
@@ -34,10 +34,6 @@ const personText = (snap: StudySnapshot): ReadonlyArray<readonly [string, string
   return out
 }
 
-/** The person-facing text in `snap` that holds an absolute path: where, and the path. */
-export const pathsShownToPerson = (snap: StudySnapshot): string[] =>
-  personText(snap).flatMap(([where, text]) => absolutePaths(text).map((p) => `${where}: ${p}`))
-
 /** A system's error code a person was shown: "EACCES", "net::ERR_FAILED". */
 const CODES = new Set([...Object.keys(constants.errno), "ENOTFOUND", "EAI_AGAIN"])
 const systemCodes = (text: string): string[] =>
@@ -45,8 +41,20 @@ const systemCodes = (text: string): string[] =>
     (word) => word.startsWith("net::") || CODES.has(word),
   )
 
-/** What in `text` no person should be shown: absolute paths and system error codes. */
+/** What in `text` no person should be shown: absolute paths, system error codes and commands. */
 export const notForPerson = (text: string): string[] => [
   ...absolutePaths(text),
   ...systemCodes(text),
+  ...commandsNamed(text),
 ]
+
+/**
+ * What a person is shown in `snap` and should not be: where, and what. A problem's fix is the
+ * agent's (it names the next command; the app offers its own button), so there only a path counts.
+ */
+export const shownButNotForPerson = (snap: StudySnapshot): string[] =>
+  personText(snap).flatMap(([where, text]) =>
+    (/^problem .* fix$/.test(where) ? absolutePaths(text) : notForPerson(text)).map(
+      (found) => `${where}: ${found}`,
+    ),
+  )
