@@ -102,6 +102,13 @@ const noPdf: PrintPdf = () => Promise.reject(new Error("Only the pdf format prin
 const pagesWith = (pages: readonly PdfPage[], s: string) =>
   pages.flatMap((p, i) => (squash(p.text).includes(squash(s)) ? [i] : []))
 
+/** The report's `section` start, and the same with `height` mm of nothing above it. */
+const above = (section: string, height: number) =>
+  [
+    `<section id="${section}">`,
+    `<div style="height: ${height}mm"></div><section id="${section}">`,
+  ] as const
+
 const pdf = (over: Parameters<typeof input>[0] = {}, paper: "A4" | "Letter" = "A4") =>
   exportReport(input(over), "pdf", { paper, printPdf: printer })
 
@@ -154,22 +161,47 @@ describe.skipIf(!canPrint)("the PDF report", async () => {
     expect(drawn).toBe(Object.keys(images).length)
   })
 
-  it("never splits a table across pages", () => {
+  /*
+   * Where a table falls on its page depends on the font (Linux has neither of the Mac's) and on
+   * what comes before it, so it is also printed lower down the page. The setup and mesh tables have
+   * the same columns: on one page here, on two in a wider font, and neither is split.
+   */
+  const wider = "body { font-family: Verdana, 'DejaVu Sans'; }</style>"
+  it.each([
+    ["as laid out here", ["", ""]],
+    ["in a wider font", ["</style>", wider]],
+    ["with the setup low on its page", above("setup", 170)],
+    ["with the mesh low on its page", above("mesh", 90)],
+  ] as const)("never splits a table across pages, %s", async (_, [from, to]) => {
     const r = model.results
     if (r === null || r.reactions === null) throw new Error("The fixture has results.")
-    const tables: [string, string[]][] = [
-      [
-        LABELS.reactionColumns.join(""),
-        [...r.reactions.rows.map((x) => x.name), LABELS.appliedLoads],
-      ],
-      [LABELS.setupColumns.join(""), model.setup.map((x) => x.item)],
-      [LABELS.historyColumns.join(""), model.history.rows.map((x) => x.text)],
+    const tables: readonly { readonly columns: readonly string[]; readonly rows: string[] }[] = [
+      {
+        columns: LABELS.reactionColumns,
+        rows: [...r.reactions.rows.map((x) => x.name), LABELS.appliedLoads],
+      },
+      { columns: LABELS.setupColumns, rows: model.setup.map((x) => x.item) },
+      { columns: LABELS.setupColumns, rows: model.mesh.map((x) => x.item) },
+      { columns: LABELS.historyColumns, rows: model.history.rows.map((x) => x.text) },
     ]
-    for (const [header, rows] of tables) {
-      const at = pagesWith(pages, header)
-      // A table that breaks repeats its header on the next page.
-      expect(at, header).toHaveLength(1)
-      for (const row of rows) expect(pagesWith(pages, row), row).toContain(at[0])
+    const styled = (job: Parameters<PrintPdf>[0]) =>
+      printer({ ...job, html: job.html.replace(from, to) })
+    const printed = await readPdf(
+      await exportReport(input({ images }), "pdf", { paper: "A4", printPdf: styled }),
+    )
+    /** What follows each printing of a table's columns, to the end of its page. */
+    const below = (columns: readonly string[]) =>
+      printed.flatMap((p) =>
+        squash(p.text)
+          .split(squash(columns.join("")))
+          .slice(1),
+      )
+    for (const { columns, rows } of tables) {
+      const name = columns.join(" ")
+      // A table that breaks repeats its columns on the next page.
+      expect(below(columns), name).toHaveLength(tables.filter((t) => t.columns === columns).length)
+      const whole = below(columns).filter((text) => rows.every((row) => text.includes(squash(row))))
+      expect(whole.length, `${name}: ${rows.join(", ")}`).toBeGreaterThan(0)
     }
   })
 
