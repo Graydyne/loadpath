@@ -177,6 +177,8 @@ export const createUpdates = (options: UpdatesOptions): Updates => {
       ? { state: "idle", checkedAt: null }
       : { state: "off", reason: source.reason }
   let cancelTimer: (() => void) | null = null
+  /** The time limit on "restarting": set on entering that state and cancelled on leaving it. */
+  let cancelRestartLimit: (() => void) | null = null
   let restarting: Promise<RestartAnswer> | null = null
   /** The person's checks waiting for the one running now. */
   let waiting: ((answer: CheckAnswer) => void)[] = []
@@ -219,8 +221,20 @@ export const createUpdates = (options: UpdatesOptions): Updates => {
     const next = stepUpdate(phase, event)
     if (next === phase) return
     phase = next
+    cancelRestartLimit?.()
+    cancelRestartLimit =
+      next.state === "restarting" ? clock.after(RESTART_TIMEOUT_MS, notRestarted) : null
     log(`update: ${next.state}${"version" in next ? ` ${next.version}` : ""}`)
     options.onChange(view())
+  }
+
+  const installFailed = (error: string) =>
+    dispatch({ type: "failed", error, retryAt: iso(clock.now()) })
+
+  /** Installing quits the app. Still here after the limit, it did not happen: say so. */
+  function notRestarted() {
+    log(`update: no restart after ${RESTART_TIMEOUT_MS / 1000} s`)
+    installFailed(NOT_RESTARTED)
   }
 
   const schedule = (ms: number) => {
@@ -286,21 +300,14 @@ export const createUpdates = (options: UpdatesOptions): Updates => {
     await options.beforeRestart()
     dispatch({ type: "restart" })
     log("update: installing and restarting")
-    const failed = (error: string) => dispatch({ type: "failed", error, retryAt: iso(clock.now()) })
     try {
       port.install()
     } catch (error) {
       const why = error instanceof Error ? error.message : String(error)
       log(`update failed: ${why}`)
-      failed(plainError(why))
+      installFailed(plainError(why))
       return refused("The update could not be installed.")
     }
-    // Installing quits the app. Still here after the timeout, it did not happen: say so.
-    clock.after(RESTART_TIMEOUT_MS, () => {
-      if (phase.state !== "restarting") return
-      log(`update: no restart after ${RESTART_TIMEOUT_MS / 1000} s`)
-      failed(NOT_RESTARTED)
-    })
     return { state: "restarting" }
   }
 
