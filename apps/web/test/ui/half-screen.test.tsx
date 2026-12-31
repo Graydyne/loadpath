@@ -1,8 +1,19 @@
 import { describe, expect, it, onTestFinished } from "vitest"
 import { page, userEvent } from "vitest/browser"
 import { render } from "vitest-browser-react"
-import type { Author, CommandJson, TabId, TabView } from "@loadpath/contracts"
+import {
+  type Author,
+  type CommandJson,
+  type JobKind,
+  progressOf,
+  RUN_STAGES,
+  type RunStage,
+  type StudySnapshot,
+  type TabId,
+  type TabView,
+} from "@loadpath/contracts"
 import { MIN_WINDOW } from "@loadpath/contracts/desktop"
+import { UNTRUSTED_HEADLINE } from "@loadpath/study"
 import { SERVER_CAPABILITIES } from "../../src/client/ws-client"
 import { Workspace } from "../../src/components/shell/Workspace"
 import { TooltipProvider } from "../../src/components/ui/tooltip"
@@ -55,19 +66,52 @@ const LONG: ProposedCommands = [
   { cmd: "mesh.set", size: "2 mm" },
 ]
 
+type Results = NonNullable<StudySnapshot["results"]>
+/** The run's results had its convergence check failed for `reason`. */
+const untrusted = (results: Results, reason: string): Results => ({
+  ...results,
+  summary: {
+    ...results.summary,
+    verdict: {
+      ...results.summary.verdict,
+      outcome: "unchecked",
+      pass: null,
+      headline: UNTRUSTED_HEADLINE,
+      detail: reason,
+    },
+    quality: {
+      ...results.summary.quality,
+      badge: "red",
+      checks: [
+        ...results.summary.quality.checks.filter((c) => c.id !== "convergence"),
+        { id: "convergence", status: "fail", message: reason },
+      ],
+    },
+  },
+})
+
+const THEMES = ["dark", "light"] as const
+type Theme = (typeof THEMES)[number]
+
 async function mountAt(
   [width, height]: readonly [number, number],
   study: Parameters<typeof mockStudy>[0],
-  { mac = false }: { readonly mac?: boolean } = {},
+  { mac = false, theme = "dark" }: { readonly mac?: boolean; readonly theme?: Theme } = {},
 ) {
   await page.viewport(width, height)
   localStorage.clear()
   useUi.setState(FRESH, true)
+  // On the page itself, as main.tsx sets it: what is drawn in a portal follows it too.
+  const root = document.documentElement.dataset
+  const before = root.theme ?? "dark"
+  onTestFinished(() => void (root.theme = before))
+  root.theme = theme
+  useUi.setState({ theme })
   const client = await mockStudy(study)
   onTestFinished(() => client.close())
   await render(
     <TooltipProvider>
-      <div className="dark">
+      <div data-theme={theme}>
         <Workspace />
         {mac ? <TrafficLights /> : null}
       </div>
@@ -218,6 +262,60 @@ describe.each(SIZES)("a %i x %i window", (...size) => {
     // What to do about it is one press away.
     await button("Run refused").click()
     await expect.element(page.getByText("Use a coarser mesh.")).toBeVisible()
+  })
+})
+
+describe.each(SIZES)("a run in a %i x %i window", (...size) => {
+  const RUNNING: ReadonlyArray<readonly [JobKind, RunStage | null, number]> = [
+    ...RUN_STAGES.map((stage) => ["run", stage, 1] as const),
+    ["converge", "checking-singularities", 1],
+    ["sweep", null, 0],
+  ]
+  it.each(RUNNING)("shows %s %s whole, clear of Stop", async (kind, stage, fraction) => {
+    await mountAt(size, { run: true })
+    const snap = useSession.getState().snapshot
+    if (snap === null) throw new Error("no study")
+    const progress = stage === null ? null : progressOf(stage, fraction)
+    useSession.setState({
+      snapshot: {
+        ...snap,
+        run: { state: "busy", kind, progress, startedAt: "2026-12-31T12:00:00Z" },
+      },
+    })
+    await expect.element(page.getByRole("button", { name: /^Cancel / })).toBeVisible()
+    await settled()
+    const rules = checkDesignRules(document.body)
+      .filter((v) => v.rule === "never-truncated" || v.rule === "text-in-its-box")
+      .map((v) => `${v.rule}: ${v.text} ${v.message}`)
+    expect(rules).toEqual([])
+  })
+})
+
+describe.each(SIZES)("no verdict in a %i x %i window", (...size) => {
+  it.each(THEMES)("gives the whole reason once, over nothing (%s)", async (theme) => {
+    const reason =
+      "The safety factor went from 3.63 to 3.17 on a finer mesh: 13%, limit 10%, so neither can be trusted yet."
+    await mountAt(
+      size,
+      {
+        run: true,
+        patch: (s) => (s.results === null ? s : { ...s, results: untrusted(s.results, reason) }),
+      },
+      { theme },
+    )
+    const verdict = page.getByRole("complementary", { name: "Verdict" })
+    // The paragraph starts with the numbers, and the reason follows them.
+    const said = verdict.getByText(
+      /on a finer mesh: 13%, limit 10%, so neither can be trusted yet\.$/,
+    )
+    await expect.element(verdict.getByRole("heading", { name: "No verdict" })).toBeInViewport()
+    await expect.element(said).toBeInViewport({ ratio: 0.99 })
+    if (button("Not trusted").element().getAttribute("aria-expanded") !== "true")
+      await button("Not trusted").click()
+    await settled()
+    expect(said.elements()).toHaveLength(1)
+    expect(pressable(button("Not trusted").element())).toBe(true)
+    await expect.poll(() => layoutViolations()).toEqual([])
   })
 })
 

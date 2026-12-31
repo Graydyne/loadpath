@@ -17,6 +17,7 @@ import { RunSteps } from "@/components/verdict/Steps"
 import { runSteps, type RunStep } from "@/lib/tool-rows"
 import { Shimmer } from "@/components/ui/shimmer"
 import { Spinner } from "@/components/ui/spinner"
+import { capitalise } from "@/lib/format"
 import { partSizeReadings, problemFix, problemText } from "@/lib/problems"
 import { motionPreviewProps } from "@/lib/motion-preview"
 import { runFix } from "./command-context"
@@ -56,10 +57,10 @@ const NO_GEOMETRY: StudySnapshot["geometry"] = { status: "none" }
  * A mesh study's step in words: its two extra meshes are made, then solved, each a quarter of
  * the job (session-core convergeStudy), so the percentage says which mesh it is on.
  */
-const convergeLabel = (stage: RunStage, percent: number): string => {
-  const step = Math.min(3, Math.floor(percent / 25))
+const convergeWords = (stage: RunStage, percent: number) => {
+  const mesh = `mesh ${(Math.min(3, Math.floor(percent / 25)) % 2) + 1} of 2`
   const verb = stage === "solving" ? "solving" : "making"
-  return `Mesh study: ${verb} mesh ${(step % 2) + 1} of 2`
+  return { label: capitalise(mesh), says: `Mesh study: ${verb} ${mesh}` }
 }
 
 /**
@@ -159,11 +160,17 @@ export interface RunActivity {
   readonly kind: JobKind
   /** The run's stage, drawn beside its word; null for jobs without stages. */
   readonly stage: RunStage | null
+  /** The news in a word or two: it is never cut off, so it must fit the compact bar. */
   readonly label: string
+  /** The whole of it, for the opened stages and a screen reader. */
+  readonly says: string
   /** Overall percent, 0..100. */
   readonly total: number
-  /** "1:20 left", or null until the estimate means something. */
-  readonly left: string | null
+  /**
+   * Beside the label where there is room, giving way first: where a contact solve is in its load, or
+   * "1:20 left" (null until the estimate means something).
+   */
+  readonly detail: string | null
   /** True for a job with no stages that has not reported progress: a spinner, not a bar. */
   readonly waiting: boolean
   /** The run's stages as steps, for the progress's popover; null for jobs without stages. */
@@ -182,24 +189,22 @@ export function runActivity(snapshotJob: RunSnapshot, run: Run): RunActivity | n
   // Imports, opens, sweeps and reports have no stages; they show their kind.
   // The estimate is as of the latest progress event, not of render.
   const startedAt = run.state === "running" && progress !== null ? run.startedAt : null
-  // A contact solve says where it is in its load: "Solving · Increment 6 · 80% of the load".
   const increment =
     progress?.progress.increment ??
     (snapshotJob.state === "busy" ? snapshotJob.progress?.increment : undefined)
   const stageLabel = stage === null ? null : (STAGES.find((s) => s.id === stage)?.label ?? stage)
+  const inLoad = increment === undefined ? null : incrementWords(increment)
+  const word = stageLabel ?? JOB_LABEL[kind]
+  const words =
+    stage !== null && kind === "converge"
+      ? convergeWords(stage, total)
+      : { label: word, says: inLoad === null ? word : `${word} · ${inLoad}` }
   return {
     kind,
     stage,
-    label:
-      stage === null || stageLabel === null
-        ? JOB_LABEL[kind]
-        : kind === "converge"
-          ? convergeLabel(stage, total)
-          : increment === undefined
-            ? stageLabel
-            : `${stageLabel} · ${incrementWords(increment)}`,
+    ...words,
     total,
-    left: stage === null ? null : timeLeft(startedAt, progress?.at ?? 0, total),
+    detail: inLoad ?? (stage === null ? null : timeLeft(startedAt, progress?.at ?? 0, total)),
     waiting: stage === null && total === 0,
     steps:
       stage === null
@@ -261,7 +266,7 @@ export function RunControlView({
   stepsOpen?: boolean
 }) {
   if (activity) {
-    const { kind, stage, label, total, left, waiting, steps } = activity
+    const { kind, stage, label, says, total, detail, waiting, steps } = activity
     const cancellable = studyJob(kind)
     // Inline progress, never a modal: "Solving · 1:20 left   41%" on one line, a 2px track under
     // it. The percent has its own fixed column at the end, so neither the stage word nor the digit
@@ -269,7 +274,7 @@ export function RunControlView({
     const line = (
       <>
         {stage !== null ? (
-          <RunStages stage={stage} />
+          <RunStages stage={stage} className={COMPACT_BAR.hidden} />
         ) : waiting ? (
           <Spinner className="text-dim" label={label} />
         ) : null}
@@ -277,9 +282,9 @@ export function RunControlView({
         <Shimmer data-never-truncate className="shrink-0 font-medium whitespace-nowrap">
           {label}
         </Shimmer>
-        {/* Time left gives way first: the compact bar has no room for it. */}
-        {left ? (
-          <span className={cn("tnum min-w-0 flex-1 truncate", COMPACT_BAR.hidden)}>· {left}</span>
+        {/* The detail and the stage marks give way first: the compact bar has room for neither. */}
+        {detail !== null ? (
+          <span className={cn("tnum min-w-0 flex-1 truncate", COMPACT_BAR.hidden)}>· {detail}</span>
         ) : null}
         <span
           data-stable-part="percent"
@@ -299,7 +304,10 @@ export function RunControlView({
                 render={
                   <Button
                     variant="ghost"
-                    className="h-8 min-w-0 flex-1 justify-start gap-1.5 rounded-full pr-0 pl-2.5 text-xs font-normal"
+                    className={cn(
+                      "h-8 min-w-0 flex-1 justify-start gap-1.5 rounded-full pr-0 pl-2.5 text-xs font-normal",
+                      COMPACT_BAR.progress,
+                    )}
                   />
                 }
               >
@@ -310,7 +318,7 @@ export function RunControlView({
             </Tip>
             <PopoverContent align="center" sideOffset={10} className="w-56 gap-2.5">
               <PopoverHeader>
-                <PopoverTitle>Run stages</PopoverTitle>
+                <PopoverTitle>{says === label ? "Run stages" : says}</PopoverTitle>
               </PopoverHeader>
               <RunSteps steps={steps} />
             </PopoverContent>
@@ -318,7 +326,10 @@ export function RunControlView({
         ) : (
           <div
             role="status"
-            className="flex h-8 min-w-0 flex-1 items-center gap-1.5 pl-2.5 text-xs"
+            className={cn(
+              "flex h-8 min-w-0 flex-1 items-center gap-1.5 pl-2.5 text-xs",
+              COMPACT_BAR.progress,
+            )}
           >
             {line}
           </div>
@@ -333,7 +344,7 @@ export function RunControlView({
           <Progress
             value={total}
             className="absolute inset-x-2.5 -bottom-1 **:data-[slot=progress-track]:h-0.5 **:data-[slot=progress-track]:bg-press"
-            aria-label={`${label}, ${total}%`}
+            aria-label={`${says}, ${total}%`}
           />
         )}
       </div>

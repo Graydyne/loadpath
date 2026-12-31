@@ -30,6 +30,7 @@ export const VIEW_CUBE_HALF = 48
 const COMMAND_BAR_MIN_WIDTH = 392
 export const COMPACT_BAR = {
   hidden: "@max-[34.25rem]:hidden",
+  progress: "@max-[34.25rem]:pl-1",
   runSlot: "@max-[34.25rem]:w-[152px]",
 } as const
 
