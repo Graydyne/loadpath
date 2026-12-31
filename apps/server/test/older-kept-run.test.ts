@@ -1,5 +1,5 @@
 import { type ResultSummary, ResultSummarySchema } from "@loadpath/contracts"
-import { withMotion } from "@loadpath/study"
+import { judgedAgain } from "@loadpath/study"
 import { Schema } from "effect"
 import { describe, expect, it } from "vitest"
 import { summary as solved } from "../../../packages/report/test/fixture"
@@ -29,7 +29,7 @@ const older = (share: number, over: Partial<typeof solved> = {}): ResultSummary 
 }
 
 const opened = (kept: ResultSummary) =>
-  withMotion(kept, { analysis: study.analysis, partSize: PART_SIZE }).verdict
+  judgedAgain(kept, { analysis: study.analysis, partSize: PART_SIZE }).verdict
 
 describe("opening a run kept before motion was judged", () => {
   it("gives no verdict to a part that moved too far", () => {

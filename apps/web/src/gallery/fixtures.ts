@@ -32,7 +32,7 @@ import {
   LOAD_STUDY,
   SUPPORT_STUDY,
   VERDICT_PASS,
-  badgeOf,
+  concluded,
   verdictDetail,
   verdictNotes,
   verdictOf,
@@ -44,7 +44,7 @@ import {
 /*
  * Solved-study fixtures for the gallery and the tests that render it. A summary is built the way
  * the server builds one: the verdict, its headline and pass from study's `verdictOf`, the badge
- * from `badgeOf`, the detail and notes from study's builders. So a fixture's words always agree
+ * from `concluded`, the detail and notes from study's builders. So a fixture's words always agree
  * with its numbers and criteria, and say what the server would say. Snapshots are written as the
  * wire JSON and decoded with the contract schema, so a fixture the server could not send does not
  * load.
@@ -270,7 +270,6 @@ export function summaryFixture(i: SummaryFixtureInput): StaticSummary {
   const material = i.material ?? ALUMINIUM
   const sf = fixtureSafetyFactor(material, i.vonMises)
   const checks = i.checks ?? PASS_CHECKS
-  const badge = badgeOf(checks)
   const weakest: GoverningPoint = {
     at: WEAKEST.at,
     region: i.weakestRegion ?? WEAKEST.region,
@@ -292,10 +291,8 @@ export function summaryFixture(i: SummaryFixtureInput): StaticSummary {
     material,
     plastic: plastic !== null,
   })
-  return {
-    analysis: "static",
-    status: badge !== "green" || material.printed ? "warning" : "ok",
-    verdict: {
+  const { badge, ...judged } = concluded(
+    {
       ...verdict,
       detail: verdictDetail({
         weakest: i.vonMises === null ? null : { vonMises: i.vonMises, point: weakest },
@@ -306,7 +303,12 @@ export function summaryFixture(i: SummaryFixtureInput): StaticSummary {
       notes: [...notes],
       ...(fix === undefined ? {} : { fix }),
     },
-    quality: { badge, checks: [...checks] },
+    checks,
+  )
+  return {
+    analysis: "static",
+    status: badge !== "green" || material.printed ? "warning" : "ok",
+    ...judged,
     peaks: {
       governing,
       vonMises: {
@@ -523,16 +525,18 @@ const typeVerdict = (
 
 /** A frequency study: six modes, lowest first, with its own checks. */
 export function modalFixture(checks: readonly Check[] = []): ModalSummary {
-  const badge = badgeOf(checks)
-  return {
-    analysis: "modal",
-    status: badge === "green" ? "ok" : "warning",
-    verdict: typeVerdict(
+  const { badge, ...judged } = concluded(
+    typeVerdict(
       "holds",
       "Holds: first mode 212 Hz, above the 100 Hz minimum.",
       "Mode 1 moves the top of the upright most.",
     ),
-    quality: { badge, checks: [...checks] },
+    checks,
+  )
+  return {
+    analysis: "modal",
+    status: badge === "green" ? "ok" : "warning",
+    ...judged,
     mesh: MESH,
     run: RUN,
     units: UNITS,
@@ -578,16 +582,18 @@ export function bucklingFixture(): BucklingSummary {
 
 /** A thermal study with its own checks. */
 export function thermalFixture(checks: readonly Check[] = []): ThermalSummary {
-  const badge = badgeOf(checks)
-  return {
-    analysis: "thermal",
-    status: badge === "green" ? "ok" : "warning",
-    verdict: typeVerdict(
+  const { badge, ...judged } = concluded(
+    typeVerdict(
       "holds",
       "Holds: the hottest point is 84 °C, under the 120 °C limit.",
       "Hottest at the top of the upright. 12.0 W in; 12.0 W leaves by convection.",
     ),
-    quality: { badge, checks: [...checks] },
+    checks,
+  )
+  return {
+    analysis: "thermal",
+    status: badge === "green" ? "ok" : "warning",
+    ...judged,
     mesh: MESH,
     run: RUN,
     units: UNITS,
@@ -608,16 +614,13 @@ export function thermalFixture(checks: readonly Check[] = []): ThermalSummary {
 
 /** A transient run: heating for 10 minutes, the hottest point passing the limit at 6 min 40 s. */
 export function transientFixture(checks: readonly Check[] = []): TransientThermalSummary {
-  const badge = badgeOf(checks)
   const history = Array.from({ length: 21 }, (_, i) => {
     const time = i * 30
     const rise = 1 - Math.exp(-time / 240)
     return { time, max: 20 + 52 * rise, min: 20 + 18 * rise * rise }
   })
-  return {
-    analysis: "transientThermal",
-    status: badge === "green" ? "ok" : "warning",
-    verdict: {
+  const { badge, ...judged } = concluded(
+    {
       outcome: "fails",
       headline:
         "Fails: reaches 60 °C after 6 min 40 s at the top of the upright, and 72 °C by 10 min.",
@@ -627,7 +630,12 @@ export function transientFixture(checks: readonly Check[] = []): TransientTherma
       missed: ["maxTemperature"],
       notes: [],
     },
-    quality: { badge, checks: [...checks] },
+    checks,
+  )
+  return {
+    analysis: "transientThermal",
+    status: badge === "green" ? "ok" : "warning",
+    ...judged,
     mesh: MESH,
     run: RUN,
     units: UNITS,

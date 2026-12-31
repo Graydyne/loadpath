@@ -9,7 +9,7 @@ import {
 import { solve, solveLinearStatic } from "@loadpath/solver-calculix"
 import {
   NOT_HELD_HEADLINE,
-  badgeOf,
+  concluded,
   gluedNotes,
   bucklingVerdictOf,
   itemLabel,
@@ -185,11 +185,12 @@ export const runBuckling = async (
     motion,
   })
   const fix = said.fix ?? verdict.fix
-  const badge = badgeOf(checks)
-  return done({
-    analysis: "buckling",
-    status: badge === "green" ? "ok" : "warning",
-    verdict: {
+  const {
+    verdict: final,
+    quality,
+    badge,
+  } = concluded(
+    {
       outcome: verdict.outcome,
       headline: verdict.headline,
       detail: `Mode 1: ${factors[0]?.motion ?? ""}.`,
@@ -203,7 +204,13 @@ export const runBuckling = async (
       ],
       ...(fix === undefined ? {} : { fix }),
     },
-    quality: { badge, checks },
+    checks,
+  )
+  return done({
+    analysis: "buckling",
+    status: badge === "green" ? "ok" : "warning",
+    verdict: final,
+    quality,
     mesh,
     run: runInfo,
     units: UNITS,

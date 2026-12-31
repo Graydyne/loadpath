@@ -1,5 +1,5 @@
 import { type ResultSummary, parseStandards } from "@loadpath/contracts"
-import { VERDICT_WORD, badgeOf } from "@loadpath/study"
+import { VERDICT_WORD, concluded } from "@loadpath/study"
 import { Result } from "effect"
 import type { StudySnapshot } from "@/protocol"
 import type { Check } from "./fixtures"
@@ -99,9 +99,8 @@ export function underStandards(
   const s = results.summary
   const word = VERDICT_WORD.holds ?? "Holds"
   const checks = judged.check === undefined ? s.quality.checks : [...s.quality.checks, judged.check]
-  const summary: ResultSummary = {
-    ...s,
-    verdict: judged.capped
+  const final = concluded(
+    judged.capped
       ? {
           ...s.verdict,
           outcome: "belowStandard",
@@ -110,7 +109,12 @@ export function underStandards(
           notes: [...judged.deviations, ...s.verdict.notes],
         }
       : s.verdict,
-    quality: { checks, badge: badgeOf(checks) },
+    checks,
+  )
+  const summary: ResultSummary = {
+    ...s,
+    verdict: final.verdict,
+    quality: final.quality,
     standards: {
       state: "applied",
       stamp: STAMP,

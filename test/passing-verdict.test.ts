@@ -29,4 +29,14 @@ describe("passing a part", () => {
       .map((f) => relative(ROOT, f))
     expect(found, "pass a part with passingVerdict(outcome, headline, motion)").toEqual([])
   })
+
+  // `concluded` gives out the badge with the verdict, so neither is reported without the other.
+  it("works out a badge only where its verdict is judged by it", () => {
+    const found = ["apps", "packages"]
+      .flatMap((dir) => walk(join(ROOT, dir)))
+      .filter((f) => /\.tsx?$/.test(f) && !relative(ROOT, f).startsWith("packages/study/src/"))
+      .filter((f) => /\bbadgeOf\b/.test(stripComments(readFileSync(f, "utf8"))))
+      .map((f) => relative(ROOT, f))
+    expect(found, "end a run with concluded(verdict, checks)").toEqual([])
+  })
 })

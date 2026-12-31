@@ -5,12 +5,13 @@ import {
   formatFactor,
 } from "@loadpath/contracts"
 import { formatMeshStudy, leadQuantity, meshBandSentence } from "@loadpath/text"
-import { badgeOf } from "./verdict"
+import { badgeOf, concluded } from "./verdict"
 
 /*
  * A mesh study's place in a static summary (spec 33 §5): the `meshIndependence` check, the band
  * in the verdict's detail, one sentence on the convergence check, and the badge and status they
- * imply. The outcome is never changed: criteria are judged on the fine-mesh value (decision G2).
+ * imply. Criteria are judged on the fine-mesh value (decision G2), so the outcome stays, unless a
+ * number diverges: then the run is red, and a red run passes nothing.
  */
 
 type Check = ResultSummary["quality"]["checks"][number]
@@ -65,7 +66,7 @@ const unsuffixed = (text: string, sentence: string | null): string =>
  * replaces the first rather than adding to it.
  */
 const withoutMeshStudy = (summary: StaticSummary): StaticSummary => {
-  const { meshStudy, ...rest } = summary
+  const { meshStudy, beforeMeshStudy, ...rest } = summary
   if (meshStudy === undefined) return summary
   const checks = rest.quality.checks
     .filter((c) => c.id !== "meshIndependence")
@@ -74,7 +75,7 @@ const withoutMeshStudy = (summary: StaticSummary): StaticSummary => {
     )
   return {
     ...rest,
-    verdict: {
+    verdict: beforeMeshStudy ?? {
       ...rest.verdict,
       detail: unsuffixed(rest.verdict.detail, meshBandSentence(meshStudy)),
     },
@@ -100,12 +101,16 @@ export const withMeshStudy = (
     ),
     check,
   ]
-  const badge = badgeOf(checks)
+  const { verdict, quality, badge } = concluded(
+    { ...base.verdict, detail: suffixed(base.verdict.detail, meshBandSentence(study)) },
+    checks,
+  )
   return {
     ...base,
     status: badge !== "green" || printed ? "warning" : "ok",
-    verdict: { ...base.verdict, detail: suffixed(base.verdict.detail, meshBandSentence(study)) },
-    quality: { badge, checks },
+    verdict,
+    quality,
     meshStudy: study,
+    ...(badge === "red" ? { beforeMeshStudy: base.verdict } : {}),
   }
 }

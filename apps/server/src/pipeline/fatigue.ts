@@ -10,7 +10,7 @@ import {
 } from "@loadpath/contracts"
 import { readyMaterials } from "@loadpath/session-core"
 import {
-  badgeOf,
+  concluded,
   gluedNotes,
   curveUse,
   curveTest,
@@ -258,12 +258,13 @@ export const runFatigue = async (
     }),
   ]
   const fix = said.fix ?? verdict.fix
-  const badge = badgeOf(checks)
   const life = e.life
-  const summary: FatigueSummary = {
-    analysis: "fatigue",
-    status: badge === "green" ? "ok" : "warning",
-    verdict: {
+  const {
+    verdict: final,
+    quality,
+    badge,
+  } = concluded(
+    {
       outcome: verdict.outcome,
       headline: verdict.headline,
       detail: `Governs at ${place}: ${STRESS_WORD[analysis.measure]} ${formatNumber(e.peak)} MPa at the study's loads.`,
@@ -273,7 +274,13 @@ export const runFatigue = async (
       notes,
       ...(fix === undefined ? {} : { fix }),
     },
-    quality: { badge, checks },
+    checks,
+  )
+  const summary: FatigueSummary = {
+    analysis: "fatigue",
+    status: badge === "green" ? "ok" : "warning",
+    verdict: final,
+    quality,
     mesh: s.mesh,
     run: s.run,
     units: UNITS,

@@ -131,6 +131,43 @@ describe("results an earlier Loadpath kept", () => {
   }, 300_000)
 })
 
+describe("results an earlier Loadpath kept beside a red badge", () => {
+  it("open with no verdict, and leave the saved file as it is", async () => {
+    const { dir, file } = await solvedAndSaved()
+    const document = join(resultsFolder(dir), "results.json")
+    const kept = JSON.parse(readFileSync(document, "utf8"))
+    const message = "The safety factor went from 3.63 to 3.17 on a finer mesh."
+    kept.summary.quality = {
+      badge: "red",
+      checks: [{ id: "convergence", status: "fail", message }],
+    }
+    kept.summary.verdict = {
+      ...kept.summary.verdict,
+      outcome: "holds",
+      headline: "Holds: safety factor 3.17 against a target of 2.",
+      pass: true,
+    }
+    kept.checksum = checksumOf(
+      readFileSync(join(resultsFolder(dir), "fields.bin")),
+      JSON.stringify([kept.study, kept.finishedAt, kept.summary, kept.run]),
+    )
+    const written = JSON.stringify(kept)
+    writeFileSync(document, written)
+    const studyWritten = readFileSync(file, "utf8")
+
+    const second = testSession({ workDir: dir })
+    const revision = (await answer(second, { cmd: "study.open", path: file })).note
+    expect(revision).toBeUndefined()
+    expect(second.snapshot().results).toMatchObject({
+      stale: false,
+      summary: { verdict: { outcome: "unchecked", pass: null, detail: message } },
+    })
+    await second.close()
+    expect(readFileSync(document, "utf8")).toBe(written)
+    expect(readFileSync(file, "utf8")).toBe(studyWritten)
+  }, 300_000)
+})
+
 describe("results kept with the study", () => {
   it("open again in a new session exactly as they were, with no new solve", async () => {
     const { dir, file, first } = await solvedAndSaved()

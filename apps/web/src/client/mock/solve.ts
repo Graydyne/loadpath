@@ -19,7 +19,7 @@ import type { ReadyStudy } from "@loadpath/session-core"
 import {
   LOAD_STUDY,
   type Study,
-  badgeOf,
+  concluded,
   itemsOf,
   loadDirection,
   loadedGeometry,
@@ -450,12 +450,15 @@ export function judge(i: JudgeInput): StaticSummary {
     },
     { id: "rigidBody", status: "pass", message: "All rigid-body motion is restrained." },
   ]
-  const badge = badgeOf(checks)
+  const final = concluded(
+    { ...verdict, detail, notes: [...notes], ...(fix === undefined ? {} : { fix }) },
+    checks,
+  )
   return {
     analysis: "static",
-    status: badge !== "green" || i.material.printed ? "warning" : "ok",
-    verdict: { ...verdict, detail, notes: [...notes], ...(fix === undefined ? {} : { fix }) },
-    quality: { badge, checks },
+    status: final.badge !== "green" || i.material.printed ? "warning" : "ok",
+    verdict: final.verdict,
+    quality: final.quality,
     peaks: {
       governing: i.weakest,
       vonMises: {

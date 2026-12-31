@@ -7,7 +7,7 @@ import {
   formatPercent,
 } from "@loadpath/contracts"
 import { ccxVersion } from "@loadpath/solver-calculix"
-import { badgeOf, refusedVerdict, thermalVerdictOf } from "@loadpath/study"
+import { concluded, refusedVerdict, thermalVerdictOf } from "@loadpath/study"
 import { Result } from "effect"
 import { UNITS } from "./eigen.ts"
 import {
@@ -183,7 +183,6 @@ export const runThermal = async (
     elements: pass.meshed.quality.elements,
     size: pass.plan.globalSize,
   }
-  const badge = badgeOf(checks)
   const summary: ThermalSummary =
     refusal === null
       ? (() => {
@@ -191,15 +190,19 @@ export const runThermal = async (
             criteria: analysis.criteria,
             peak: results.temperature.max.value,
           })
-          return {
-            analysis: "thermal",
-            status: badge === "green" ? "ok" : "warning",
-            verdict: {
+          const final = concluded(
+            {
               ...verdict,
               detail: `Hottest at ${results.temperature.max.region}. ${budgetSentence(results.boundaries)}`,
               notes: [...HEAT_ASSUMPTIONS],
             },
-            quality: { badge, checks },
+            checks,
+          )
+          return {
+            analysis: "thermal",
+            status: final.badge === "green" ? "ok" : "warning",
+            verdict: final.verdict,
+            quality: final.quality,
             mesh,
             run: runInfo,
             units: UNITS,

@@ -405,6 +405,70 @@ export const badgeOf = (checks: readonly { readonly status: CheckStatus }[]): Qu
       ? "amber"
       : "green"
 
+/** The headline when a run would pass but failed a quality check. */
+export const UNTRUSTED_HEADLINE = "No verdict: this result can't be trusted yet."
+/** Said with a failure whose run failed a quality check: the failure stands. */
+export const UNTRUSTED_NOTE =
+  "This result isn't trusted, so the real number could be better or worse. Treat the part as failing until it is."
+
+type Quality = ResultSummary["quality"]
+type Check = Quality["checks"][number]
+type SummaryVerdict = ResultSummary["verdict"]
+
+/** Failures that undo every number of a run, gravest first; any other comes after, in order. */
+const GRAVEST: readonly Check["id"][] = [
+  "equilibrium",
+  "bodyBalance",
+  "heatBalance",
+  "rigidBody",
+  "mesh",
+  "solver",
+]
+
+const gravestFailure = (checks: readonly Check[]): Check | undefined => {
+  const failed = checks.filter((c) => c.status === "fail")
+  const first = GRAVEST.find((id) => failed.some((c) => c.id === id))
+  return failed.find((c) => c.id === first) ?? failed[0]
+}
+
+/**
+ * A verdict beside the quality it was reached with: a red one never says a part passes. Whatever
+ * would have passed becomes no verdict, and a failure stands, with a note.
+ */
+export const trustedVerdict = (verdict: SummaryVerdict, quality: Quality): SummaryVerdict => {
+  if (quality.badge !== "red") return verdict
+  // "Holds, below company standard" does not pass, but opens like something that does.
+  if (VERDICT_PASS[verdict.outcome] === true || verdict.outcome === "belowStandard")
+    return {
+      ...verdict,
+      outcome: "unchecked",
+      pass: VERDICT_PASS.unchecked,
+      headline: UNTRUSTED_HEADLINE,
+      detail: gravestFailure(quality.checks)?.message ?? verdict.detail,
+      missed: [],
+    }
+  return VERDICT_PASS[verdict.outcome] === false && !verdict.notes.includes(UNTRUSTED_NOTE)
+    ? { ...verdict, notes: [UNTRUSTED_NOTE, ...verdict.notes] }
+    : verdict
+}
+
+/**
+ * How every run ends: its verdict and its checks become the summary's together, so a study type
+ * cannot report one without the other having its say. The badge is given out nowhere else.
+ */
+export const concluded = (
+  verdict: SummaryVerdict,
+  checks: readonly Check[],
+): {
+  readonly verdict: SummaryVerdict
+  readonly quality: Quality
+  readonly badge: QualityBadge
+} => {
+  const badge = badgeOf(checks)
+  const quality: Quality = { badge, checks }
+  return { verdict: trustedVerdict(verdict, quality), quality, badge }
+}
+
 /** Where the part is weakest, as a solved verdict's one-sentence detail. */
 export const verdictDetail = (input: {
   /** The trusted peak von Mises, MPa, at the governing point; null when every hot spot is singular. */

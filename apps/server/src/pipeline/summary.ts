@@ -27,7 +27,7 @@ import {
   type TiedPair,
   QUALITY_REFUSAL,
   refusedVerdict,
-  badgeOf,
+  concluded,
   gluedNotes,
   bodyWords,
   edgeName,
@@ -927,8 +927,6 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
     ...(rotation === null ? [] : [rotationCheck(rotation)]),
     solverCheck(result.warnings),
   ]
-  const badge = badgeOf(checks)
-  const status: Status = badge !== "green" || printed ? "warning" : "ok"
 
   // Verdict. A bolt weaker than the part governs it: its safety factor is judged with the part's.
   const weakestBolt = connectorRowsOf
@@ -989,17 +987,14 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
     ...verdictSaid.notes,
   ]
   const fix = responseSaid.fix ?? verdictSaid.fix
+  const final = concluded({ ...verdict, detail, notes: [...notes], ...withFix(fix) }, checks)
+  const status: Status = final.badge !== "green" || printed ? "warning" : "ok"
 
   return {
     analysis: "static",
     status,
-    verdict: {
-      ...verdict,
-      detail,
-      notes: [...notes],
-      ...withFix(fix),
-    },
-    quality: { badge, checks },
+    verdict: final.verdict,
+    quality: final.quality,
     peaks: {
       governing,
       vonMises: {

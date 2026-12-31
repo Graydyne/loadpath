@@ -572,35 +572,37 @@ export const SummaryStandardsSchema = Schema.Union([
 ]).annotate({ identifier: "SummaryStandards" })
 export type SummaryStandards = typeof SummaryStandardsSchema.Type
 
+const VerdictSchema = Schema.Struct({
+  /** What the numbers say against the criteria; `pass` follows from it (see VERDICT_OUTCOMES). */
+  outcome: Schema.Literals(VERDICT_OUTCOMES),
+  /**
+   * One sentence opened by the outcome's verb ("Fails: …", "Holds: …", "Yields: …") that names
+   * every failing criterion, worst first; for "unchecked" it says why there is no verdict.
+   */
+  headline: Schema.String,
+  /** One short sentence: where the part is weakest (or why there are no numbers). */
+  detail: Schema.String,
+  pass: Schema.NullOr(Schema.Boolean),
+  /** How far the part moves, as judged: past what the analysis can follow, nothing passes. */
+  motion: KeptMotionSchema,
+  /** The criteria it fails on; empty when it does not fail, or fails whatever they are set to. */
+  missed: MissedSchema,
+  /**
+   * Short sentences that qualify the verdict and are not said elsewhere in the summary, e.g.
+   * the printed-material warning or how to set a pass/fail target. Singularities explain
+   * themselves in `singularities`; failed checks in `quality`.
+   */
+  notes: Schema.Array(Schema.String),
+  /** The command that acts on the notes (e.g. setting a target), for agents. */
+  fix: Schema.optionalKey(SuggestedFixSchema),
+})
+
 /** What every summary has, whatever the analysis type: the verdict, the checks, the mesh, units. */
 const summaryCommon = <K extends AnalysisType>(analysis: K) => ({
   /** Which analysis produced it: the tag of the summary union. */
   analysis: Schema.Literal(analysis),
   status: Schema.Literals(["ok", "warning", "refused"]),
-  verdict: Schema.Struct({
-    /** What the numbers say against the criteria; `pass` follows from it (see VERDICT_OUTCOMES). */
-    outcome: Schema.Literals(VERDICT_OUTCOMES),
-    /**
-     * One sentence opened by the outcome's verb ("Fails: …", "Holds: …", "Yields: …") that names
-     * every failing criterion, worst first; for "unchecked" it says why there is no verdict.
-     */
-    headline: Schema.String,
-    /** One short sentence: where the part is weakest (or why there are no numbers). */
-    detail: Schema.String,
-    pass: Schema.NullOr(Schema.Boolean),
-    /** How far the part moves, as judged: past what the analysis can follow, nothing passes. */
-    motion: KeptMotionSchema,
-    /** The criteria it fails on; empty when it does not fail, or fails whatever they are set to. */
-    missed: MissedSchema,
-    /**
-     * Short sentences that qualify the verdict and are not said elsewhere in the summary, e.g.
-     * the printed-material warning or how to set a pass/fail target. Singularities explain
-     * themselves in `singularities`; failed checks in `quality`.
-     */
-    notes: Schema.Array(Schema.String),
-    /** The command that acts on the notes (e.g. setting a target), for agents. */
-    fix: Schema.optionalKey(SuggestedFixSchema),
-  }),
+  verdict: VerdictSchema,
   quality: Schema.Struct({
     badge: Schema.Literals(["green", "amber", "red"]),
     checks: Schema.Array(QualityCheckSchema),
@@ -992,6 +994,8 @@ export const StaticSummarySchema = Schema.Struct({
   ...STATIC_RESULTS,
   /** The last mesh-independence study of these results (study.converge); absent until one ran. */
   meshStudy: Schema.optionalKey(MeshStudySchema),
+  /** The verdict before that study found the numbers do not settle; the next study starts from it. */
+  beforeMeshStudy: Schema.optionalKey(VerdictSchema),
 }).annotate({ identifier: "StaticSummary" })
 export type StaticSummary = typeof StaticSummarySchema.Type
 

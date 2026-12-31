@@ -483,6 +483,23 @@ A pass is only ever made by `passingVerdict` (`packages/study/src/verdict.ts`), 
 motion. `--assert "sf>=2"` checks one number, and fails when that number cannot be judged by: the
 part moves too far, or the badge is red. It does not need the study to set a target.
 
+## When a result cannot be trusted
+
+A red badge means a quality check failed, so its numbers say nothing for the part:
+
+- **It would have passed:** there is no verdict. The headline is "No verdict: this result can't be
+  trusted yet." and the detail is the failed check's own message, the gravest first (forces that
+  don't balance come before a mesh that hasn't settled).
+- **It fails its target:** it still fails, with a note that the real number could be better or worse.
+- **Amber** changes nothing: the verdict stands, with its caveats.
+- **A mesh study** that finds a number diverging takes a pass back; one that settles returns it.
+- **Results kept by an older Loadpath** are judged this way when they are read, in the app and in
+  the projects list. The saved file is left as it is. The projects list does not load the part, so
+  a run that never kept how far it moves shows no verdict there until it is run again.
+
+Every study type ends in `concluded` (`packages/study/src/verdict.ts`), which gives out the verdict
+and the badge together.
+
 ## Which version can be best
 
 With a goal set, a version can only be best when its run is trusted, meets the study's targets and

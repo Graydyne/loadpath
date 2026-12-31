@@ -5,7 +5,7 @@ import {
   decodeOrError,
   toolsMatch,
 } from "@loadpath/contracts"
-import { type Study, parseStudy, serializeStudy, withMotion } from "@loadpath/study"
+import { type Study, parseStudy, serializeStudy, judgedAgain } from "@loadpath/study"
 import { Effect, Result, Schema } from "effect"
 import { forFile, writeAtomically, writeBytesAtomically } from "./write.ts"
 import { setupKey } from "./last-run.ts"
@@ -195,7 +195,15 @@ export const keptRunBrief = (
   const summary = Schema.decodeUnknownOption(ResultSummarySchema)(doc.value.summary)
   const study = parseStudy(doc.value.study)
   if (summary._tag === "None" || Result.isFailure(study)) return null
-  return { summary: summary.value, study: study.success, finishedAt: doc.value.finishedAt }
+  // The part is not loaded here, so a run that never said how far it moves shows no verdict.
+  return {
+    summary: judgedAgain(summary.value, {
+      analysis: study.success.analysis,
+      partSize: null,
+    }),
+    study: study.success,
+    finishedAt: doc.value.finishedAt,
+  }
 }
 
 /** A kept run read back and checked, its study attached to the part opened now. */
@@ -324,7 +332,7 @@ export const restoredResults = (core: Core, kept: KeptRead, present: Study): Res
   const solved = core.platform.solver.restore({
     ready,
     part,
-    summary: withMotion(run.summary, {
+    summary: judgedAgain(run.summary, {
       analysis: run.study.analysis,
       partSize: ready.geometry.diagonal,
     }),

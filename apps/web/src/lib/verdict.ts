@@ -7,7 +7,12 @@ import {
   tidyNumbers,
 } from "@loadpath/contracts"
 import { QUALITY_WORD, type ReportCheck, reportCheck } from "@loadpath/report"
-import { type HeadlineParts, splitHeadline, verdictTitle } from "@loadpath/study"
+import {
+  type HeadlineParts,
+  UNTRUSTED_HEADLINE,
+  splitHeadline,
+  verdictTitle,
+} from "@loadpath/study"
 import {
   type HeatBudget,
   type TemperatureHistory,
@@ -108,10 +113,15 @@ function placeSentence(detail: string): string {
 const restatesFix = (note: string): boolean => /^Set a target\b/i.test(note)
 
 /**
- * The card's short title from study's verdict model, with a temperature failure named: a heat
- * type that fails on no other criterion failed on its temperature limit.
+ * The card's short title from study's verdict model. A run that failed its checks says only that
+ * there is no verdict: the quality beside it says why. A heat type that fails on no other criterion
+ * failed on its temperature limit.
  */
-function cardTitle({ outcome, motion }: ResultSummary["verdict"], n: VerdictNumbers): string {
+function cardTitle(
+  { outcome, motion, headline }: ResultSummary["verdict"],
+  n: VerdictNumbers,
+): string {
+  if (headline === UNTRUSTED_HEADLINE) return "No verdict"
   const failing = n.order.some((c) => c.state === "fail")
   if (outcome === "fails" && n.judgesTemperature && !failing) return "Fails on temperature"
   return verdictTitle(outcome, n.order, motion)

@@ -8,7 +8,7 @@ import {
   staticSummaryOf,
 } from "@loadpath/contracts"
 import type { VolumeMesh } from "@loadpath/mesher-gmsh"
-import { VERDICT_PASS, badgeOf, itemsOf, refusedVerdict, thermalVerdictOf } from "@loadpath/study"
+import { VERDICT_PASS, concluded, itemsOf, refusedVerdict, thermalVerdictOf } from "@loadpath/study"
 import { Result } from "effect"
 import {
   type Check,
@@ -168,13 +168,13 @@ export const runThermalStress = async (
     design: _design,
     standards,
     meshStudy: _meshStudy,
+    beforeMeshStudy: _beforeMeshStudy,
     ...results
   } = own
   const flat = uniform === null || "nodal" in uniform ? reference : uniform.uniform
   const temperature: ThermalStressSummary["temperature"] =
     heat !== null ? heat.results.temperature : { max: whole(flat), min: whole(flat), unit: "°C" }
   const checks = heat === null ? quality.checks : [heat.check, ...quality.checks]
-  const badge = badgeOf(checks)
   const balanceFailed = heat?.check.status === "fail"
   const heatVerdict = thermalVerdictOf({
     criteria: { maxTemperature: analysis.criteria.maxTemperature },
@@ -184,16 +184,8 @@ export const runThermalStress = async (
     temperature.max.value === temperature.min.value
       ? `The whole part at ${formatNumber(temperature.max.value)} °C`
       : `Temperatures ${formatNumber(temperature.min.value)} to ${formatNumber(temperature.max.value)} °C`
-  const summary: ThermalStressSummary = {
-    analysis: "thermalStress",
-    status: balanceFailed
-      ? "refused"
-      : status === "refused"
-        ? "refused"
-        : badge === "green"
-          ? status
-          : "warning",
-    verdict: balanceFailed
+  const final = concluded(
+    balanceFailed
       ? refusedVerdict(
           "No stress: heat in and out of the heat solve do not balance, so its temperatures are not trusted.",
           heat?.check.message ?? "",
@@ -216,7 +208,19 @@ export const runThermalStress = async (
               ],
             }
           })(),
-    quality: { badge, checks },
+    checks,
+  )
+  const summary: ThermalStressSummary = {
+    analysis: "thermalStress",
+    status: balanceFailed
+      ? "refused"
+      : status === "refused"
+        ? "refused"
+        : final.badge === "green"
+          ? status
+          : "warning",
+    verdict: final.verdict,
+    quality: final.quality,
     mesh,
     run,
     units,

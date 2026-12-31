@@ -151,7 +151,10 @@ export {
   VERDICT_WORD,
   type Verdict,
   type VerdictInput,
-  badgeOf,
+  UNTRUSTED_HEADLINE,
+  UNTRUSTED_NOTE,
+  concluded,
+  trustedVerdict,
   splitHeadline,
   STALE_CHANGED,
   STALE_STANDARDS,
@@ -169,7 +172,7 @@ export {
   type PlasticVerdictInput,
   strainText,
 } from "./verdict"
-export { withMotion } from "./older-motion"
+export { judgedAgain } from "./older-motion"
 export { SAFETY_FACTOR_CAP, safetyFactorOf } from "./safety-factor"
 export { type ResponseInput, responseNotes } from "./response-notes"
 export { type ModalVerdict, modalVerdictOf, modePairs } from "./analysis/modal"

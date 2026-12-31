@@ -329,6 +329,19 @@ describe("projects", () => {
         : null
     expect(sf).toBeGreaterThan(2)
 
+    // An older Loadpath kept "Holds" beside a failed check: the list says what opening it would.
+    const document = solved.path.replace(/\.json$/, ".results/results.json")
+    const asWritten = readFileSync(document, "utf8")
+    const kept = JSON.parse(asWritten)
+    kept.summary.quality = {
+      badge: "red",
+      checks: [{ id: "convergence", status: "fail", message: "It moved." }],
+    }
+    writeFileSync(document, JSON.stringify(kept))
+    const red = one(await list(lib), "Bracket")
+    expect(red.state === "ok" && red.verdict).toMatchObject({ outcome: "unchecked" })
+    writeFileSync(document, asWritten)
+
     await run(lib, { cmd: "study.set", targetSafetyFactor: 3 })
     const changed = one(await list(lib), "Bracket")
     expect(changed.state === "ok" && changed.verdict.state).toBe("stale")

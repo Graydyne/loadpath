@@ -12,7 +12,7 @@ import {
   describeFreeMotion,
   solve,
 } from "@loadpath/solver-calculix"
-import { badgeOf, gluedNotes, modalVerdictOf, modePairs, refusedVerdict } from "@loadpath/study"
+import { concluded, gluedNotes, modalVerdictOf, modePairs, refusedVerdict } from "@loadpath/study"
 import { Result } from "effect"
 import { type Check, UNITS, prepare, shapeWords, shapesAtRoot } from "./eigen.ts"
 import { type Analysis, type AnalysisInput, fromAdapter, run, runOf } from "./run.ts"
@@ -226,11 +226,12 @@ export const runModal = async (
           `Modes 1 and ${pair} are a pair at nearly the same frequency: the part bends the same way in two directions (a symmetric section).`,
         ]),
   ]
-  const badge = badgeOf(checks)
-  return done({
-    analysis: "modal",
-    status: badge === "green" ? "ok" : "warning",
-    verdict: {
+  const {
+    verdict: final,
+    quality,
+    badge,
+  } = concluded(
+    {
       outcome: verdict.outcome,
       headline: verdict.headline,
       detail: `Mode 1, ${formatNumber(first.frequency)} Hz: ${modes[0]?.motion ?? ""}.`,
@@ -240,7 +241,13 @@ export const runModal = async (
       notes,
       ...(verdict.fix === undefined ? {} : { fix: verdict.fix }),
     },
-    quality: { badge, checks },
+    checks,
+  )
+  return done({
+    analysis: "modal",
+    status: badge === "green" ? "ok" : "warning",
+    verdict: final,
+    quality,
     mesh,
     run: runInfo,
     units: UNITS,

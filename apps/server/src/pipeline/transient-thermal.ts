@@ -9,7 +9,7 @@ import {
 import { ccxVersion } from "@loadpath/solver-calculix"
 import {
   refusedVerdict,
-  badgeOf,
+  concluded,
   durationWords,
   itemsOf,
   thermalStudyOf,
@@ -270,7 +270,6 @@ export const runTransientThermal = async (
         }
       : timeStepCheck(timeStep),
   ]
-  const badge = badgeOf(checks)
   const refused = checks.find(
     (c) => c.status === "fail" && (c.id === "heatBalance" || c.id === "mesh"),
   )
@@ -302,23 +301,26 @@ export const runTransientThermal = async (
     ...HEAT_ASSUMPTIONS,
     "Convection and radiation hold their values through the run; heat loads follow their time profiles.",
   ]
+  const final = concluded(
+    refused === undefined
+      ? {
+          ...verdict,
+          detail: `Hottest at ${hottest.region}, ${peakFrame.time >= duration * (1 - 1e-9) ? "at the end of the run" : `after ${durationWords(peakFrame.time)}`}.`,
+          notes,
+        }
+      : refusedVerdict(
+          refused.id === "heatBalance"
+            ? "No temperatures: the heat stored does not match the heat in and out, so the result is not trusted."
+            : "No temperatures: the mesh failed its quality check.",
+          refused.message,
+        ),
+    checks,
+  )
   const summary: TransientThermalSummary = {
     analysis: "transientThermal",
-    status: refused === undefined ? (badge === "green" ? "ok" : "warning") : "refused",
-    verdict:
-      refused === undefined
-        ? {
-            ...verdict,
-            detail: `Hottest at ${hottest.region}, ${peakFrame.time >= duration * (1 - 1e-9) ? "at the end of the run" : `after ${durationWords(peakFrame.time)}`}.`,
-            notes,
-          }
-        : refusedVerdict(
-            refused.id === "heatBalance"
-              ? "No temperatures: the heat stored does not match the heat in and out, so the result is not trusted."
-              : "No temperatures: the mesh failed its quality check.",
-            refused.message,
-          ),
-    quality: { badge: refused === undefined ? badge : "red", checks },
+    status: refused === undefined ? (final.badge === "green" ? "ok" : "warning") : "refused",
+    verdict: final.verdict,
+    quality: final.quality,
     mesh: meshInfo,
     run: runInfo,
     units: UNITS,

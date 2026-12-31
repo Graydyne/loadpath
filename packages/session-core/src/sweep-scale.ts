@@ -8,7 +8,14 @@ import {
   stressCriteriaOf,
   sweepRow,
 } from "@loadpath/contracts"
-import { SAFETY_FACTOR_CAP, type Study, loadScale, soleMaterial, verdictOf } from "@loadpath/study"
+import {
+  SAFETY_FACTOR_CAP,
+  type Study,
+  loadScale,
+  soleMaterial,
+  trustedVerdict,
+  verdictOf,
+} from "@loadpath/study"
 
 /*
  * A sweep row made without solving: the study's own up-to-date run for the value it already has,
@@ -58,19 +65,21 @@ export const rowFrom = (
     peakVonMises: peak,
     material: material.properties,
   })
+  const { quality } = solved.summary
+  const said = trustedVerdict({ ...solved.summary.verdict, ...verdict }, quality)
   const metrics = metricsOf(solved.summary)
   return {
     value,
     ok: true,
     metrics: {
       ...metrics,
-      pass: verdict.pass,
+      pass: said.pass,
       minSafetyFactor: minSf,
       peakVonMises: metrics.peakVonMises === null ? null : peak,
       maxDisplacement: displacement,
-      unreliable: unreliableBecause(solved.summary.quality, verdict.motion),
+      unreliable: unreliableBecause(quality, said.motion),
     },
-    headline: verdict.headline,
+    headline: said.headline,
     basis: { kind: "scaled", from: solved.value, factor: k },
   }
 }
