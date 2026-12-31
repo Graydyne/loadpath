@@ -40,7 +40,7 @@ import {
   strainText,
 } from "@loadpath/study"
 import type { Extreme, Extremes } from "./extremes.ts"
-import { nearestNode, regionAt } from "./regions.ts"
+import { bodiesAtNode, nearestNode, regionAt } from "./regions.ts"
 import type { ReadyStudy } from "./request.ts"
 import { belowTargetShare } from "./below-target.ts"
 import { tieNotes, tiesCheck } from "./ties.ts"
@@ -566,9 +566,17 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
   const { mesh, result, quality } = solved
   // An assembly's verdict speaks of its governing body: with several materials, the body whose own
   // stress over its own yield is least.
-  const rows = bodyRows(ready, mesh.bodies.ids, input.bodyPeaks)
-  const ruling = rows === null ? null : governingRow(rows)
   const multi = solved.materials.table.length > 1
+  // One material: the weakest point is the peak. Several: where the least safety factor is.
+  const peak = extremes.vonMises?.max
+  const weakestPlace = multi ? (extremes.safetyFactor?.min ?? peak) : peak
+  const rows = bodyRows(
+    ready,
+    mesh.bodies.ids,
+    input.bodyPeaks,
+    weakestPlace === undefined ? [] : bodiesAtNode(mesh, weakestPlace.node),
+  )
+  const ruling = rows === null ? null : governingRow(rows)
   const props = (multi && ruling !== null ? ruling.material : solved.materials.table[0]).properties
   const printed = solved.materials.table.some((m) => m.properties.printed)
   const { criteria } = input
@@ -752,11 +760,9 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
   // Peaks and minima: read from the run's extremes, never recomputed here.
   const placed = (e: Extreme) => ({ value: e.value, at: e.at, region: region(e.at) })
   const location = (e: Extreme | undefined) => (e === undefined ? null : placed(e))
-  const peak = extremes.vonMises?.max
   const peakValue = peak?.value ?? null
-  // One material: the weakest point is the peak. Several: where the least safety factor is.
-  const weakestAt = multi ? (extremes.safetyFactor?.min.at ?? peak?.at) : peak?.at
-  const governing = peak === undefined || weakestAt === undefined ? null : governingAt(weakestAt)
+  const governing =
+    peak === undefined || weakestPlace === undefined ? null : governingAt(weakestPlace.at)
   const weakestStress = multi ? (ruling?.peak.vonMises ?? peakValue) : peakValue
   // The reported number on both meshes. One material and one yield, so the minimum safety factor
   // is yield / the trusted peak on each mesh, read at the same exclusion.

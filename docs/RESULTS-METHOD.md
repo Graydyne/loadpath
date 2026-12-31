@@ -242,15 +242,21 @@ two mirror-image places a mesh happens to read, or number, first:
   distance about the place and its elements are a quarter of that distance, not half the first
   mesh's.
 
-Rounding never decides either. CalculiX adds up a model in a different order on each run with more
+Rounding does not decide either, but for the rare case below. CalculiX adds up a model in a different order on each run with more
 than one thread, so a study's stresses differ in about their twelfth digit from run to run. Spots
 are therefore found and ranked by stresses rounded to 6 digits, and places that then read the same
 are taken in order of position (`apps/server/src/pipeline/settled.ts`); the place a peak or a
 minimum is named at is chosen the same way. Before this, a bar pulled from a fixed root and meshed
 at 5 mm read 2.4952 on most runs on one Mac and 2.4454 on the others: a place at the load, higher
 than its neighbours only by rounding, counted as a spot, tied the root, and took the root's check
-with it when the refined mesh came out too large. On Linux x86-64 the check was lost on every run.
+with it when the refined mesh came out too large. On Linux x86-64 the check was lost on 9 runs of 10.
 `apps/server/test/rounding.test.ts` holds this.
+
+What is left: a stress within rounding of the halfway point between two 6-digit values can still
+round to either on different runs, and no number of digits removes that. On a part stressed evenly
+to such a value, which of its equal places are refined for reading the verdict changes from run to
+run; the fixed edge was still checked every time. The bar above with its load tuned to that point
+gave the same safety factor, peak and excluded edge, to every digit, on 8 runs.
 
 Before ties were taken whole, the L-bracket read a safety factor of 4.4434 on macOS, 4.3785 on Linux x86-64 and
 4.5636 here with its faces numbered differently (`examples/rematch/l-bracket--reordered.step`):

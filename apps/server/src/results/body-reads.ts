@@ -1,6 +1,7 @@
 import type { FaceId } from "@loadpath/contracts"
 import { SAFETY_FACTOR_CAP, bodyWords, loadedGeometry, safetyFactorOf } from "@loadpath/study"
 import type { PointLocation } from "../pipeline/fields.ts"
+import { bodiesAtNode } from "../pipeline/regions.ts"
 import type { Solution } from "../pipeline/run.ts"
 import { type RunResults, safetyFactorAt } from "../results.ts"
 
@@ -30,16 +31,6 @@ const nameOf = (results: RunResults, solution: Solution, meshBody: number): stri
 const sfOf = (yieldStrength: number | null, vonMises: number): number | null =>
   yieldStrength === null ? null : safetyFactorOf(yieldStrength, vonMises)
 
-/** The mesh bodies whose elements touch `node`. */
-const bodiesAtNode = (solution: Solution, node: number): number[] => {
-  const { elements, bodies } = solution.solved.mesh
-  const found = new Set<number>()
-  for (let e = 0; e < elements.length / 10; e++)
-    for (let j = 0; j < 10; j++)
-      if (elements[10 * e + j] === node) found.add(bodies.elementBody[e] ?? 0)
-  return [...found].toSorted((a, b) => a - b)
-}
-
 /**
  * The stress at a located point: inside an element, in that element's body; at a node outside
  * the part, in the body there that is most stressed (the conservative read).
@@ -55,7 +46,7 @@ export const pointRead = (
   const candidates =
     location.kind === "inside"
       ? [mesh.bodies.elementBody[location.element] ?? 0]
-      : bodiesAtNode(solution, location.node)
+      : bodiesAtNode(solution.solved.mesh, location.node)
   if (own === null) {
     const body = candidates.length === 1 ? nameOf(results, solution, candidates[0] ?? 0) : undefined
     return {

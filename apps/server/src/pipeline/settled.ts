@@ -16,6 +16,9 @@ const DIGITS = 6
 /** A solved value without its rounding. */
 const settled = (value: number): number => Number(value.toPrecision(DIGITS))
 
+/** Two solved values that differ by no more than rounding. */
+export const readTheSame = (a: number, b: number): boolean => settled(a) === settled(b)
+
 /** A nodal field without the solver's rounding: the only kind the singularity check ranks. */
 export type SettledField = Brand.Branded<Float64Array, "SettledField">
 const asSettled = Brand.nominal<SettledField>()

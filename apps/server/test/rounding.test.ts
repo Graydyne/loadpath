@@ -14,7 +14,7 @@ import {
   planCheck,
   spotsToCheck,
 } from "../src/pipeline/singularity.ts"
-import { example, tempDir } from "./helpers.ts"
+import { answer, example, newSession, ok, staticOf, tempDir } from "./helpers.ts"
 
 /*
  * CalculiX adds a model up in a different order on every run with more than one thread, so the same
@@ -68,11 +68,11 @@ beforeAll(async () => {
 })
 
 /** The pulled bar's stress as one run computes it: the same numbers, rounded another way. */
-const solvedOnce = (run: number): Float64Array => {
+const solvedOnce = (run: number, pull = PULL): Float64Array => {
   const next = random(run)
   const held = new Set(anchors.find((a) => a.cause.kind === "supportBoundary")?.nodes)
   return Float64Array.from({ length: bar.nodes.length / 3 }, (_, n) => {
-    return PULL * (held.has(n) ? ROOT : 1) * (1 + 1e-12 * (next() - 0.5))
+    return pull * (held.has(n) ? ROOT : 1) * (1 + 1e-12 * (next() - 0.5))
   })
 }
 
@@ -106,6 +106,21 @@ describe("a study solved again and again", () => {
     }
   })
 
+  // A stress halfway between two 6-digit values can round to either. Which even places the verdict
+  // may be read at are refined can then change; what decides the verdict's exclusions must not.
+  it.each([
+    ["the bar", 100.0005],
+    ["the root", 100.0005 / ROOT],
+  ])("still checks the root alone when %s reads on the edge of the last digit", (_, pull) => {
+    for (const run of RUNS) {
+      const { checked, unchecked } = check(solvedOnce(run, pull))
+      expect(checked.filter((s) => s.ball === undefined).map((s) => s.cause?.kind)).toEqual([
+        "supportBoundary",
+      ])
+      expect(unchecked.filter((s) => s.ball === undefined)).toEqual([])
+    }
+  })
+
   it("has its highest and lowest stress read at the same place every time", () => {
     const places = RUNS.map((run) => {
       const span = spanOver(bar, solvedOnce(run), surfaceNodes(bar))
@@ -113,4 +128,43 @@ describe("a study solved again and again", () => {
     })
     for (const place of places) expect(place).toEqual(places[0])
   })
+})
+
+const face = (normal: string, near: readonly number[]) => ({
+  query: { kind: "plane", normal, near, count: 1 },
+})
+
+/** Two equal bars side by side, each pulled alike and free to thin: every place reads 100 MPa. */
+const twinBars = async (size: string) => {
+  const session = newSession()
+  await ok(session, { cmd: "geometry.import", path: example("twin-cantilevers") })
+  await ok(session, {
+    cmd: "material.assign",
+    custom: { name: "Steel", E: "210 GPa", nu: 0.3, density: "7.85 g/cm^3", yield: "250 MPa" },
+  })
+  for (const y of [0, 20]) {
+    const held = [face("-X", [0, y, 0]), face("-Y", [50, y - 5, 0]), face("-Z", [50, y, -5])]
+    for (const target of held) await ok(session, { cmd: "support.add", kind: "sliding", target })
+    await ok(session, {
+      cmd: "load.add",
+      kind: "force",
+      target: face("+X", [100, y, 0]),
+      value: "10 kN",
+      direction: "+X",
+    })
+  }
+  await ok(session, { cmd: "mesh.set", size })
+  await ok(session, { cmd: "study.run" })
+  return staticOf(await answer(session, { cmd: "results.summary" }))
+}
+
+describe("two bars that read the same", () => {
+  it.each(["4 mm", "5 mm", "6 mm"])(
+    "are never named one for the place on the other (%s mesh)",
+    async (size) => {
+      const { governing } = (await twinBars(size)).peaks
+      // The first bar runs from y = -5 to 5 mm, the second from 15 to 25.
+      expect(governing?.body).toBe((governing?.at[1] ?? NaN) < 10 ? "body1" : "body2")
+    },
+  )
 })
