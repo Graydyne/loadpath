@@ -40,7 +40,7 @@ const TOOLS = resolveTools()
 
 export const BENCH_AUTHOR = { kind: "agent", name: "loadpath-bench" } as const
 
-interface CheckResult {
+export interface CheckResult {
   readonly id: string
   readonly quantity: string
   readonly kind: QuantityKind
