@@ -69,7 +69,10 @@ export const formatComparison = (c: RunComparison): string =>
 
 export const formatSummary = (s: ResultSummary, options: SummaryOptions = {}): string => {
   const lines = [verdictLine(s)]
-  // What changed since the run before comes right after the verdict: it is why this run was made.
+  // What qualifies the verdict stands right under it: a pass can mean little without it.
+  for (const note of s.verdict.notes) lines.push(`Note: ${note}`)
+  if (s.verdict.fix !== undefined) lines.push(fixLine(s.verdict.fix))
+  // Then what changed since the run before: it is why this run was made.
   if (s.diff !== undefined) lines.push(diffLine(s.diff))
   // Where it stands against the design goal: the other half of why it was made.
   if (s.design !== undefined) lines.push(s.design.line)
@@ -80,8 +83,6 @@ export const formatSummary = (s: ResultSummary, options: SummaryOptions = {}): s
     if (c.fix !== undefined) lines.push(`${" ".repeat(width + 10)}${fixLine(c.fix)}`)
   }
   if (s.verdict.detail !== "") lines.push(`Detail: ${s.verdict.detail}`)
-  for (const note of s.verdict.notes) lines.push(`Note: ${note}`)
-  if (s.verdict.fix !== undefined) lines.push(fixLine(s.verdict.fix))
   const change = summaryRunChange(s)
   if (change !== null) lines.push(change)
   if (s.compared !== undefined) lines.push(formatComparison(s.compared))

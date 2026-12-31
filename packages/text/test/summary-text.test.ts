@@ -128,6 +128,24 @@ describe("results_summary text", () => {
     )
   })
 
+  it("says what qualifies the verdict right under it, with its fix, before the checks", () => {
+    const base = summary({ id: "solver", status: "pass", message: "Clean." })
+    const text = formatSummary({
+      ...base,
+      verdict: {
+        ...base.verdict,
+        notes: ["The load runs straight into the support."],
+        fix: { cmd: "study.set", targetSafetyFactor: 2 },
+      },
+    })
+    const lines = text.split("\n")
+    expect(lines[0]).toContain("Holds: safety factor 2.30")
+    expect(lines[1]).toBe("Note: The load runs straight into the support.")
+    expect(lines[2]).toContain("study.set")
+    expect(lines[3]).toBe("Quality checks:")
+    expect(text.split("Note: ")).toHaveLength(2)
+  })
+
   it("prints a clean run's peak without a caveat", () => {
     const text = formatSummary(
       summary({ id: "solver", status: "pass", message: "CalculiX finished without warnings." }),
