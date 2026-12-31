@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { toast as sonner } from "sonner"
 import { MockSessionClient } from "../src/client/mock/mock-session"
 import { attachClient, exec, importingIn, refresh, useSession } from "../src/state/session-store"
 import { shownTab } from "../src/state/tabs-store"
@@ -102,6 +103,27 @@ describe("switching tabs", () => {
     answer()
     expect((await run).ok).toBe(false)
     expect(useSession.getState().run.state).toBe("idle")
+  })
+
+  it("says a refusal from the tab left behind by its study's name, naming no command", async () => {
+    const t = await twoTabs()
+    const said = vi.spyOn(sonner, "error")
+    vi.spyOn(t.sessions[1], "execute").mockResolvedValue({
+      ok: false,
+      error: {
+        code: "CheckFailed",
+        retry: "after-fix",
+        message: "No load yet, so there is nothing to analyse.",
+        fix: "Add one with load.add. Then run the study again.",
+      },
+    })
+    const run = exec({ cmd: "study.run" })
+    t.show(2)
+    await run
+    expect(said).toHaveBeenCalledExactlyOnceWith(
+      "Study 1: No load yet, so there is nothing to analyse.",
+      expect.objectContaining({ description: "Then run the study again." }),
+    )
   })
 
   it("never shows the study left behind again when its reply comes late", async () => {
