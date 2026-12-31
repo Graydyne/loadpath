@@ -96,6 +96,12 @@ describe("the report", () => {
     expect(blind).not.toContain(shown)
   })
 
+  it("says when a run cannot be graded again, because what it was graded from is gone", () => {
+    const lost = "It was graded on 2026-12-05 against the answer keys of that day."
+    expect(renderReport(tasks, [agent, scripted]).split(lost)).toHaveLength(2)
+    expect(renderReport(tasks, [{ ...agent, evidence: "kept" }, scripted])).not.toContain(lost)
+  })
+
   it("says so when no agent run is recorded", () => {
     expect(renderReport(tasks, [scripted])).toContain("- No agent runs recorded yet.")
   })

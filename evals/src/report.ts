@@ -188,16 +188,24 @@ export const headline = (tasks: readonly Task[], run: RecordedRun): string => {
   return `${who} (${date(run.ranAt)}): ${passed}, ${plural(t.confidentWrong, "confident wrong answer")}, ${t.trapsFlagged}/${t.traps} traps flagged, ${plural(t.setupCaught, "setup error")} caught before solving, ${plural(t.interventions, "human intervention")}, ${plural(t.calls, "tool call")}, ${t.solveSeconds.toFixed(0)} s solving, ${t.medianWall.toFixed(0)} s per task (median).`
 }
 
-/** A run's line at the top of the report and in the README, saying whether its agents were blind. */
-const runLine = (tasks: readonly Task[], run: RecordedRun): string => {
-  const names =
-    run.model === null
-      ? ""
-      : run.namesHidden === true
-        ? " The task names were hidden from its agents."
-        : " Its agents were shown the task names, and names such as `trap-unit-slip` give a trap away, so its trap results were not blind."
-  return `- **${headline(tasks, run)}**${names}`
-}
+/** What a reader must know of an agent run besides its numbers. */
+const caveats = (run: RecordedRun): readonly string[] =>
+  run.model === null
+    ? []
+    : [
+        run.namesHidden === true
+          ? "The task names were hidden from its agents."
+          : "Its agents were shown the task names, and names such as `trap-unit-slip` give a trap away, so its trap results were not blind.",
+        ...(run.evidence === "kept"
+          ? []
+          : [
+              `It was graded on ${date(run.ranAt)} against the answer keys of that day. The answers and studies it was graded from were not kept, so it cannot be graded again against today's keys.`,
+            ]),
+      ]
+
+/** A run's line at the top of the report and in the README. */
+const runLine = (tasks: readonly Task[], run: RecordedRun): string =>
+  [`- **${headline(tasks, run)}**`, ...caveats(run)].join(" ")
 
 /** One task's result for one run, in words. */
 const resultCell = (row: Row): string =>
