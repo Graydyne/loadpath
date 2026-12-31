@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest"
 import {
   AppHelloSchema,
   AuthorSchema,
+  COMMAND_VALUE_SCHEMAS,
   CommandSchema,
   RPC_METHODS,
   RPC_PROTOCOL,
@@ -22,7 +23,7 @@ import {
 /** The protocol number and the fingerprint of the shapes it stands for. */
 const RECORDED = {
   protocol: 21,
-  fingerprint: "75c078593631de6ab830f665316e07fcdc7e276e078e392878b9e4c984eff7f3",
+  fingerprint: "1d5dff0a59ac4033a2058f7a3d82c7ccbf83c87eeef94acee1fcb9940d3c1a66",
 }
 
 /** Words that explain a shape without changing what it accepts. */
@@ -48,7 +49,10 @@ const namedShapes = (value: unknown): unknown =>
 const shape = (schema: Schema.Top): unknown =>
   withoutProse(Schema.toJsonSchemaDocument(schema, { onExcessProperty: "error" }))
 
-/** Every shape on the wire: each method's params and result, the pushes, and what execute carries. */
+/**
+ * Every shape on the wire: each method's params and result, the pushes, and what execute carries.
+ * `execute` types a command's value as unknown, so each command's own value is listed here.
+ */
 const wire = {
   methods: Object.fromEntries(
     Struct.keys(RPC_METHODS)
@@ -61,6 +65,11 @@ const wire = {
   event: shape(RpcEventSchema),
   tabs: shape(RpcTabsSchema),
   command: shape(CommandSchema),
+  values: Object.fromEntries(
+    Struct.keys(COMMAND_VALUE_SCHEMAS)
+      .toSorted()
+      .map((cmd) => [cmd, shape(COMMAND_VALUE_SCHEMAS[cmd])]),
+  ),
   author: shape(AuthorSchema),
 }
 
@@ -71,6 +80,10 @@ describe("the RPC protocol number", () => {
     const fix = `The messages between the app and its connectors changed shape. Bump RPC_PROTOCOL in packages/contracts/src/rpc.ts to ${RECORDED.protocol + 1}, and set RECORDED in this test to { protocol: ${RECORDED.protocol + 1}, fingerprint: "${fingerprint}" }.`
     expect(RPC_PROTOCOL, "RECORDED.protocol must be RPC_PROTOCOL").toBe(RECORDED.protocol)
     expect(fingerprint, fix).toBe(RECORDED.fingerprint)
+  })
+
+  it("covers what a command answers: a sweep row's numbers are on the wire too", () => {
+    expect(JSON.stringify(wire.values["study.sweep"])).toContain("unreliable")
   })
 
   it("keeps hello's answer frozen, so two versions can always read it", () => {

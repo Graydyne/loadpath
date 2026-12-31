@@ -136,6 +136,19 @@ describe("--assert", () => {
       })
   })
 
+  it("judges a part however far it moves when the study follows large movement", () => {
+    const followed = metricsOf({
+      ...unconverged,
+      verdict: { ...unconverged.verdict, motion: { kind: "large" } },
+      peaks: {
+        ...unconverged.peaks,
+        displacement: { ...unconverged.peaks.displacement, value: 900 },
+      },
+    })
+    expect(followed.unreliable).toBeNull()
+    expect(evaluate(ok("sf>=1.5"), followed)).toMatchObject({ ok: true })
+  })
+
   it("fails every number of a red run, and says which check failed", () => {
     const red = metricsOf({
       ...unconverged,
