@@ -58,14 +58,16 @@ do the same.
 `packaging/src/update-test.ts` updates one commit's app to another's from a server on this Mac:
 
 ```sh
-sh scripts/heavy.sh node packaging/src/update-test.ts build --dir <folder> --from v0.1.13 --to v0.1.14
+sh scripts/heavy.sh node packaging/src/update-test.ts build --dir <folder> --from v0.1.17 --to <commit>
 node packaging/src/update-test.ts run --dir <folder>
 ```
 
 `build` makes both signed apps (not notarised) in `<folder>`, on a port it checked is free. `run`
 does the rest by itself, with nothing on your screen: it opens the older app, opens two studies and
-an empty tab, presses Install and Restart, then opens the newer app with the same folders and checks
-that it is the new version, lets an agent in and shows the same tabs. It exits 0 when all of that
+an empty tab, moves and resizes the window, presses Install and Restart, then opens the newer app with
+the same folders and checks that it is the new version, lets an agent in, and shows the same tabs in a
+window of the same size and place. `--from` must be v0.1.17 or later: older versions did not keep the
+window's place. It exits 0 when all of that
 held, and always stops every process it started and deletes the test app's folders in `~/Library`
 and its launchd job (`dev.loadpath.update-test.ShipIt`); then delete `<folder>`.
 
